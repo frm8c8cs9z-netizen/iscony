@@ -2,7 +2,9 @@ from django import template
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 
-from core.helpers.display import entry_name_parts, bind_entry_organization_tournament
+from core.helpers.display import (
+    entry_name_parts, bind_entry_organization_tournament, schedule_league_match_label,
+)
 from core.helpers.view import (
     _round_robin_stage_overview_url,
     _tournament_stage_overview_url,
@@ -24,6 +26,7 @@ from core.models import (
 
 
 register = template.Library()
+register.filter("schedule_league_match_label", schedule_league_match_label)
 
 
 @register.filter

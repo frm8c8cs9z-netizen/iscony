@@ -8505,6 +8505,95 @@ class ScheduleBlockDetailTests(TestCase):
             },
         )
 
+    def create_numbered_schedule_matches(self, codes, *, prefix="slot"):
+        group = self.create_auto_assign_group(
+            name=f"リーグ{prefix}", prefix=prefix, display_order=1,
+        )
+        entries = list(LeagueEntry.objects.filter(group=group).order_by("display_order"))
+        for entry, code in zip(entries, codes):
+            entry.participant.entry_code = code
+            entry.participant.save(update_fields=["entry_code"])
+        matches = list(RoundRobinMatch.objects.filter(group=group).order_by("id"))
+        offset = Schedule.objects.filter(schedule_block=self.block1).count()
+        for order, match in enumerate(matches, start=1):
+            Schedule.objects.create(
+                schedule_block=self.block1, court=self.court1,
+                order=order + offset,
+                round_robin_match=match,
+            )
+        return group, entries, matches
+
+    def assigned_league_labels(self, response):
+        return [
+            cell["label"]
+            for row in response.context["schedule_grid_rows"]
+            for cell in row["cells"] if cell["kind"] == "assigned"
+        ]
+
+    def test_league_tiles_use_entry_codes_in_display_order(self):
+        _, entries, matches = self.create_numbered_schedule_matches(("3G3", "3G4", "3G5"))
+        # pair1/pair2の格納順や抽選番号の辞書順ではなく枠の並び順を使う。
+        matches[0].pair1, matches[0].pair2 = entries[1], entries[0]
+        matches[0].save(update_fields=["pair1", "pair2"])
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.assigned_league_labels(response), ["3G3-3G4", "3G3-3G5", "3G4-3G5"])
+        self.assertContains(response, "3G3-3G4")
+
+    def test_league_tiles_use_day_added_entry_code(self):
+        group, entries, _ = self.create_numbered_schedule_matches(("1", "2", "3"))
+        added = create_league_entry_with_participant(
+            category=group.category, group=group, pair_code="slot4",
+            display_order=4, player1_name="当日追加A", player2_name="当日追加B",
+        )
+        added.participant.entry_code = "109"
+        added.participant.save(update_fields=["entry_code"])
+        for order, entry in enumerate(entries, start=10):
+            match = RoundRobinMatch.objects.create(group=group, pair1=added, pair2=entry)
+            Schedule.objects.create(schedule_block=self.block1, court=self.court1,
+                                    order=order, round_robin_match=match)
+        response = self.client.get(self.url)
+        for label in ("1-109", "2-109", "3-109"):
+            self.assertIn(label, self.assigned_league_labels(response))
+            self.assertContains(response, label)
+
+    def test_league_tiles_fall_back_to_slot_code_without_participant(self):
+        _, entries, _ = self.create_numbered_schedule_matches(("3G3", "3G4", "3G5"))
+        entries[1].participant = None
+        entries[1].save(update_fields=["participant"])
+        entries[2].participant = None
+        entries[2].save(update_fields=["participant"])
+        response = self.client.get(self.url)
+        self.assertEqual(self.assigned_league_labels(response), ["3G3-SLOT2", "3G3-SLOT3", "SLOT2-SLOT3"])
+
+    def test_moved_league_tiles_use_same_entry_codes_in_both_ghost_layouts(self):
+        from .services.schedule_moves import move_schedule_with_ghost
+        _, entries, matches = self.create_numbered_schedule_matches(("3G3", "3G4", "3G5"))
+        matches[0].pair1, matches[0].pair2 = entries[1], entries[0]
+        matches[0].save(update_fields=["pair1", "pair2"])
+        schedule = Schedule.objects.get(round_robin_match=matches[0])
+        move_schedule_with_ghost(schedule, self.block2, self.court2, 1)
+        response = self.client.get(self.url)
+        self.assertContains(response, '<div class="schedule-ghost-code">3G3-3G4</div>', html=True)
+        ghost = next(cell["schedule"] for row in response.context["schedule_grid_rows"]
+                     for cell in row["cells"] if cell["kind"] == "ghost")
+        html = Template('{% include "core/_schedule_ghost.html" %}').render(Context({"schedule": ghost}))
+        self.assertIn("3G3-3G4", html)
+        self.assertNotIn("2-1", html)
+
+    def test_league_tile_participants_are_loaded_without_per_match_queries(self):
+        self.create_numbered_schedule_matches(("3G3", "3G4", "3G5"))
+        # メニューなどのキャッシュを温めてから試合数を増やして比較する。
+        self.client.get(self.url)
+        with CaptureQueriesContext(connection) as first:
+            response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.create_numbered_schedule_matches(("101", "102", "109"), prefix="extra")
+        with CaptureQueriesContext(connection) as second:
+            response = self.client.get(self.url)
+        self.assertEqual(len(self.assigned_league_labels(response)), 6)
+        self.assertEqual(len(first), len(second))
+
     def create_auto_assign_group(
         self, *, name, prefix, display_order, category=None, stage=None,
     ):
@@ -9147,8 +9236,8 @@ class ScheduleBlockDetailTests(TestCase):
         rows = response.context["schedule_grid_rows"]
         expected_labels = {
             match.id: (
-                f"{min(match.pair1.display_order, match.pair2.display_order)}-"
-                f"{max(match.pair1.display_order, match.pair2.display_order)}"
+                f"{match.pair1.participant.entry_code}-"
+                f"{match.pair2.participant.entry_code}"
             )
             for match in matches
         }
@@ -9260,7 +9349,7 @@ class ScheduleBlockDetailTests(TestCase):
         self.assertEqual(response.status_code, 200)
         cell = response.context["schedule_grid_rows"][0]["cells"][0]
         self.assertEqual(cell["context_label"], "男子A・予選リーグ・A")
-        self.assertEqual(cell["label"], "1-2")
+        self.assertEqual(cell["label"], "G1-G2")
         self.assertContains(response, "schedule-slot-context")
         self.assertContains(response, "男子A・予選リーグ・A")
 

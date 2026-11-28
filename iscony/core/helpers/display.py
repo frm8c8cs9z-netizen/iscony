@@ -224,3 +224,12 @@ def bind_entry_organization_tournament(entry, tournament):
         source_pair = getattr(entry, "source_pair", None)
         if source_pair:
             bind_entry_organization_tournament(source_pair, tournament)
+
+
+def schedule_league_match_label(match):
+    """配置用の対戦番号。枠の並び順を保ち、確定した抽選番号を使う。"""
+    entries = sorted((match.pair1, match.pair2), key=lambda entry: entry.display_order)
+    return "-".join(
+        entry.participant.entry_code if entry.participant_id else entry.pair_code
+        for entry in entries
+    )

@@ -628,7 +628,7 @@ class ScheduleMoveScreenTests(TestCase):
         self.move(order=2)
         ghost = self.compact_ghost_html()
         self.assertIn('移動済み', ghost)
-        self.assertIn(self.matches[0].match_key, ghost)
+        self.assertIn('GHOST-PAIR-2', ghost)
         self.assertIn('→B第2', ghost)
         for text in ('抜け殻用選手甲', '抜け殻用選手乙', self.category.name, self.block.name,
                      'draggable=', 'data-schedule-id=', 'data-assign-url='):

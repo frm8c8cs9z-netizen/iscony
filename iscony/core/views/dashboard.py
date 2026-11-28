@@ -25,6 +25,7 @@ from django.shortcuts import (
     redirect,
 )
 
+from ..helpers.display import schedule_league_match_label
 from ..helpers.view import (
     _round_robin_stage_overview_url,
     _tournament_stage_overview_url,
@@ -3349,8 +3350,8 @@ def schedule_block_detail(request, code, schedule_block_id):
         "round_robin_match__group",
         "round_robin_match__group__stage",
         "round_robin_match__group__category",
-        "round_robin_match__pair1",
-        "round_robin_match__pair2",
+        "round_robin_match__pair1__participant",
+        "round_robin_match__pair2__participant",
 
         "tournament_match",
         "tournament_match__bracket",
@@ -3563,16 +3564,12 @@ def schedule_block_detail(request, code, schedule_block_id):
                     main_label = match.match_code
                 elif schedule.is_round_robin:
                     match = schedule.round_robin_match
-                    pair_orders = sorted([
-                        match.pair1.display_order,
-                        match.pair2.display_order,
-                    ])
                     context_label = (
                         f"{match.group.category.name}・"
                         f"{match.group.stage.name}・"
                         f"{match.group.name}"
                     )
-                    main_label = f"{pair_orders[0]}-{pair_orders[1]}"
+                    main_label = schedule_league_match_label(match)
                 else:
                     context_label = ""
                     main_label = ""
