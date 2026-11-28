@@ -3025,6 +3025,12 @@ def _schedule_block_auto_assign_league(request, tournament, block):
         Group.objects.filter(
             id__in=group_ids,
             category__tournament=tournament,
+        ).order_by(
+            "category__display_order",
+            "stage__display_order",
+            "stage__name",
+            "display_order",
+            "name",
         )
     )
 

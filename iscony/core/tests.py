@@ -9507,6 +9507,61 @@ class ScheduleBlockDetailTests(TestCase):
             ],
         )
 
+    def test_auto_assign_league_uses_display_order_with_reverse_creation_and_post(self):
+        group_b = self.create_auto_assign_group(
+            name="B",
+            prefix="B",
+            display_order=2,
+        )
+        group_a = self.create_auto_assign_group(
+            name="A",
+            prefix="A",
+            display_order=1,
+            category=group_b.category,
+            stage=group_b.stage,
+        )
+
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [
+                group.id
+                for group in response.context["league_group_sections"][0]["groups"]
+            ],
+            [group_a.id, group_b.id],
+        )
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "auto_assign_league",
+                "group_ids": [str(group_b.id), str(group_a.id)],
+                "court_id": str(self.court1.id),
+            },
+            follow=True,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            list(
+                Schedule.objects.filter(
+                    schedule_block=self.block1,
+                    court=self.court1,
+                ).order_by("order").values_list(
+                    "round_robin_match__group_id",
+                    "order",
+                )
+            ),
+            [
+                (group_a.id, 1),
+                (group_b.id, 2),
+                (group_a.id, 3),
+                (group_b.id, 4),
+                (group_a.id, 5),
+                (group_b.id, 6),
+            ],
+        )
+
     def test_auto_assign_league_assigns_single_group_from_view(self):
         group = self.create_auto_assign_group(
             name="A",
