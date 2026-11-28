@@ -229,14 +229,16 @@
             margin-bottom: 8px;
         }
         .public-bracket-zoom button {
-            min-width: 44px;
-            min-height: 44px;
-            padding: 8px 12px;
+            box-sizing: border-box;
+            min-width: 32px;
+            min-height: 32px;
+            padding: 2px 10px;
             border: 1px solid #b8c7dc;
             border-radius: 4px;
             background: #fff;
             color: #1565c0;
             font: inherit;
+            font-size: 0.9em;
         }
         .public-bracket-zoom button:disabled { opacity: 0.5; }
         .public-bracket-panel { min-width: 0; }
@@ -280,6 +282,7 @@
         }
         .public-league-panel .public-schedule-link { padding: 3px 0; }
 
+        .stage-section[data-league-zoom] { overflow-anchor: none; }
         .public-bracket-panel [data-zoom-active] {
             touch-action: pan-x pan-y;
             overflow-anchor: none;
@@ -320,7 +323,7 @@
 
 <div class="public-stage-results">
     {% for row in stage_rows %}
-        <section class="stage-section" id="stage-{{ row.stage.id }}">
+        <section class="stage-section" id="stage-{{ row.stage.id }}"{% if row.stage.stage_type == "league" %} data-league-zoom{% endif %}>
             <div class="stage-heading">
                 <div>
                     <h3>{{ row.stage.name }}</h3>
@@ -334,12 +337,14 @@
             </div>
 
             {% if row.stage.stage_type == "league" %}
+                {% if row.display_groups %}
+                    {% include "core/_public_table_zoom_controls.html" with aria_label=row.stage.name table_label="リーグ表" %}
+                {% endif %}
                 {% for data in row.display_groups %}
                     <div class="public-result-block group-box" id="group-{{ data.group.id }}">
                         <h4>{{ data.group.name }}</h4>
 
                         <div class="public-bracket-panel public-league-panel">
-                            {% include "core/_public_table_zoom_controls.html" with aria_label=data.group.name table_label="リーグ表" %}
                             <div class="table-wrapper">
                                 {% include "core/_round_robin_table.html" with data=data pairs=data.pairs rows=data.table_rows row_template="core/_round_robin_main_row.html" row_score_link_kind="public" public_schedule_url=public_schedule_url use_league_score_colors=use_league_score_colors score_blank_html="&nbsp;" table_kind="main" %}
                             </div>
