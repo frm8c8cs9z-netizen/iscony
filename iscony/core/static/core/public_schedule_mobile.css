@@ -55,6 +55,13 @@
         box-sizing: border-box; width: 100%; min-height: 44px; font: inherit;
         padding: 8px; border: 1px solid #b8c7dc; border-radius: 4px;
     }
+    .public-schedule-query-wrap { position: relative; }
+    #public-schedule-search #public-schedule-query { padding-right: 48px; }
+    #public-schedule-query::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+    #public-schedule-mobile #public-schedule-query-clear {
+        position: absolute; top: 0; right: 0; width: 44px; height: 44px;
+        padding: 0; border: 0; background: transparent; font-size: 1.5rem;
+    }
     #public-schedule-mobile .public-search-match {
         display: block; width: 100%; margin: 8px 0; padding: 12px; text-align: left; color: #222;
     }

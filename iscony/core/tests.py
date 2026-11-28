@@ -34383,6 +34383,7 @@ class TournamentScheduleBehaviorTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "一般参加者向け")
+        self.assertContains(response, '<button type="button" id="public-schedule-query-clear" aria-label="検索の文字を消す" hidden>×</button>', count=1)
         self.assertNotContains(response, "1 第1試合")
         self.assertNotContains(response, "1 第2試合")
         self.assertContains(response, "A")

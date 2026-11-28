@@ -119,6 +119,7 @@
     const searchResults = byId("public-schedule-search-results");
     const queryInput = byId("public-schedule-query");
     const categoryInput = byId("public-schedule-category");
+    const clearQuery = byId("public-schedule-query-clear");
     const searchKey = "public-schedule-search";
     const searchData = JSON.parse(byId("public-schedule-search-data").textContent);
     const normalize = (value) => String(value).normalize("NFKC").toLowerCase()
@@ -193,6 +194,12 @@
     }
     queryInput.addEventListener("input", searchChanged);
     categoryInput.addEventListener("change", searchChanged);
+    clearQuery.addEventListener("click", () => {
+        queryInput.value = "";
+        queryInput.blur();
+        clearQuery.blur();
+        searchChanged();
+    });
     function restoreCards() {
         restored.forEach(({cell, nodes}) => nodes.forEach((node) => cell.appendChild(node)));
         restored = [];
@@ -244,6 +251,7 @@
         byId("public-schedule-blocks").appendChild(details);
     });
     function render() {
+        clearQuery.hidden = queryInput.value.length === 0;
         restoreCards();
         const mobile = media.matches && mode === "mobile";
         document.body.classList.toggle("public-schedule-mobile", mobile);
