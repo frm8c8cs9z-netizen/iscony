@@ -2,6 +2,7 @@
     display: block;
 }
 .hq-comment {
+    --hq-comment-min-width: 570px;
     box-sizing: border-box;
     max-width: 100%;
     margin: 10px 0;

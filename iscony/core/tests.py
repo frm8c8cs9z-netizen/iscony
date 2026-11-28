@@ -39984,15 +39984,17 @@ class HqCommentTests(TestCase):
         self.assertEqual(self.group.hq_comment, group)
         self.assertEqual(self.bracket.hq_comment, bracket)
 
-    def test_public_viewport_is_limited_to_public_pages(self):
+    def test_only_public_category_list_keeps_mobile_viewport(self):
         viewport = '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        self.assertContains(self.client.get(reverse("public_tournament_detail", args=[self.tournament.public_token])), viewport, count=1)
         for name, args in (
             ("public_category_results_token", [self.tournament.public_token, self.category.public_token]),
-            ("public_tournament_detail", [self.tournament.public_token]),
+            ("public_category_results_id_token", [self.tournament.public_token, self.category.pk]),
+            ("category_stage_overview", [self.category.pk]),
+            ("tournament_detail", [self.tournament.code]),
         ):
             with self.subTest(page=name):
-                self.assertContains(self.client.get(reverse(name, args=args)), viewport, count=1)
-        self.assertNotContains(self.client.get(reverse("tournament_detail", args=[self.tournament.code])), viewport)
+                self.assertNotContains(self.client.get(reverse(name, args=args)), '<meta name="viewport"')
 
     def test_league_comment_and_editor_share_a_block_after_tie_table(self):
         from .services.operations import update_group_ranking
@@ -40061,6 +40063,10 @@ class HqCommentTests(TestCase):
             with self.subTest(screen=name):
                 response = self.client.get(reverse(name, args=args))
                 self.assertContains(response, 'class="hq-comment"')
+                if name in ("league_stage_print", "tournament_stage_print"):
+                    self.assertNotContains(response, "core/js/hq_comment_fit.js")
+                else:
+                    self.assertContains(response, "core/js/hq_comment_fit.js", count=1)
                 if group:
                     self.assertContains(response, "リーグ連絡<br>&lt;script&gt;alert(1)&lt;/script&gt;")
                 if bracket:
@@ -40469,7 +40475,7 @@ class TournamentDayAdditionSnapshotSafetyTests(DayAdditionSnapshotSafetyMixin, T
 
 
 @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
-class PublicBracketZoomTests(TestCase):
+class PublicBracketLayoutTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         from .services.stage_setup import create_tournament_stage_brackets, generate_tournament_bracket_matches
@@ -40482,32 +40488,18 @@ class PublicBracketZoomTests(TestCase):
         for bracket in cls.brackets:
             generate_tournament_bracket_matches(bracket, 5)
 
-    def test_public_results_have_controls_for_each_svg_and_page_script(self):
+    def test_public_results_render_all_svgs_without_mobile_zoom(self):
         response = self.client.get(reverse("public_category_results_id_token", args=[
             self.tournament.public_token, self.category.pk,
         ]))
         self.assertEqual(response.status_code, 200)
-        content = response.content.decode()
-        svg_count = content.count('class="svg-bracket"')
-        self.assertGreaterEqual(svg_count, 2)
-        self.assertContains(response, 'class="public-bracket-zoom"', count=svg_count)
-        self.assertContains(response, 'data-zoom="out"', count=svg_count)
-        self.assertContains(response, 'data-zoom="in"', count=svg_count)
-        self.assertContains(response, 'data-zoom="fit"', count=svg_count)
-        self.assertContains(response, '<output aria-label="表の倍率">100%</output>', count=svg_count, html=True)
-        self.assertContains(response, 'core/js/public_bracket_zoom.js', count=1)
-        self.assertContains(response, 'トーナメント表の拡大・縮小" hidden', count=svg_count)
-
-    def test_operator_overview_has_no_zoom_controls_or_script(self):
-        response = self.client.get(reverse("category_stage_overview", args=[self.category.pk]))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'class="svg-bracket"')
-        self.assertNotContains(response, 'class="public-bracket-zoom"')
-        self.assertNotContains(response, 'public_bracket_zoom.js')
+        self.assertGreaterEqual(response.content.decode().count('class="svg-bracket"'), 2)
+        for text in ('<meta name="viewport"', 'public-bracket-zoom', 'public-bracket-panel', 'data-zoom=', 'public_bracket_zoom.js'):
+            self.assertNotContains(response, text)
 
 
 @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
-class PublicLeagueZoomTests(TestCase):
+class PublicLeagueLayoutTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.tournament = Tournament.objects.create(name="公開リーグ拡大縮小", code="LEAGUEZOOM", is_public=True)
@@ -40521,57 +40513,12 @@ class PublicLeagueZoomTests(TestCase):
             ) for index in range(1, count + 1)]
             RoundRobinMatch.objects.create(group=group, pair1=entries[0], pair2=entries[1])
 
-    def test_public_league_stage_shares_one_control_for_three_groups(self):
+    def test_public_leagues_use_desktop_tables_without_mobile_zoom(self):
         response = self.client.get(reverse("public_category_results_id_token", args=[
             self.tournament.public_token, self.category.pk,
         ]))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'class="public-bracket-panel public-league-panel"', count=3)
-        self.assertContains(response, 'class="public-bracket-zoom"', count=1)
-        for action in ("out", "in", "fit"):
-            self.assertContains(response, f'data-zoom="{action}"', count=1)
-        self.assertContains(response, 'リーグ表の拡大・縮小" hidden', count=1)
         self.assertContains(response, 'class="round-robin-table"', count=3)
-        self.assertContains(response, 'core/js/public_bracket_zoom.js', count=1)
-        # Each panel closes before the separate, unscaled extra-match wrapper.
-        self.assertRegex(response.content.decode(), r'</table>\s*</div>\s*</div>\s*<div class="table-wrapper">')
-
-    def test_controls_belong_to_each_stage_and_not_group_panels(self):
-        from html.parser import HTMLParser
-
-        stage = Stage.objects.create(category=self.category, name="次の予選", stage_type=Stage.TYPE_LEAGUE)
-        Group.objects.create(category=self.category, stage=stage, name="次のグループ")
-        response = self.client.get(reverse("public_category_results_id_token", args=[
-            self.tournament.public_token, self.category.pk,
-        ]))
-
-        class ControlParser(HTMLParser):
-            def __init__(self):
-                super().__init__()
-                self.stack = []
-                self.parents = []
-
-            def handle_starttag(self, tag, attrs):
-                attrs = dict(attrs)
-                if attrs.get("class") == "public-bracket-zoom":
-                    self.parents.append(self.stack[-1])
-                if tag not in ("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"):
-                    self.stack.append(attrs)
-
-            def handle_endtag(self, tag):
-                if self.stack:
-                    self.stack.pop()
-
-        parser = ControlParser()
-        parser.feed(response.content.decode())
-        self.assertEqual(len(parser.parents), 2)
-        self.assertTrue(all(parent.get("class") == "stage-section" for parent in parser.parents))
-        self.assertEqual(len({parent["id"] for parent in parser.parents}), 2)
-        self.assertTrue(all("data-league-zoom" in parent for parent in parser.parents))
-
-    def test_operator_leagues_have_no_public_zoom_or_compact_styles(self):
-        response = self.client.get(reverse("category_stage_overview", args=[self.category.pk]))
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'class="round-robin-table"', count=3)
-        for text in ('public-bracket-zoom', 'public-league-panel', 'public_bracket_zoom.js'):
+        for text in ('<meta name="viewport"', 'public-bracket-zoom', 'public-league-panel', 'data-league-zoom', 'data-zoom=', 'public_bracket_zoom.js'):
             self.assertNotContains(response, text)
+        self.assertRegex(response.content.decode(), r'</table>\s*</div>\s*<div class="table-wrapper">')
