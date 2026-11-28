@@ -569,7 +569,8 @@ class ScheduleMoveScreenTests(TestCase):
             ghost = re.search(r'<div class="schedule-ghost[^"]*".*?</div>\s*</div>', html, re.S).group()
             self.assertIn('移動済み', ghost)
             if name == 'schedule_block_detail':
-                self.assertIn('→午後 B第2', ghost)
+                self.assertIn('→午後</div>', ghost)
+                self.assertIn('>B第2</div>', ghost)
                 self.assertNotIn('schedule-ghost-description', ghost)
                 cell = re.search(r'<td\s+class="schedule-ghost-column".*?</td>', html, re.S).group()
                 for attribute in ('draggable=', 'data-schedule-id=', 'data-assign-url=', 'schedule-slot-row'):
@@ -651,7 +652,8 @@ class ScheduleMoveScreenTests(TestCase):
                 match.save(update_fields=['match_label'])
                 ghost = self.compact_ghost_html()
                 self.assertIn(expected, ghost)
-                self.assertIn('→午後 B第1', ghost)
+                self.assertIn('→午後</div>', ghost)
+                self.assertIn('>B第1</div>', ghost)
                 self.assertEqual(self.undo_button_text(),
                                  f'元に戻す:{expected}'
                                  f'(午後 Bコート第1試合 → {self.block.name} Aコート第4試合)')

@@ -219,6 +219,72 @@
         display: block;
     }
 
+    .public-bracket-zoom[hidden] { display: none; }
+    @media (max-width: 640px) {
+        .public-bracket-zoom:not([hidden]) {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            flex-wrap: wrap;
+            margin-bottom: 8px;
+        }
+        .public-bracket-zoom button {
+            min-width: 44px;
+            min-height: 44px;
+            padding: 8px 12px;
+            border: 1px solid #b8c7dc;
+            border-radius: 4px;
+            background: #fff;
+            color: #1565c0;
+            font: inherit;
+        }
+        .public-bracket-zoom button:disabled { opacity: 0.5; }
+        .public-bracket-panel { min-width: 0; }
+        /* Override widths set by round_robin_rows.js only on this public page.
+           Border-box widths: 34 + 120 + 40 * (opponents + 3 statistics) + border. */
+        .public-league-panel .round-robin-table {
+            table-layout: fixed !important;
+            width: calc(155px + 40px * var(--rr-columns)) !important;
+            font-size: 0.9em;
+        }
+        .public-league-panel .round-robin-table tr { height: auto !important; }
+        .public-league-panel .round-robin-table th,
+        .public-league-panel .round-robin-table td {
+            min-width: 0 !important;
+            max-width: none !important;
+            padding: 3px 2px;
+            box-sizing: border-box;
+        }
+        .public-league-panel .round-robin-table .rr-code-col { width: 34px !important; }
+        .public-league-panel .round-robin-table .rr-name-col { width: 120px !important; }
+        .public-league-panel .round-robin-table tr > :nth-child(n+3) { width: 40px !important; }
+        .public-league-panel .round-robin-table [colspan="3"] { width: 120px !important; }
+        .public-league-panel .round-robin-table .rr-player-rows {
+            grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) !important;
+            column-gap: 4px !important;
+        }
+        .public-league-panel .round-robin-table .rr-player-name,
+        .public-league-panel .round-robin-table .rr-player-organization,
+        .public-league-panel .round-robin-table .rr-header-inner {
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+        }
+        .public-league-panel .rr-player-organization {
+            font-size: 0.85em !important;
+            line-height: 1.15 !important;
+            inline-size: auto !important;
+            padding-block: 0 !important;
+        }
+        .public-league-panel .rr-player-rows:not(:has(.rr-player-organization)) {
+            grid-template-columns: minmax(0, 1fr) !important;
+        }
+        .public-league-panel .public-schedule-link { padding: 3px 0; }
+
+        .public-bracket-panel [data-zoom-active] {
+            touch-action: pan-x pan-y;
+            overflow-anchor: none;
+        }
+    }
 </style>
 
 <div class="page-heading">
@@ -272,8 +338,11 @@
                     <div class="public-result-block group-box" id="group-{{ data.group.id }}">
                         <h4>{{ data.group.name }}</h4>
 
-                        <div class="table-wrapper">
-                            {% include "core/_round_robin_table.html" with data=data pairs=data.pairs rows=data.table_rows row_template="core/_round_robin_main_row.html" row_score_link_kind="public" public_schedule_url=public_schedule_url use_league_score_colors=use_league_score_colors score_blank_html="&nbsp;" table_kind="main" %}
+                        <div class="public-bracket-panel public-league-panel">
+                            {% include "core/_public_table_zoom_controls.html" with aria_label=data.group.name table_label="リーグ表" %}
+                            <div class="table-wrapper">
+                                {% include "core/_round_robin_table.html" with data=data pairs=data.pairs rows=data.table_rows row_template="core/_round_robin_main_row.html" row_score_link_kind="public" public_schedule_url=public_schedule_url use_league_score_colors=use_league_score_colors score_blank_html="&nbsp;" table_kind="main" %}
+                            </div>
                         </div>
 
                         <div class="table-wrapper">
@@ -297,14 +366,14 @@
                                         {{ data.bracket.name }}{% if data.svg_brackets|length > 1 %}{{ forloop.counter }}{% endif %}
                                     {% endif %}
                                 </h4>
-                                {% include "core/_svg_bracket_panel.html" with svg_bracket=svg_bracket aria_label=data.bracket.name %}
+                                {% include "core/_public_bracket_panel.html" with svg_bracket=svg_bracket aria_label=data.bracket.name %}
                                 {% if forloop.last %}{% include "core/_hq_comment.html" with comment=data.bracket.hq_comment %}{% endif %}
                             </div>
                         {% endfor %}
                     {% elif data.svg_bracket %}
                         <div class="public-result-block">
                             <h4>{{ data.bracket.name }}</h4>
-                            {% include "core/_svg_bracket_panel.html" with svg_bracket=data.svg_bracket aria_label=data.bracket.name %}
+                            {% include "core/_public_bracket_panel.html" with svg_bracket=data.svg_bracket aria_label=data.bracket.name %}
                             {% include "core/_hq_comment.html" with comment=data.bracket.hq_comment %}
                         </div>
                     {% else %}
@@ -345,4 +414,5 @@
 </div>
 
 <script src="{% static 'core/js/round_robin_rows.js' %}"></script>
+<script src="{% static 'core/js/public_bracket_zoom.js' %}"></script>
 {% endblock %}

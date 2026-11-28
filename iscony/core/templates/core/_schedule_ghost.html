@@ -4,7 +4,12 @@
     {% with destination=schedule.ghost_current match=schedule.ghost_current.match %}
     {% if compact %}
     <div class="schedule-ghost-code">{% if destination.is_round_robin %}{{ match|schedule_league_match_label }}{% else %}{{ match.match_label|default:match.match_code }}{% endif %}</div>
-    <div class="schedule-ghost-destination schedule-ghost-destination--compact">→{% if destination.schedule_block_id != schedule.schedule_block_id %}{{ destination.schedule_block.name }} {% endif %}{{ destination.court.name }}第{{ destination.order }}</div>
+    {% if destination.schedule_block_id != schedule.schedule_block_id %}
+    <div class="schedule-ghost-destination schedule-ghost-destination--compact">→{{ destination.schedule_block.name }}</div>
+    <div class="schedule-ghost-destination schedule-ghost-destination--compact">{{ destination.court.name }}第{{ destination.order }}</div>
+    {% else %}
+    <div class="schedule-ghost-destination schedule-ghost-destination--compact">→{{ destination.court.name }}第{{ destination.order }}</div>
+    {% endif %}
     {% else %}
     <div class="schedule-ghost-description">
         {% if destination.is_round_robin %}{{ match.group.category.name }} / {{ match.group.name }} {{ match|schedule_league_match_label }} ({{ match.match_key }}){% else %}{{ match.bracket.category.name }} / {{ match.match_label|default:match.match_code }}{% endif %}
