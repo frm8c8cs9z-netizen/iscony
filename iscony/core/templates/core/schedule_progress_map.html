@@ -6,7 +6,8 @@
 <script src="{% static 'core/js/schedule_progress_map.js' %}" defer></script></head>
 <body><nav class="map-controls">
 <a href="{% url 'schedule_view' tournament.code %}">進行表へ</a>
-<form method="get"><label>日程 <select name="block" onchange="this.form.submit()">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label><noscript><button>表示</button></noscript></form>
+<div class="map-modes"><a href="?view=all" {% if view_mode == 'all' %}aria-current="page"{% endif %}>全日程</a><a href="?view=block{% if selected.block %}&amp;block={{ selected.block.pk }}{% endif %}" {% if view_mode == 'block' %}aria-current="page"{% endif %}>日程ごと</a></div>
+{% if view_mode == 'block' %}<form method="get"><input type="hidden" name="view" value="block"><label>日程 <select name="block" onchange="this.form.submit()">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label><noscript><button>表示</button></noscript></form>{% endif %}
 <label>用紙 <select id="map-paper"><option>A3</option><option>A4</option></select></label>
 <label>向き <select id="map-orientation"><option value="landscape">横</option><option value="portrait">縦</option></select></label>
 <button id="map-print" type="button">印刷</button><span>30秒ごとに自動更新</span></nav>

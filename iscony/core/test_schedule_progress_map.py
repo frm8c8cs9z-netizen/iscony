@@ -193,9 +193,9 @@ class ProgressMapTests(TestCase):
 
     def test_login_and_default_cells_and_counts(self):
         self.client.logout()
-        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.assertEqual(self.client.get(self.url, {"view": "block"}).status_code, 302)
         self.client.force_login(self.user)
-        response = self.client.get(self.url)
+        response = self.client.get(self.url, {"view": "block"})
         self.assertEqual(response.context["selected"]["block"], self.first)
         self.assertEqual(response.context["selected"]["courts"], [self.c1, self.c2])
         self.assertEqual(response.context["total"], 2)
@@ -208,7 +208,7 @@ class ProgressMapTests(TestCase):
         self.assertContains(self.client.get(reverse("schedule_view", args=[self.tournament.code])), self.url)
 
     def test_day_switch_league_label_and_finished_update(self):
-        response = self.client.get(self.url, {"block": self.second.pk})
+        response = self.client.get(self.url, {"view": "block", "block": self.second.pk})
         self.assertContains(response, "P1-P2")
         self.assertNotContains(response, "MAP-FINAL")
         self.assertEqual(response.context["selected"]["courts"], [self.c2])
@@ -216,7 +216,7 @@ class ProgressMapTests(TestCase):
         self.assertEqual(response.context["finished"], 0)
         self.current.finished = True
         self.current.save(update_fields=["finished"])
-        response = self.client.get(self.url, {"block": self.second.pk, "fragment": "1"})
+        response = self.client.get(self.url, {"view": "block", "block": self.second.pk, "fragment": "1"})
         self.assertContains(response, "✓ P1-P2")
         self.assertEqual(response.context["finished"], 1)
         self.assertContains(response, 'class="map-summary"')
@@ -230,14 +230,136 @@ class ProgressMapTests(TestCase):
         foreign = Tournament.objects.create(name="別大会", code="OTHERMAP")
         block = ScheduleBlock.objects.create(tournament=foreign, name="他日程")
         for invalid in (block.pk, "bad", "-1", ""):
-            self.assertEqual(self.client.get(self.url, {"block": invalid}).status_code, 404)
+            self.assertEqual(self.client.get(self.url, {"view": "block", "block": invalid}).status_code, 404)
         empty = ScheduleBlock.objects.create(tournament=self.tournament, name="未配置")
-        self.assertEqual(self.client.get(self.url, {"block": empty.pk}).context["total"], 0)
+        self.assertEqual(self.client.get(self.url, {"view": "block", "block": empty.pk}).context["total"], 0)
         color = get_tournament_palette(self.tournament)[5]
         self.category.color = color
         self.category.save()
-        self.assertContains(self.client.get(self.url, {"block": self.first.pk}), f"--category-color:{color.color}")
+        self.assertContains(self.client.get(self.url, {"view": "block", "block": self.first.pk}), f"--category-color:{color.color}")
         self.pending.match_code = ""
         self.pending.save(update_fields=["match_code"])
-        self.assertContains(self.client.get(self.url, {"block": self.first.pk}), self.pending.match_label)
+        self.assertContains(self.client.get(self.url, {"view": "block", "block": self.first.pk}), self.pending.match_label)
         self.assertEqual(self.client.get(reverse("schedule_progress_map", args=[foreign.code])).status_code, 200)
+
+
+class AllProgressMapTests(TestCase):
+    def setUp(self):
+        self.tournament = Tournament.objects.create(name="全日程検証", code="ALLMAP")
+        self.category = Category.objects.create(tournament=self.tournament, name="男子")
+        self.stage = Stage.objects.create(category=self.category, name="本戦", stage_type="tournament")
+        self.bracket = TournamentBracket.objects.create(category=self.category, stage=self.stage, name="本戦")
+        self.courts = [Court.objects.create(tournament=self.tournament, name=f"{i}コート", display_order=i) for i in range(1, 4)]
+        self.blocks = [ScheduleBlock.objects.create(tournament=self.tournament, name=name, display_order=i) for i, name in enumerate(["男子1日目", "女子1日目", "2日目"])]
+        self.client.force_login(get_user_model().objects.create_user(username="all-map"))
+        self.url = reverse("schedule_progress_map", args=[self.tournament.code])
+        self.serial = 0
+
+    def add(self, block, court, orders, finished=False, ghost=False):
+        for order in orders:
+            self.serial += 1
+            match = TournamentMatch.objects.create(bracket=self.bracket, round_number=1, match_number=self.serial, match_code=f"M{self.serial}")
+            Schedule.all_objects.create(schedule_block=self.blocks[block], court=self.courts[court], order=order,
+                                        tournament_match=match, finished=finished, is_ghost=ghost)
+
+    def response(self, **query):
+        return self.client.get(self.url, query)
+
+    def test_parallel_blocks_counts_legend_and_unused_court(self):
+        self.add(0, 0, range(1, 5), finished=True)
+        self.add(1, 1, range(1, 3))
+        self.add(1, 1, [3], ghost=True)
+        response = self.response()
+        self.assertEqual(response.context["view_mode"], "all")
+        self.assertEqual(response.context["courts"], self.courts[:2])
+        band, = response.context["bands"]
+        self.assertEqual((band["start"], band["end"], band["total"], band["finished"]), (1, 4, 6, 4))
+        self.assertEqual((response.context["total"], response.context["finished"]), (6, 4))
+        self.assertEqual([t["total"] for t in band["tables"]], [4, 2])
+        self.assertEqual(len(band["labels"]), 2)
+        self.assertEqual(response.context["legend"][0].pk, self.category.pk)
+        self.assertNotContains(response, 'name="block"')
+        self.assertContains(response, 'map-day-separator">／')
+        self.assertContains(response, "移動")
+        self.assertEqual(response.context["block_summaries"][0]["total"], 0)
+
+    def test_continuous_numbering_staircase_and_day_column(self):
+        self.add(0, 0, [1, 2])
+        self.add(1, 1, [1, 2, 3])
+        self.add(2, 0, [3, 4, 5])
+        self.add(2, 1, [4, 5])
+        response = self.response()
+        band, = response.context["bands"]
+        rows = band["rows"]
+        self.assertEqual((band["start"], band["end"]), (1, 5))
+        self.assertFalse(rows[1]["cells"][0]["top"])
+        self.assertTrue(rows[2]["cells"][0]["top"])
+        self.assertTrue(rows[2]["cells"][1]["left"])
+        self.assertTrue(rows[3]["cells"][1]["top"])
+        self.assertFalse(rows[3]["cells"][1]["left"])
+        self.assertEqual(rows[0]["group"]["span"], 2)
+        self.assertEqual(rows[0]["group"]["names"], ["男子1日目", "女子1日目"])
+        self.assertEqual(rows[2]["group"]["span"], 3)
+        self.assertEqual(rows[2]["group"]["names"], ["2日目"])
+        self.assertEqual([t["block"] for t in response.context["block_summaries"]], [self.blocks[2]])
+        self.assertContains(response, 'class="map-order map-border-top">3')
+
+    def test_vertical_boundary_continues_beside_empty_cells(self):
+        self.add(0, 0, [1, 2])
+        self.add(1, 1, [1, 2, 3, 4, 5])
+        band, = self.response().context["bands"]
+        self.assertIsNone(band["rows"][-1]["cells"][0]["schedule"])
+        self.assertEqual(band["rows"][-1]["cells"][0]["owner"], self.blocks[0])
+        self.assertTrue(band["rows"][-1]["cells"][1]["left"])
+
+    def test_restart_numbering_creates_straight_band_boundary(self):
+        self.add(0, 0, [1, 2], finished=True)
+        self.add(1, 1, [1])
+        self.add(2, 0, [1, 2, 3])
+        response = self.response()
+        self.assertEqual([(b["start"], b["end"]) for b in response.context["bands"]], [(1, 2), (1, 3)])
+        self.assertEqual([(b["total"], b["finished"]) for b in response.context["bands"]], [(3, 2), (3, 0)])
+        self.assertEqual(response.context["total"], 6)
+        self.assertContains(response, 'class="map-band-start"')
+        # A later parallel band draws its full-width rule above the label row once.
+        self.blocks.append(ScheduleBlock.objects.create(tournament=self.tournament, name="2日目女子", display_order=3))
+        self.add(3, 1, [1, 2])
+        response = self.response()
+        self.assertContains(response, 'class="map-band-label map-band-start"', count=1)
+        self.assertNotContains(response, 'class="map-band-start"')
+
+    def test_no_backfilling_an_earlier_band(self):
+        self.add(0, 0, [1])
+        self.add(1, 0, [1])
+        self.add(1, 1, [2])
+        # This fits band 0, but collides with band 1, so must open band 2.
+        self.add(2, 1, [2])
+        self.assertEqual(len(self.response().context["bands"]), 3)
+
+    def test_ghost_occupies_cell_and_range_uses_real_orders(self):
+        self.add(0, 0, [6], ghost=True)
+        self.add(1, 0, [6])
+        response = self.response()
+        self.assertEqual([(b["start"], b["end"]) for b in response.context["bands"]], [(6, 6), (6, 6)])
+        self.assertEqual(response.context["total"], 1)
+        self.assertNotContains(response, 'data-order="7"')
+
+    def test_empty_above_inherits_below_and_empty_block_has_no_band(self):
+        self.add(0, 0, [7])
+        self.add(1, 1, [4])
+        band, = self.response().context["bands"]
+        self.assertEqual((band["start"], band["end"]), (4, 7))
+        self.assertEqual(band["rows"][0]["cells"][0]["owner"], self.blocks[0])
+        self.assertTrue(band["rows"][0]["cells"][1]["left"])
+
+    def test_fragments_keep_both_modes_and_totals(self):
+        self.add(0, 0, [1])
+        self.add(1, 1, [1, 2], finished=True)
+        for mode, total in [("all", 3), ("block", 1)]:
+            with self.subTest(mode=mode):
+                response = self.response(view=mode, block=self.blocks[0].pk, fragment="1")
+                self.assertEqual(response.context["view_mode"], mode)
+                self.assertEqual(response.context["total"], total)
+                self.assertNotContains(response, "<html")
+                self.assertContains(response, 'data-view="all"', count=1 if mode == "all" else 0)
+                self.assertIn("no-store", response.headers["Cache-Control"])

@@ -29,3 +29,27 @@ h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:18px; margin:0 0 8px; }
   tr { break-inside:avoid; page-break-inside:avoid; }
   header,.map-legend { break-inside:avoid; }
 }
+.map-modes { display:inline-flex; border:1px solid #222; border-radius:5px; overflow:hidden; }
+.map-modes a { padding:5px 10px; text-decoration:none; color:#222; }
+.map-modes a[aria-current] { background:#222; color:white; }
+.map-block-summary { margin-left:18px; font-size:13px; }
+.map-all .map-day,.map-all .map-order { width:34px; min-width:34px; }
+.map-day-text { writing-mode:vertical-rl; text-orientation:upright; margin:auto; white-space:nowrap; font-weight:500; }
+.map-day-separator { color:#222; font-weight:900; padding:3px 0; }
+.map-day-horizontal .map-day-text { writing-mode:horizontal-tb; white-space:normal; font-size:9px; overflow-wrap:anywhere; line-height:1.1; }
+.map-all .map-border-left { border-left:3px solid #222; }
+.map-all .map-border-top,.map-all .map-band-start > * { border-top:3px solid #222; }
+.map-band-label small { font-size:10px; font-weight:400; margin-left:8px; }
+.map-print-pages { display:none; }
+.map-print-pages .map-update { display:none; }
+.map-print-pages .map-print-time { display:inline; margin-left:20px; }
+@media print {
+  .map-all { width:max-content; font-size:12.5px; }
+  .map-all th,.map-all td { width:58px; min-width:58px; height:26px; padding:3px; }
+  .map-all .map-day,.map-all .map-order { width:34px; min-width:34px; }
+  body.map-printing-all > #map-content { display:none; }
+  body.map-printing-all .map-print-pages { display:block; }
+  .map-print-page { break-after:page; overflow:hidden; }
+  .map-print-page:last-child { break-after:auto; }
+  .map-print-sheet { transform-origin:top left; }
+}
