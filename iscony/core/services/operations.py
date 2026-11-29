@@ -2772,6 +2772,57 @@ def auto_assign_league_groups_to_court(groups, schedule_block, court):
 # =========================================================
 # 順位再計算
 # =========================================================
+def _calculate_group_ranks(pairs, matches, wins):
+    """勝数、同率ペア間の得失差の順に解決し、ペアIDごとの順位を返す。"""
+    pairs = sorted(pairs, key=lambda pair: (pair.display_order, pair.pair_code))
+    matches = [
+        match for match in matches
+        if match.counts_for_ranking
+        and match.pair1_games is not None
+        and match.pair2_games is not None
+    ]
+    ranks = {}
+
+    def resolve(tied_pairs, start_rank):
+        if len(tied_pairs) == 1:
+            ranks[tied_pairs[0].id] = start_rank
+            return
+
+        differences = {pair.id: 0 for pair in tied_pairs}
+        for match in matches:
+            if match.pair1_id in differences and match.pair2_id in differences:
+                difference = match.pair1_games - match.pair2_games
+                differences[match.pair1_id] += difference
+                differences[match.pair2_id] -= difference
+
+        difference_groups = {}
+        for pair in tied_pairs:
+            difference_groups.setdefault(differences[pair.id], []).append(pair)
+
+        # 分割できなければ再帰を止め、本部による手動順位入力に委ねる。
+        if len(difference_groups) == 1:
+            for pair in tied_pairs:
+                ranks[pair.id] = None
+            return
+
+        for difference in sorted(difference_groups, reverse=True):
+            subgroup = difference_groups[difference]
+            resolve(subgroup, start_rank)
+            start_rank += len(subgroup)
+
+    win_groups = {}
+    for pair in pairs:
+        win_groups.setdefault(wins[pair.id], []).append(pair)
+
+    start_rank = 1
+    for win_count in sorted(win_groups, reverse=True):
+        tied_pairs = win_groups[win_count]
+        resolve(tied_pairs, start_rank)
+        start_rank += len(tied_pairs)
+
+    return ranks
+
+
 def update_group_ranking(
     group,
     reset_rank=False
@@ -2829,60 +2880,18 @@ def update_group_ranking(
             - data["games_lost"]
         )
 
-    def ranking_sort_key(pair):
-        data = rankings[pair.id]
-        return (
-            -data["wins"],
-            -data["game_diff"],
-            -data["games_won"],
-            data["games_lost"],
-            pair.display_order,
-            pair.pair_code,
-        )
-
-    resolved_rank_keys = {}
-
     if all_matches_finished:
-        for pair in pairs:
-            data = rankings[pair.id]
-            resolved_rank_keys.setdefault(
-                (
-                    data["wins"],
-                    data["game_diff"],
-                    data["games_won"],
-                ),
-                0
-            )
-            resolved_rank_keys[
-                (
-                    data["wins"],
-                    data["game_diff"],
-                    data["games_won"],
-                )
-            ] += 1
-
-    sorted_pairs = sorted(
-        pairs,
-        key=ranking_sort_key
-    )
-
-    for index, pair in enumerate(sorted_pairs, start=1):
-
-        data = rankings[pair.id]
-
-        rank_key = (
-            data["wins"],
-            data["game_diff"],
-            data["games_won"],
+        calculated_ranks = _calculate_group_ranks(
+            pairs,
+            matches,
+            {pair_id: data["wins"] for pair_id, data in rankings.items()},
         )
+    else:
+        calculated_ranks = {pair.id: None for pair in pairs}
 
-        if (
-            all_matches_finished
-            and resolved_rank_keys.get(rank_key, 0) == 1
-        ):
-            calculated_rank = index
-        else:
-            calculated_rank = None
+    for pair in pairs:
+        data = rankings[pair.id]
+        calculated_rank = calculated_ranks[pair.id]
 
         existing_ranking = GroupRanking.objects.filter(
             group=group,

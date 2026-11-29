@@ -11985,6 +11985,203 @@ class ScheduleSlotApiTests(TestCase):
                 )
 
 
+class GroupAutomaticRankingTests(TestCase):
+    def setUp(self):
+        tournament = Tournament.objects.create(name="自動順位テスト", code="AUTORANK")
+        self.category = Category.objects.create(tournament=tournament, name="一般")
+        stage = Stage.objects.create(
+            category=self.category, name="リーグ", stage_type=Stage.TYPE_LEAGUE,
+        )
+        self.group = Group.objects.create(category=self.category, stage=stage, name="A")
+
+    def _make_pairs(self, count):
+        self.pairs = [
+            LeagueEntry.objects.create(
+                category=self.category, group=self.group,
+                pair_code=str(index + 4), display_order=index + 1,
+            )
+            for index in range(count)
+        ]
+
+    def _score(self, pair1, pair2, games1, games2, **kwargs):
+        return RoundRobinMatch.objects.create(
+            group=self.group, pair1=self.pairs[pair1], pair2=self.pairs[pair2],
+            pair1_games=games1, pair2_games=games2,
+            match_games=2 * max(games1 or 3, games2 or 3) - 1,
+            completed=games1 is not None and games2 is not None,
+            **kwargs,
+        )
+
+    def _rankings(self, *, reset_rank=True):
+        update_group_ranking(self.group, reset_rank=reset_rank)
+        return list(
+            GroupRanking.objects.filter(group=self.group).order_by("pair__display_order")
+        )
+
+    def _reported_three_pair_scores(self):
+        self._score(0, 1, 3, 0)
+        self._score(0, 2, 2, 3)
+        self._score(1, 2, 3, 1)
+
+    def test_reported_scores_use_head_to_head_after_first_split(self):
+        self._make_pairs(3)
+        self._reported_three_pair_scores()
+
+        rankings = self._rankings()
+
+        self.assertEqual([ranking.rank for ranking in rankings], [1, 2, 3])
+        # 保存する表示用成績は、同率ペア間の再計算で上書きしない。
+        self.assertEqual(
+            [(r.wins, r.losses, r.games_won, r.games_lost, r.game_diff) for r in rankings],
+            [(1, 1, 5, 3, 2), (1, 1, 3, 4, -1), (1, 1, 4, 5, -1)],
+        )
+
+    def test_only_matches_between_equal_win_pairs_determine_difference(self):
+        self._make_pairs(4)
+        self._score(0, 1, 3, 1)
+        self._score(1, 2, 3, 2)
+        self._score(2, 0, 3, 2)
+        self._score(0, 3, 3, 2)
+        self._score(1, 3, 3, 0)
+        self._score(2, 3, 3, 0)
+
+        rankings = self._rankings()
+
+        # 全体の差は 2, 2, 3 だが、同率3ペア間の差は 1, -1, 0。
+        self.assertEqual([r.wins for r in rankings], [2, 2, 2, 0])
+        self.assertEqual([r.game_diff for r in rankings], [2, 2, 3, -7])
+        self.assertEqual([r.rank for r in rankings], [1, 3, 2, 4])
+
+    def test_four_pair_league_recalculates_remaining_two_pairs(self):
+        self._make_pairs(4)
+        self._reported_three_pair_scores()
+        for index in range(3):
+            self._score(index, 3, 3, 0)
+
+        rankings = self._rankings()
+
+        self.assertEqual([r.wins for r in rankings], [2, 2, 2, 0])
+        self.assertEqual([r.game_diff for r in rankings], [5, 2, 2, -9])
+        self.assertEqual([r.rank for r in rankings], [1, 2, 3, 4])
+
+    def test_unresolved_cycle_leaves_three_blanks_and_fourth_place(self):
+        self._make_pairs(4)
+        self._score(0, 1, 3, 2)
+        self._score(1, 2, 3, 2)
+        self._score(2, 0, 3, 2)
+        for index in range(3):
+            self._score(index, 3, 3, 0)
+
+        self.assertEqual(
+            [r.rank for r in self._rankings()], [None, None, None, 4],
+        )
+
+    def test_unresolved_middle_positions_are_counted_for_later_rank(self):
+        self._make_pairs(5)
+        self._score(1, 2, 3, 2)
+        self._score(2, 3, 3, 2)
+        self._score(3, 1, 3, 2)
+        for index in range(1, 5):
+            self._score(0, index, 3, 0)
+        for index in range(1, 4):
+            self._score(index, 4, 3, 0)
+
+        self.assertEqual(
+            [r.rank for r in self._rankings()], [1, None, None, None, 5],
+        )
+
+    def test_different_games_won_and_lost_do_not_resolve_equal_difference(self):
+        self._make_pairs(3)
+        # 異なるゲーム形式でも、各ペアの勝数と得失差は同じ。
+        self._score(0, 1, 3, 2)
+        self._score(1, 2, 4, 3)
+        self._score(2, 0, 5, 4)
+
+        rankings = self._rankings()
+
+        self.assertEqual([r.wins for r in rankings], [1, 1, 1])
+        self.assertEqual([r.game_diff for r in rankings], [0, 0, 0])
+        self.assertEqual([r.games_won for r in rankings], [7, 6, 8])
+        self.assertEqual([r.games_lost for r in rankings], [7, 6, 8])
+        self.assertEqual([r.rank for r in rankings], [None, None, None])
+
+    def test_non_ranking_scores_and_unfinished_matches_are_excluded(self):
+        self._make_pairs(3)
+        self._reported_three_pair_scores()
+        self._score(1, 2, 0, 3, meeting_number=2, counts_for_ranking=False)
+        self._score(1, 2, None, None, meeting_number=3, counts_for_ranking=False)
+
+        self.assertEqual([r.rank for r in self._rankings()], [1, 2, 3])
+
+    def test_ranking_extra_meetings_are_included_in_tied_pair_difference(self):
+        self._make_pairs(4)
+        self._score(0, 1, 3, 2)
+        self._score(1, 2, 3, 2)
+        self._score(2, 0, 3, 2)
+        for index in range(3):
+            self._score(index, 3, 3, 0)
+        # 追加対戦で各ペアに1勝ずつ増やし、同率ペア間の差を変える。
+        self._score(0, 1, 3, 0, meeting_number=2)
+        self._score(1, 2, 3, 2, meeting_number=2)
+        self._score(2, 0, 3, 2, meeting_number=2)
+
+        rankings = self._rankings()
+
+        self.assertEqual([r.wins for r in rankings], [3, 3, 3, 0])
+        self.assertEqual([r.rank for r in rankings], [1, 3, 2, 4])
+
+    def test_any_missing_ranking_score_clears_all_ranks(self):
+        for games1, games2 in ((None, 0), (3, None)):
+            with self.subTest(games1=games1, games2=games2):
+                self._make_pairs(2)
+                match = self._score(0, 1, games1, games2)
+                for index, pair in enumerate(self.pairs, start=1):
+                    GroupRanking.objects.create(group=self.group, pair=pair, rank=index)
+
+                self.assertEqual(
+                    [r.rank for r in self._rankings(reset_rank=False)], [None, None],
+                )
+                match.delete()
+                LeagueEntry.objects.filter(group=self.group).delete()
+
+    def test_reset_rank_false_preserves_existing_resolved_ranks(self):
+        self._make_pairs(3)
+        self._reported_three_pair_scores()
+        for pair, rank in zip(self.pairs, (3, 1, 2)):
+            GroupRanking.objects.create(group=self.group, pair=pair, rank=rank)
+
+        self.assertEqual(
+            [r.rank for r in self._rankings(reset_rank=False)], [3, 1, 2],
+        )
+        self.assertEqual([r.rank for r in self._rankings()], [1, 2, 3])
+
+    def test_unresolved_calculation_clears_manual_ranks_without_reset(self):
+        self._make_pairs(3)
+        self._score(0, 1, 3, 2)
+        self._score(1, 2, 3, 2)
+        self._score(2, 0, 3, 2)
+        for index, pair in enumerate(self.pairs, start=1):
+            GroupRanking.objects.create(group=self.group, pair=pair, rank=index)
+
+        self.assertEqual(
+            [r.rank for r in self._rankings(reset_rank=False)], [None, None, None],
+        )
+
+    def test_unresolved_order_uses_display_order_then_pair_code(self):
+        from .services.operations import _calculate_group_ranks
+
+        self._make_pairs(3)
+        self.pairs[0].display_order = 2
+        self.pairs[1].display_order = self.pairs[2].display_order = 1
+
+        ranks = _calculate_group_ranks(
+            reversed(self.pairs), [], {pair.id: 0 for pair in self.pairs},
+        )
+
+        self.assertEqual(list(ranks), [self.pairs[i].id for i in (1, 2, 0)])
+        self.assertEqual(list(ranks.values()), [None, None, None])
+
+
 class RoundRobinMeetingTests(TestCase):
 
     def setUp(self):
