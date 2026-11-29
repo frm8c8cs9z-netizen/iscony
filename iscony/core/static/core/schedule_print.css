@@ -3,7 +3,7 @@
 #schedule-print .schedule-print-table th, #schedule-print .schedule-print-table td { box-sizing: border-box; border: 1px solid #000; padding: 0.22em 0.3em; background: #fff; color: #111; overflow: hidden; }
 #schedule-print .schedule-print-table th { white-space: nowrap; font-size: 0.9em; }
 #schedule-print .schedule-print-table th:first-child { width: 4em; }
-#schedule-print .schedule-print-table td { height: 9.3em; vertical-align: middle; text-align: left; }
+#schedule-print .schedule-print-table td { height: 9.3em; vertical-align: top; text-align: left; }
 #schedule-print .schedule-print-table tr { break-inside: avoid; page-break-inside: avoid; }
 #schedule-print .schedule-print-table td.finished-cell, #schedule-print .schedule-print-table td.ghost-cell { background: #b8b8b8; opacity: 1; }
 #schedule-print .schedule-print-table td * { color: #111 !important; }
@@ -38,3 +38,7 @@
 #schedule-print .schedule-print-table .schedule-print-organization * { color: inherit !important; }
 #schedule-print .finished-cell .schedule-print-organization,
 #schedule-print .ghost-cell .schedule-print-organization { color: #111 !important; }
+
+/* Empty slot where a pair has no organisation (or is undecided), so every
+   line in a row of cells sits at the same height. */
+#schedule-print .schedule-print-table .schedule-print-org-spacer { height: calc(1.25em * 0.8); }
