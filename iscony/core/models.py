@@ -360,7 +360,23 @@ class Tournament(models.Model):
 # 男子A
 # 女子B
 # =========================================================
+class TournamentColor(models.Model):
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE, related_name="colors")
+    color = models.CharField("色", max_length=7, validators=[
+        RegexValidator(r"\A#[0-9a-fA-F]{6}\Z", "#rrggbb 形式で色を指定してください。")])
+    display_order = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "id"]
+
+    def __str__(self):
+        return self.color
+
+
 class Category(models.Model):
+    color = models.ForeignKey(TournamentColor, verbose_name="色", null=True, blank=True,
+                              on_delete=models.SET_NULL)
+
 
     SCORING_MODE_INDIVIDUAL = "individual"
     SCORING_MODE_STAR = "star"
@@ -417,6 +433,13 @@ class Category(models.Model):
     def __str__(self):
 
         return f"{self.tournament.name} - {self.name}"
+
+    def clean(self):
+        super().clean()
+        if self.color_id and not TournamentColor.objects.filter(
+            pk=self.color_id, tournament_id=self.tournament_id,
+        ).exists():
+            raise ValidationError({"color": "この大会の色を選んでください。"})
 
     def save(self, *args, **kwargs):
         if not self.public_token:

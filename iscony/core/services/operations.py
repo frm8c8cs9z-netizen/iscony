@@ -150,6 +150,14 @@ def clone_tournament_without_results(source, *, name, code):
             default_split_champion_text_layout=source.default_split_champion_text_layout,
         )
 
+        from .category_colors import get_tournament_palette
+        from ..models import TournamentColor
+        source_palette = get_tournament_palette(source)
+        clone.colors.all().delete()
+        color_map = {old.pk: TournamentColor.objects.create(
+            tournament=clone, color=old.color, display_order=old.display_order,
+        ) for old in source_palette}
+
         for old in Category.objects.filter(
             tournament=source,
         ).order_by("id"):
@@ -157,6 +165,7 @@ def clone_tournament_without_results(source, *, name, code):
                 tournament=clone,
                 name=old.name,
                 display_order=old.display_order,
+                color=color_map.get(old.color_id),
             )
 
         for old in TournamentOrganizationField.objects.filter(

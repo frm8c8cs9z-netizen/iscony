@@ -10,6 +10,7 @@
 </h1>
 
 <p>
+    <a href="{% url 'schedule_progress_map' tournament.code %}" target="_blank" rel="noopener">進行状況マップ</a>
     <a href="{% url 'schedule_print' tournament.code %}" target="_blank" rel="noopener">印刷</a>
     <a href="{% url 'schedule_referee_conflicts_view' tournament.code %}">
         審判重複チェック

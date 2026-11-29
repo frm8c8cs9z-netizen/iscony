@@ -27,7 +27,7 @@
 
 <p class="subtle-text">
     カテゴリは参加者、Stage、リーグ、トーナメント、進行表の親になるため、
-    まずは名称と表示順だけをここで管理します。
+    名称、表示順、色をここで管理します。
 </p>
 
 <table>
@@ -42,7 +42,7 @@
     {% for category in categories %}
         <tr>
             <td>{{ category.display_order }}</td>
-            <td>{{ category.name }}</td>
+            <td><span style="display:inline-block;width:16px;height:16px;border:1px solid #888;background:{{ category.current_color }};vertical-align:middle"></span> {{ category.name }}{% if not category.color_id %} <small>自動</small>{% endif %}</td>
             <td>{{ category.participant_count }}</td>
             <td>{{ category.stage_count }}</td>
             <td>
@@ -66,4 +66,12 @@
     {% endfor %}
 </table>
 
+<h3>色の一覧</h3>
+<p>カテゴリの色を編集画面で選べます。色を削除すると、その色のカテゴリは自動に戻ります。</p>
+<div style="display:flex;flex-wrap:wrap;gap:12px">
+{% for color in palette %}<form method="post" action="{% url 'palette_update' tournament.code %}">{% csrf_token %}
+<span style="display:inline-block;width:24px;height:24px;border:1px solid #888;background:{{ color.color }};vertical-align:middle"></span> {{ color.color }}
+<input type="hidden" name="color_id" value="{{ color.pk }}"><button name="action" value="delete" {% if palette|length == 1 %}disabled{% endif %}>削除</button></form>{% endfor %}
+</div>
+<form method="post" action="{% url 'palette_update' tournament.code %}" style="margin-top:16px">{% csrf_token %}<label>追加する色 <input type="color" name="color" value="#c8ebc0"></label> <button name="action" value="add">色を追加</button></form>
 {% endblock %}

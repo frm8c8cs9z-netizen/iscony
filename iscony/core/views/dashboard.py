@@ -456,10 +456,17 @@ def category_management(request, code):
         .order_by("display_order", "name", "id")
     )
 
+    from ..services.category_colors import get_tournament_palette, category_color_rows
+    color_rows = {c.pk: c for c in category_color_rows(tournament)}
+    categories = list(categories)
+    for category in categories:
+        category.current_color = color_rows[category.pk].current_color
+
     return render(
         request,
         "core/category_management.html",
         {
+            "palette": get_tournament_palette(tournament),
             "tournament": tournament,
             "categories": categories,
         },
@@ -467,7 +474,7 @@ def category_management(request, code):
 
 
 def edit_category(request, code, category_id):
-    """大会内カテゴリの名称と表示順を編集する。"""
+    """大会内カテゴリの名称、表示順、色を編集する。"""
 
     tournament = get_object_or_404(
         Tournament,
@@ -483,6 +490,7 @@ def edit_category(request, code, category_id):
         form = CategoryForm(
             request.POST,
             instance=category,
+            tournament=tournament,
         )
 
         if form.is_valid():
@@ -499,6 +507,7 @@ def edit_category(request, code, category_id):
     else:
         form = CategoryForm(
             instance=category,
+            tournament=tournament,
         )
 
     return render(
@@ -2326,7 +2335,7 @@ def add_category(
     if request.method == "POST":
 
         form = CategoryForm(
-            request.POST
+            request.POST, tournament=tournament
         )
 
         if form.is_valid():
@@ -2350,7 +2359,7 @@ def add_category(
 
     else:
 
-        form = CategoryForm()
+        form = CategoryForm(tournament=tournament)
 
     return render(
         request,

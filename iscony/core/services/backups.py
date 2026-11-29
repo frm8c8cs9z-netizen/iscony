@@ -18,6 +18,7 @@ from ..models import OperationSnapshot, Tournament, TournamentBackup
 MODEL_DISPLAY_NAMES = {
     "core.tournament": "大会",
     "core.category": "カテゴリ",
+    "core.tournamentcolor": "カテゴリの色",
     "core.stage": "Stage",
     "core.group": "リーグ(グループ)",
     "core.leagueentry": "リーグ枠",
@@ -256,6 +257,7 @@ def _compatible_schema_version(saved, current):
         "0067_group_hq_comment_tournamentbracket_hq_comment",
         "0068_tournamentbackup_auto_before_day_addition",
         "0069_tournament_league_score_color_default_none",
+        "0070_tournamentcolor_category_color",
     ]
     return saved == current or (
         saved in compatible and current in compatible

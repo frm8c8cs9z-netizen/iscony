@@ -37,7 +37,33 @@ class GroupOrderForm(forms.ModelForm):
 class CategoryForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
+        tournament = kwargs.pop("tournament", None)
         super().__init__(*args, **kwargs)
+        from ..models import TournamentColor
+        from ..services.category_colors import get_tournament_palette, category_color_rows
+        from django.utils.html import format_html
+        tournament = tournament or (self.instance.tournament if self.instance.tournament_id else None)
+        self.fields["color"].queryset = TournamentColor.objects.none()
+        if tournament:
+            self.instance.tournament = tournament
+            palette = get_tournament_palette(tournament)
+            self.fields["color"].queryset = TournamentColor.objects.filter(pk__in=[c.pk for c in palette])
+            rows = category_color_rows(tournament)
+            try:
+                order = int(self.data.get("display_order", self.instance.display_order))
+            except (TypeError, ValueError):
+                order = self.instance.display_order
+            position = sum(c.display_order <= order for c in rows)
+            auto = next((c.automatic_color for c in rows if c.pk == self.instance.pk),
+                        palette[position % len(palette)].color)
+            def swatch(color, label):
+                return format_html(
+                    '<span style="display:inline-block;width:18px;height:18px;'
+                    'border:1px solid #888;background:{};vertical-align:middle"></span> {}',
+                    color, label,
+                )
+            self.fields["color"].widget = forms.RadioSelect()
+            self.fields["color"].choices = [("", swatch(auto, "自動"))] + [(c.pk, swatch(c.color, c.color)) for c in palette]
         self.fields["scoring_mode"].required = False
         self.fields["star_entry_mode"].required = False
 
@@ -50,6 +76,7 @@ class CategoryForm(forms.ModelForm):
             "display_order",
             "scoring_mode",
             "star_entry_mode",
+            "color",
         ]
 
     def clean_scoring_mode(self):

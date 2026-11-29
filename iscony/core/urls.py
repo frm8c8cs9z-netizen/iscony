@@ -10,6 +10,7 @@ from .views import (
     day_addition,
     league,
     hq_comment,
+    progress_map,
     pdf,
     snapshot,
     stage,
@@ -18,6 +19,8 @@ from .views import (
 
 
 urlpatterns = [
+    path("tournament/<str:tournament_code>/schedule/map/", progress_map.schedule_progress_map, name="schedule_progress_map"),
+    path("tournament/<str:code>/colors/", progress_map.palette_update, name="palette_update"),
     path("tournament/<str:code>/day-addition/", day_addition.category_select, name="day_addition_category_select"),
     path("tournament/<str:code>/day-addition/<int:category_id>/", day_addition.stage_select, name="day_addition_stage_select"),
     path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/", day_addition.edit, name="day_addition_edit"),
