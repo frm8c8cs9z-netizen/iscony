@@ -2530,10 +2530,12 @@ def _court_add_single(request, tournament):
         .first()
     )
 
-    if max_display_order is None:
-        display_order = 0
-    else:
-        display_order = max_display_order + 1
+    display_order = Court.display_order_from_name(name)
+
+    if display_order is None:
+        display_order = (
+            0 if max_display_order is None else max_display_order + 1
+        )
 
     Court.objects.create(
         tournament=tournament,
@@ -2596,11 +2598,19 @@ def _court_add_bulk(request, tournament):
         or 0
     )
 
+    def bulk_display_order(index, name):
+        numeric_order = Court.display_order_from_name(name)
+
+        if numeric_order is not None:
+            return numeric_order
+
+        return max_display_order + index
+
     Court.objects.bulk_create([
         Court(
             tournament=tournament,
             name=name,
-            display_order=max_display_order + index,
+            display_order=bulk_display_order(index, name),
         )
         for index, name in enumerate(new_names, start=1)
     ])

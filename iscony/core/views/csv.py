@@ -2827,7 +2827,15 @@ def import_schedule(request, tournament_code):
 
                     court, _ = Court.objects.get_or_create(
                         tournament=tournament,
-                        name=row["court_name"]
+                        name=row["court_name"],
+                        defaults={
+                            "display_order": (
+                                Court.display_order_from_name(
+                                    row["court_name"]
+                                )
+                                or 0
+                            ),
+                        },
                     )
 
                     match = row["match"]

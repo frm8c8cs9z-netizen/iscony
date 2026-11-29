@@ -1,6 +1,8 @@
 # core/models.py
 
+import re
 import secrets
+import unicodedata
 
 from django.conf import settings
 
@@ -1574,6 +1576,24 @@ class Court(models.Model):
     display_order = models.IntegerField(
         default=0
     )
+
+    MAX_NAME_DISPLAY_ORDER = 2147483647
+
+    @classmethod
+    def display_order_from_name(cls, name):
+        """数字だけのコート名(全角可)なら、その数値を表示順として返す。"""
+
+        normalized = unicodedata.normalize("NFKC", name or "").strip()
+
+        if not re.fullmatch(r"[0-9]+", normalized):
+            return None
+
+        value = int(normalized)
+
+        if value > cls.MAX_NAME_DISPLAY_ORDER:
+            return None
+
+        return value
 
     def __str__(self):
 

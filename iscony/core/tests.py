@@ -7260,6 +7260,56 @@ class CourtOrderMaintenanceTests(TestCase):
         )
         self.assertEqual(court.display_order, 3)
 
+    def test_court_display_order_from_name_accepts_digits_only(self):
+        self.assertEqual(Court.display_order_from_name("3"), 3)
+        self.assertEqual(Court.display_order_from_name(" １２ "), 12)
+        self.assertEqual(Court.display_order_from_name("03"), 3)
+        for name in ("3コート", "第3コート", "A", "", "-1", "1.5", "9" * 20):
+            with self.subTest(name=name):
+                self.assertIsNone(Court.display_order_from_name(name))
+
+    def test_add_single_numeric_court_uses_name_as_display_order(self):
+        response = self.client.post(
+            self.url,
+            {
+                "action": "add_single",
+                "court_name": "１２",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        court = Court.objects.get(tournament=self.tournament, name="１２")
+        self.assertEqual(court.display_order, 12)
+        self.court1.refresh_from_db()
+        self.assertEqual(self.court1.display_order, 1)
+
+    def test_add_bulk_numeric_uses_names_as_display_order(self):
+        Court.objects.create(
+            tournament=self.tournament,
+            name="1",
+            display_order=30,
+        )
+
+        response = self.client.post(
+            self.url,
+            {
+                "action": "add_bulk",
+                "bulk_count": "2",
+                "bulk_naming": "numeric",
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            dict(
+                Court.objects.filter(
+                    tournament=self.tournament,
+                    name__in=["1", "2", "3"],
+                ).values_list("name", "display_order")
+            ),
+            {"1": 30, "2": 2, "3": 3},
+        )
+
     def test_add_single_duplicate_name_is_rejected(self):
         response = self.client.post(
             self.url,
@@ -15979,6 +16029,39 @@ class ImportScheduleCsvTests(TestCase):
             league_row += f",{league_code}"
             tournament_row += f",{tournament_code}"
         return f"{headers}\n{league_row}\n{tournament_row}\n"
+
+    def test_schedule_import_new_numeric_court_uses_name_as_display_order(self):
+        self._create_umpire_csv_matches()
+        content = (
+            self._umpire_csv(column=False)
+            .replace("1コート", "１２")
+            .replace("2コート", "B")
+        )
+        self.assertEqual(self._post_csv(content).status_code, 302)
+
+        self.assertEqual(
+            Court.objects.get(tournament=self.tournament, name="１２").display_order,
+            12,
+        )
+        self.assertEqual(
+            Court.objects.get(tournament=self.tournament, name="B").display_order,
+            0,
+        )
+
+    def test_schedule_import_keeps_existing_numeric_court_display_order(self):
+        self._create_umpire_csv_matches()
+        existing = Court.objects.create(
+            tournament=self.tournament, name="7", display_order=40,
+        )
+        content = self._umpire_csv(column=False).replace("1コート", "7")
+        self.assertEqual(self._post_csv(content).status_code, 302)
+
+        existing.refresh_from_db()
+        self.assertEqual(existing.display_order, 40)
+        self.assertEqual(
+            Court.objects.filter(tournament=self.tournament, name="7").count(),
+            1,
+        )
 
     def _umpire_warnings(self, response):
         from django.contrib.messages import WARNING
