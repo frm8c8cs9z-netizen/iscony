@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block content %}
+{% include "core/_stage_print_style.html" %}
+<link rel="stylesheet" href="{% static 'core/schedule_print.css' %}">
+<div class="stage-print-controls">
+    <label>日程 <select id="print-block">
+        {% for table in block_tables %}<option value="{{ table.block.pk }}"{% if table.block.pk == selected.block.pk %} selected{% endif %}>{{ table.block.name }}</option>{% endfor %}
+    </select></label>
+    <label>用紙 <select id="print-paper"><option>A4</option><option selected>A3</option></select></label>
+    <label>向き <select id="print-orientation"><option value="portrait">縦</option><option value="landscape" selected>横</option></select></label>
+    <label>1ページのコート数 <select id="print-courts"><option>4</option><option>6</option><option selected>8</option><option>10</option><option>12</option><option>16</option></select></label>
+    <label>スコア <select id="print-score"><option value="1">出す</option><option value="0">出さない</option></select></label>
+    <button type="button" id="print-button">印刷</button>
+</div>
+<main id="schedule-print">
+    {% include "core/_stage_print_page.html" %}
+    <div id="print-pages" data-block-name="{{ selected.block.name }}"></div>
+    <div id="print-sources" hidden>
+        <table class="schedule-print-table">
+            <thead><tr><th>試合順</th>{% for court in selected.courts %}<th data-court-name="{{ court.name }}">{{ court.name }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in selected.table %}<tr data-order="{{ row.order }}"><th>{{ row.order }}</th>{% for schedule in row.cells %}<td class="{% if schedule.is_ghost %}ghost-cell{% elif schedule.finished %}finished-cell{% endif %}">{% include "core/_schedule_print_cell.html" %}</td>{% endfor %}</tr>{% endfor %}</tbody>
+        </table>
+    </div>
+</main>
+<script src="{% static 'core/js/schedule_print.js' %}"></script>
+{% endblock %}

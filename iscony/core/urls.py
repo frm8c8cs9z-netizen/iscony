@@ -268,6 +268,11 @@ urlpatterns = [
     ),
     
     path(
+        "tournament/<str:tournament_code>/schedule/print/",
+        dashboard.schedule_print,
+        name="schedule_print",
+    ),
+    path(
         "tournament/<str:tournament_code>/schedule/",
         dashboard.schedule_view,
         name="schedule_view",

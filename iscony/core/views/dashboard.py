@@ -11,11 +11,12 @@ from collections import defaultdict
 
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.contrib import messages
-from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.decorators import login_not_required, login_required
+from django.utils import timezone
 from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import HttpResponseNotAllowed, JsonResponse
+from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from django.urls import reverse
 from django.core.exceptions import ValidationError
 
@@ -380,6 +381,39 @@ def schedule_view(
             ).first(),
         }
     )
+
+
+@login_required
+def schedule_print(request, tournament_code):
+    """進行表と同じ情報を日程単位の読取専用印刷画面へ渡す。"""
+    tournament = get_object_or_404(Tournament, code=tournament_code)
+    block_tables = _schedule_block_tables(tournament, append_slots=True)
+    selected = None
+    block_id = request.GET.get("block")
+    if block_id:
+        selected = next((table for table in block_tables
+                         if str(table["block"].pk) == block_id), None)
+        if selected is None:
+            raise Http404("日程が見つかりません。")
+    elif block_tables:
+        selected = block_tables[0]
+    if selected:
+        # The screen adds one trailing row and per-court append slots.
+        # Printing keeps the real order range, including gaps, and screen courts.
+        courts = selected["courts"]
+        rows = []
+        for row in selected["table"][:-1]:
+            by_court = {court.pk: cell for court, cell in
+                        zip(selected["courts"], row["cells"])
+                        if cell and not isinstance(cell, dict)}
+            rows.append({"order": row["order"],
+                         "cells": [by_court.get(court.pk) for court in courts]})
+        selected = {"block": selected["block"], "courts": courts, "table": rows}
+        _attach_resolved_referee_participants([selected])
+    return render(request, "core/schedule_print.html", {
+        "tournament": tournament, "block_tables": block_tables,
+        "selected": selected, "printed_at": timezone.now(),
+    })
 
 
 
