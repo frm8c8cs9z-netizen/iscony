@@ -12477,6 +12477,17 @@ class RoundRobinMeetingTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, 'style="color:red;"')
 
+    def test_new_tournament_defaults_to_no_league_score_colors(self):
+        tournament = Tournament.objects.create(
+            code="COLORDEF",
+            name="色分け既定確認",
+        )
+
+        self.assertEqual(
+            tournament.default_league_score_color_mode,
+            Tournament.LEAGUE_SCORE_COLOR_NONE,
+        )
+
     def test_category_detail_can_disable_league_score_colors(self):
         self.tournament.default_league_score_color_mode = (
             Tournament.LEAGUE_SCORE_COLOR_NONE

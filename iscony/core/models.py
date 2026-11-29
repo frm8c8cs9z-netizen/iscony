@@ -311,7 +311,7 @@ class Tournament(models.Model):
     default_league_score_color_mode = models.CharField(
         max_length=20,
         choices=LEAGUE_SCORE_COLOR_CHOICES,
-        default=LEAGUE_SCORE_COLOR_COLORED
+        default=LEAGUE_SCORE_COLOR_NONE
     )
 
     default_champion_text_layout = models.CharField(

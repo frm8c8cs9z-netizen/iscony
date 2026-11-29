@@ -255,6 +255,7 @@ def _compatible_schema_version(saved, current):
         "0066_schedule_ghost_and_move_history",
         "0067_group_hq_comment_tournamentbracket_hq_comment",
         "0068_tournamentbackup_auto_before_day_addition",
+        "0069_tournament_league_score_color_default_none",
     ]
     return saved == current or (
         saved in compatible and current in compatible
