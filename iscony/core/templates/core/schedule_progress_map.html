@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ tournament.name }} 進行状況マップ</title>
 <link rel="stylesheet" href="{% static 'core/schedule_progress_map.css' %}">
-<style id="map-page-size">@page { size: A3 landscape; margin: 10mm; }</style>
+<style id="map-page-size">@page { size: A3 landscape; margin: 0 5mm 5mm; }</style>
 <script src="{% static 'core/js/schedule_progress_map.js' %}" defer></script></head>
 <body><nav class="map-controls">
 <a href="{% url 'schedule_view' tournament.code %}">進行表へ</a>
@@ -10,6 +10,7 @@
 {% if view_mode == 'block' %}<form method="get"><input type="hidden" name="view" value="block"><label>日程 <select name="block" onchange="this.form.submit()">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label><noscript><button>表示</button></noscript></form>{% endif %}
 <label>用紙 <select id="map-paper"><option>A3</option><option>A4</option></select></label>
 <label>向き <select id="map-orientation"><option value="landscape">横</option><option value="portrait">縦</option></select></label>
-<button id="map-print" type="button">印刷</button><span>30秒ごとに自動更新</span></nav>
+<label>印刷方法 <select id="map-print-mode"><option value="fit" selected>1枚に収める</option><option value="large">大きく印刷(複数枚)</option></select></label>
+<button id="map-print" type="button">印刷</button><small>印刷画面で「ヘッダーとフッター」をオフにしてください</small><span>30秒ごとに自動更新</span></nav>
 <main id="map-content">{% include 'core/_schedule_progress_map_content.html' %}</main>
 </body></html>

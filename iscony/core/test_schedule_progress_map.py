@@ -191,6 +191,33 @@ class ProgressMapTests(TestCase):
     def setUp(self):
         self.client.force_login(self.user)
 
+    def test_print_header_and_default_fit_controls_in_both_modes(self):
+        from pathlib import Path
+
+        for mode, name, finished, total in [("all", "全日程", 1, 3), ("block", "1日目", 1, 2)]:
+            with self.subTest(mode=mode):
+                response = self.client.get(self.url, {"view": mode})
+                html = response.content.decode()
+                header = html.split('<header>', 1)[0]
+                self.assertIn('class="map-print-header"', header)
+                for cls, value in [("tournament", self.tournament.name), ("view", name), ("count", f"終了 {finished} / 全 {total}")]:
+                    self.assertIn(f'<span class="map-print-{cls}">{value}</span>', header)
+                self.assertIn('class="map-print-legend"', header)
+                self.assertIn('一般男子', header)
+                self.assertIn('>✓</i>終了', header)
+                self.assertIn('<i style="background-color:', header)
+                self.assertIn('class="map-print-time"', header)
+                self.assertIn('class="map-print-number"', header)
+                if mode == 'block':
+                    self.assertContains(response, 'class="map-band-label map-block-print-label"', count=1)
+                self.assertContains(response, '<option value="fit" selected>1枚に収める</option>', html=True)
+                self.assertContains(response, '<option value="large">大きく印刷(複数枚)</option>', html=True)
+                self.assertRegex(html, r'<nav class="map-controls">[\s\S]*id="map-print-mode"[\s\S]*ヘッダーとフッター[\s\S]*</nav>')
+        css = (Path(__file__).parent / "static/core/schedule_progress_map.css").read_text()
+        self.assertIn(".map-print-header { display:none; }", css)
+        self.assertIn(".map-print-pages .map-print-header {", css)
+        self.assertIn("body.map-printing-all .map-print-pages { display:block; }", css)
+
     def test_login_and_default_cells_and_counts(self):
         self.client.logout()
         self.assertEqual(self.client.get(self.url, {"view": "block"}).status_code, 302)

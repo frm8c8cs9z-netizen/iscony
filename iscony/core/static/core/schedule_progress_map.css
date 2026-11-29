@@ -53,3 +53,36 @@ h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:18px; margin:0 0 8px; }
   .map-print-page:last-child { break-after:auto; }
   .map-print-sheet { transform-origin:top left; }
 }
+
+.map-controls small { font-size:11px; }
+.map-print-header { display:none; }
+.map-print-pages .map-print-page { position:relative; padding-top:6mm; }
+.map-print-pages .map-print-header {
+  display:flex; position:absolute; top:0; left:0; width:100%; height:6mm;
+  align-items:center; gap:3mm; font-size:8pt; line-height:1; white-space:nowrap;
+}
+.map-print-meta { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.map-print-pages .map-print-time { display:inline; margin:0; }
+.map-print-legend { display:flex; flex:0 0 auto; max-width:80%; min-width:0; gap:3mm; overflow:hidden; }
+.map-print-legend span { display:inline-flex; align-items:center; gap:1mm; flex-shrink:0; }
+.map-print-legend i { display:inline-block; width:2.5mm; height:2.5mm; border:1px solid #999; font-style:normal; text-align:center; }
+.map-print-number { flex:none; }
+.map-print-sheet { transform-origin:top left; }
+.map-print-pages .map-print-table { width:max-content; font-size:12.5px; }
+.map-print-pages .map-print-table th,.map-print-pages .map-print-table td { width:58px; min-width:58px; height:26px; padding:3px; }
+.map-print-pages .map-all .map-day,.map-print-pages .map-all .map-order { width:34px; min-width:34px; }
+@media print {
+  #map-content > header,#map-content > .map-legend { display:none; }
+  .map-print-page { overflow:visible; }
+}
+
+.map-block-print-label { display:none; }
+.map-print-pages .map-block-print-label { display:table-row; }
+
+.map-print-body { position:relative; height:100%; overflow:hidden; }
+.map-print-body .map-print-sheet { position:absolute; top:0; left:0; }
+/* A single SVG per cell keeps scaled print hatching inexpensive to render. */
+.map-print-pages .map-finished {
+  background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2258%22%20height%3D%2226%22%3E%3Cpath%20fill%3D%22white%22%20fill-opacity%3D%22.55%22%20d%3D%22M0%200h58v26H0z%22%2F%3E%3Cpath%20d%3D%22M-26.0000%20-1l28%2028%20M-17.5147%20-1l28%2028%20M-9.0294%20-1l28%2028%20M-0.5441%20-1l28%2028%20M7.9412%20-1l28%2028%20M16.4265%20-1l28%2028%20M24.9118%20-1l28%2028%20M33.3971%20-1l28%2028%20M41.8824%20-1l28%2028%20M50.3677%20-1l28%2028%20M58.8530%20-1l28%2028%20M67.3383%20-1l28%2028%22%20stroke%3D%22black%22%20stroke-opacity%3D%22.28%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E");
+  background-size:58px 26px; background-repeat:no-repeat;
+}
