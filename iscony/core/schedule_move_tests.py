@@ -813,3 +813,186 @@ class ScheduleMoveScreenTests(TestCase):
             with CaptureQueriesContext(connection) as captured:
                 self.assertEqual(self.client.get(url).status_code, 200)
             self.assertEqual(len(captured), small, url)
+
+
+class UnassignedPieceCodeTests(TestCase):
+    """未配置駒の番号表示・検索と、参加者を先読みする回帰テスト。"""
+
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        from .models import Participant, TournamentBracket, TournamentEntry, TournamentMatch
+        self.tournament = Tournament.objects.create(name='番号大会', code='PIECE_CODES')
+        self.block = ScheduleBlock.get_default(self.tournament)
+        Court.objects.create(tournament=self.tournament, name='1')
+        self.categories = []
+        self.groups = []
+        self.brackets = []
+        self.league_matches = []
+        self.tournament_matches = []
+        for index, name in enumerate(['男子ダブルス', '女子ダブルス']):
+            category = Category.objects.create(tournament=self.tournament, name=name,
+                                               display_order=index)
+            self.categories.append(category)
+            stage = Stage.objects.create(category=category, name='予選', stage_type='league')
+            group = Group.objects.create(category=category, stage=stage, name='A')
+            self.groups.append(group)
+            final = Stage.objects.create(category=category, name='本戦', stage_type='tournament')
+            bracket = TournamentBracket.objects.create(category=category, stage=final, name='本戦')
+            self.brackets.append(bracket)
+            league_entries, tournament_entries = [], []
+            for order, code in enumerate(['1', '2', '10', '11', 'Ab7', '']):
+                participant = Participant.objects.create(category=category, entry_code=code,
+                    player1_name=f'山田{order}', player2_name=f'佐藤{order}')
+                league_entries.append(LeagueEntry.objects.create(category=category, group=group,
+                    participant=participant, pair_code=f'old{order}', display_order=order))
+                tournament_entries.append(TournamentEntry.objects.create(bracket=bracket,
+                    participant=participant, pair_code=f'old{order}', display_order=order))
+            for number, (a, b) in enumerate([(0, 1), (2, 3), (4, 5)], 1):
+                self.league_matches.append(RoundRobinMatch.objects.create(group=group,
+                    pair1=league_entries[a], pair2=league_entries[b]))
+                self.tournament_matches.append(TournamentMatch.objects.create(bracket=bracket,
+                    pair1=tournament_entries[a], pair2=tournament_entries[b], round_number=1,
+                    match_number=number, match_code=f'M{number}'))
+        self.url = reverse('schedule_block_detail', args=[self.tournament.code, self.block.pk])
+        self.client.force_login(get_user_model().objects.create_user(username='piece-operator'))
+
+    def test_numbers_names_labels_and_pair_codes(self):
+        import json
+        from html import unescape
+        import re
+        from .models import TournamentEntry, TournamentMatch
+        fallback = LeagueEntry.objects.create(category=self.categories[0], group=self.groups[0],
+                                               pair_code='L9', display_order=9)
+        RoundRobinMatch.objects.create(group=self.groups[0], pair1=fallback,
+                                        pair2=self.league_matches[0].pair1)
+        entry = TournamentEntry.objects.create(bracket=self.brackets[0], pair_code='T9',
+            source_pair=self.league_matches[0].pair1, display_order=9)
+        TournamentMatch.objects.create(bracket=self.brackets[0], pair1=entry, round_number=2,
+                                        match_number=1, match_code='M9')
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        pieces = response.context['unassigned_matches']
+        league = next(p for p in pieces if p['match_id'] == self.league_matches[0].pk
+                      and p['match_kind'] == 'round_robin')
+        self.assertEqual(league['label'], 'A 1-2')
+        self.assertEqual((league['pair1_code'], league['pair2_code']), ('1', '2'))
+        self.assertEqual(league['pair1_name'], '山田0・佐藤0')
+        tournament = next(p for p in pieces if p['match_kind'] == 'tournament'
+                          and p['match_id'] == self.tournament_matches[0].pk)
+        self.assertEqual(tournament['label'], '本戦/1回戦/M1')
+        self.assertEqual(tournament['pair1_code'], '1')
+        pending = next(p for p in pieces if p['label'] == '本戦/2回戦/M9')
+        self.assertEqual((pending['pair1_code'], pending['pair2_code']), ('T9', ''))
+        self.assertEqual((pending['pair1_name'], pending['pair2_name']), ('山田0・佐藤0', '未定'))
+        self.assertTrue(any(p['pair1_code'] == 'L9' for p in pieces))
+        self.assertTrue(any(p['pair1_code'] == 'Ab7' and p['pair2_code'] == '' for p in pieces))
+        html = response.content.decode()
+        codes = [json.loads(unescape(value)) for value in re.findall(r'data-pair-codes="([^"]*)"', html)]
+        self.assertEqual(codes, [json.loads(p['pair_codes']) for p in pieces])
+        self.assertIn(['T9', ''], codes)
+        self.assertIn(['1', '2'], codes)
+        self.assertContains(response, '<strong class="schedule-piece-code">1</strong>')
+        self.assertNotIn('schedule-piece-code">old', html)
+        self.assertNotIn('schedule-piece-code"></strong>', html)
+
+    def test_unknown_tournament_pairs_have_no_codes(self):
+        import json
+        from .models import TournamentMatch
+        match = TournamentMatch.objects.create(bracket=self.brackets[0], round_number=2,
+                                                match_number=1, match_code='M99')
+        response = self.client.get(self.url)
+        piece = next(p for p in response.context['unassigned_matches']
+                     if p['match_kind'] == 'tournament' and p['match_id'] == match.pk)
+        self.assertEqual((piece['pair1_name'], piece['pair2_name']), ('未定', '未定'))
+        self.assertEqual(json.loads(piece['pair_codes']), ['', ''])
+
+    def test_queries_remain_constant_with_more_matches_and_fallback_entries(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .models import AdvancementSource, TournamentEntry, TournamentMatch
+        # Include entries without participants and source_pair-derived names.
+        fallback = LeagueEntry.objects.create(category=self.categories[0], group=self.groups[0],
+                                               pair_code='L9', display_order=9)
+        source = TournamentEntry.objects.create(bracket=self.brackets[0], pair_code='T9',
+                                                source_pair=fallback, display_order=9)
+        AdvancementSource.objects.create(target_league_entry=fallback,
+            source_type='league_rank', source_group=self.groups[0], source_rank=1)
+        result_entry = TournamentEntry.objects.create(bracket=self.brackets[0], pair_code='T8',
+                                                     display_order=8)
+        source_match = self.tournament_matches[0]
+        source_match.next_match = self.tournament_matches[1]
+        source_match.save(update_fields=['next_match'])
+        AdvancementSource.objects.create(target_tournament_entry=result_entry,
+            source_type='tournament_result', source_match=source_match, source_result='winner')
+        TournamentMatch.objects.create(bracket=self.brackets[0], pair1=result_entry,
+            round_number=2, match_number=2, match_code='M98')
+        RoundRobinMatch.objects.create(group=self.groups[0], pair1=fallback,
+                                        pair2=self.league_matches[0].pair1)
+        TournamentMatch.objects.create(bracket=self.brackets[0], pair1=source, round_number=2,
+                                        match_number=1, match_code='M99')
+        with CaptureQueriesContext(connection) as small:
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+        league = list(RoundRobinMatch.objects.filter(group__in=self.groups))
+        tournament = list(TournamentMatch.objects.filter(bracket__in=self.brackets))
+        for match in league:
+            for meeting in range(2, 7):
+                RoundRobinMatch.objects.create(group=match.group, pair1_id=match.pair1_id,
+                    pair2_id=match.pair2_id, meeting_number=meeting)
+        for match in tournament:
+            for offset in range(10, 15):
+                TournamentMatch.objects.create(bracket=match.bracket, pair1_id=match.pair1_id,
+                    pair2_id=match.pair2_id, round_number=match.round_number,
+                    match_number=match.match_number * 100 + offset,
+                    match_code=f'Q{match.pk}_{offset}')
+        with CaptureQueriesContext(connection) as large:
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+        self.assertEqual(len(large), len(small))
+
+    def test_browser_exact_codes_normalization_category_and_stage_intersection(self):
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import sync_playwright
+        html = self.client.get(self.url).content.decode()
+        with sync_playwright() as playwright:
+            with playwright.chromium.launch() as browser:
+                page = browser.new_page(viewport={'width': 1600, 'height': 1000})
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                def respond(route):
+                    path = urlsplit(route.request.url).path
+                    if path == self.url:
+                        route.fulfill(content_type='text/html', body=html)
+                    else:
+                        asset = Path(__file__).parent / 'static' / path.removeprefix('/static/')
+                        if asset.is_file():
+                            route.fulfill(path=str(asset))
+                        else:
+                            route.fulfill(status=404)
+                page.route('**/*', respond)
+                page.goto('http://testserver' + self.url)
+                search = page.locator('#unassigned-match-search')
+                pieces = page.locator('#unassigned-match-list .schedule-piece:visible')
+                self.assertEqual(pieces.count(), 12)
+                for keyword in ['1', '１', ' １ ']:
+                    search.fill(keyword)
+                    self.assertEqual(pieces.count(), 4)
+                    for value in pieces.evaluate_all('(items) => items.map(p => JSON.parse(p.dataset.pairCodes))'):
+                        self.assertIn('1', value)
+                        self.assertNotIn('10', value)
+                search.fill(' ａＢ７ ')
+                self.assertEqual(pieces.count(), 4)
+                search.fill('M1')
+                self.assertEqual(pieces.count(), 0)
+                search.fill('男子')
+                self.assertEqual(pieces.count(), 6)
+                page.locator(f'[data-category-filter="{self.categories[1].pk}"]').click()
+                self.assertEqual(pieces.count(), 0)
+                search.fill('1')
+                self.assertEqual(pieces.count(), 1)  # Category button selects its first Stage.
+                self.assertEqual(pieces.first.get_attribute('data-category-id'), str(self.categories[1].pk))
+                page.locator(f'[data-stage-filter="{self.brackets[1].stage_id}"]').click()
+                self.assertEqual(pieces.count(), 1)
+                self.assertEqual(pieces.first.get_attribute('data-match-kind'), 'tournament')
+                page.locator('[data-category-filter="all"]').click()
+                self.assertEqual(pieces.count(), 4)
+                self.assertEqual(errors, [])

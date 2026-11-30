@@ -219,7 +219,7 @@
                 <input
                     type="text"
                     id="unassigned-match-search"
-                    placeholder="カテゴリ名で絞り込み"
+                    placeholder="カテゴリ名・番号で絞り込み"
                 >
 
                 <ul id="unassigned-match-list" class="schedule-piece-list">
@@ -230,6 +230,7 @@
                             data-match-kind="{{ piece.match_kind }}"
                             data-match-id="{{ piece.match_id }}"
                             data-category-name="{{ piece.category_name }}"
+                            data-pair-codes="{{ piece.pair_codes }}"
                             data-category-id="{{ piece.category_id }}"
                             data-stage-id="{{ piece.stage_id }}"
                         >
@@ -237,7 +238,8 @@
                                 {{ piece.category_name }}
                             </span>
                             {{ piece.label }}:
-                            {{ piece.pair1_name }} vs {{ piece.pair2_name }}
+                            {% if piece.pair1_code %}<strong class="schedule-piece-code">{{ piece.pair1_code }}</strong> {% endif %}{{ piece.pair1_name }} vs
+                            {% if piece.pair2_code %}<strong class="schedule-piece-code">{{ piece.pair2_code }}</strong> {% endif %}{{ piece.pair2_name }}
                         </li>
                     {% empty %}
                         <li>未配置の試合はありません。</li>
@@ -1753,6 +1755,10 @@
             writeStorage(submodeStorageKey, selectedSubmode);
         }
 
+        function normalizeSearch(value) {
+            return value.normalize("NFKC").trim().toLowerCase();
+        }
+
         function render() {
             categoryFilter.querySelectorAll("[data-category-filter]").forEach(
                 function(button) {
@@ -1798,13 +1804,16 @@
             }
 
             if (unassignedList) {
-                const keyword = searchInput ? searchInput.value.trim() : "";
+                const keyword = searchInput ? normalizeSearch(searchInput.value) : "";
                 unassignedList.querySelectorAll("[data-match-kind]").forEach(
                     function(piece) {
-                        const categoryName = piece.dataset.categoryName || "";
+                        const categoryName = normalizeSearch(piece.dataset.categoryName || "");
+                        const pairCodes = JSON.parse(piece.dataset.pairCodes || "[]")
+                            .map(normalizeSearch);
                         const matchesKeyword = (
                             keyword.length === 0
                             || categoryName.indexOf(keyword) !== -1
+                            || pairCodes.includes(keyword)
                         );
                         const matchesCategory = (
                             selectedCategoryId === "all"

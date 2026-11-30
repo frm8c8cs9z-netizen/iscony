@@ -26,7 +26,7 @@ from django.shortcuts import (
     redirect,
 )
 
-from ..helpers.display import schedule_league_match_label
+from ..helpers.display import schedule_league_match_label, schedule_pair_code
 from ..helpers.view import (
     _round_robin_stage_overview_url,
     _tournament_stage_overview_url,
@@ -3445,8 +3445,18 @@ def schedule_block_detail(request, code, schedule_block_id):
         "bracket",
         "bracket__category",
         "bracket__stage",
-        "pair1",
-        "pair2",
+        "pair1__participant",
+        "pair2__participant",
+        "pair1__advancement_source__source_group",
+        "pair1__advancement_source__source_match__bracket",
+        "pair2__advancement_source__source_group",
+        "pair2__advancement_source__source_match__bracket",
+        "pair1__source_pair__participant",
+        "pair2__source_pair__participant",
+        "pair1__source_pair__advancement_source__source_group",
+        "pair1__source_pair__advancement_source__source_match__bracket",
+        "pair2__source_pair__advancement_source__source_group",
+        "pair2__source_pair__advancement_source__source_match__bracket",
     ).order_by(
         "bracket__category__display_order",
         "bracket__display_order",
@@ -3464,13 +3474,20 @@ def schedule_block_detail(request, code, schedule_block_id):
         "group",
         "group__category",
         "group__stage",
-        "pair1",
-        "pair2",
+        "pair1__participant",
+        "pair2__participant",
+        "pair1__advancement_source__source_group",
+        "pair1__advancement_source__source_match__bracket",
+        "pair2__advancement_source__source_group",
+        "pair2__advancement_source__source_match__bracket",
     ).order_by(
         "group__category__display_order",
         "group__display_order",
         "id",
     )
+
+    unscheduled_tournament_matches = prepare_related_result_labels(unscheduled_tournament_matches)
+    unscheduled_round_robin_matches = prepare_related_result_labels(unscheduled_round_robin_matches)
 
     unassigned_matches = [
         {
@@ -3483,6 +3500,11 @@ def schedule_block_detail(request, code, schedule_block_id):
                 f"{match.bracket.name}/{match.round_number}回戦/"
                 f"{match.match_code}"
             ),
+            "pair1_code": schedule_pair_code(match.pair1),
+            "pair2_code": schedule_pair_code(match.pair2),
+            "pair_codes": json.dumps([
+                schedule_pair_code(match.pair1), schedule_pair_code(match.pair2),
+            ]),
             "pair1_name": match.pair1.display_name if match.pair1 else "未定",
             "pair2_name": match.pair2.display_name if match.pair2 else "未定",
         }
@@ -3494,7 +3516,12 @@ def schedule_block_detail(request, code, schedule_block_id):
             "category_name": match.group.category.name,
             "category_id": match.group.category_id,
             "stage_id": match.group.stage_id,
-            "label": f"{match.group.name}",
+            "label": f"{match.group.name} {schedule_league_match_label(match)}",
+            "pair1_code": schedule_pair_code(match.pair1),
+            "pair2_code": schedule_pair_code(match.pair2),
+            "pair_codes": json.dumps([
+                schedule_pair_code(match.pair1), schedule_pair_code(match.pair2),
+            ]),
             "pair1_name": match.pair1.display_name if match.pair1 else "未定",
             "pair2_name": match.pair2.display_name if match.pair2 else "未定",
         }

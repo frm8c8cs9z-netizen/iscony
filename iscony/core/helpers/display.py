@@ -226,10 +226,16 @@ def bind_entry_organization_tournament(entry, tournament):
             bind_entry_organization_tournament(source_pair, tournament)
 
 
+def schedule_pair_code(entry):
+    """配置表示の番号。参加者があれば抽選番号、なければ枠の番号。"""
+    if entry is None:
+        return ""
+    return entry.participant.entry_code if entry.participant_id else entry.pair_code
+
+
 def schedule_league_match_label(match):
     """配置用の対戦番号。枠の並び順を保ち、確定した抽選番号を使う。"""
     entries = sorted((match.pair1, match.pair2), key=lambda entry: entry.display_order)
     return "-".join(
-        entry.participant.entry_code if entry.participant_id else entry.pair_code
-        for entry in entries
+        schedule_pair_code(entry) for entry in entries
     )
