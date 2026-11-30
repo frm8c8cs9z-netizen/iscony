@@ -35846,6 +35846,17 @@ class TournamentBackupTests(TestCase):
         with self.assertRaisesMessage(ValidationError, "この大会は削除済みのため、段階1では復元できません。"):
             self.backups.restore_tournament_backup(backup)
 
+    def test_backup_times_are_shown_in_japan_time(self):
+        import datetime
+        url = reverse("tournament_backup_list", args=[self.tournament.code])
+        self.client.post(url, {"label": "時刻確認"})
+        backup = self.backup_model.objects.get(label="時刻確認")
+        utc_time = datetime.datetime(2026, 11, 30, 3, 15, tzinfo=datetime.timezone.utc)
+        self.backup_model.objects.filter(pk=backup.pk).update(created_at=utc_time)
+        response = self.client.get(url)
+        self.assertContains(response, "2026-11-30 12:15")
+        self.assertNotContains(response, "2026-11-30 03:15")
+
     def test_backup_screens_create_restore_download_delete_and_menu_link(self):
         url = reverse("tournament_backup_list", args=[self.tournament.code])
         self.assertContains(self.client.get(url), "バックアップを作成")
