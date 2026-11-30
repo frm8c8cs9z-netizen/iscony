@@ -217,6 +217,11 @@ class ProgressMapTests(TestCase):
         self.assertIn(".map-print-header { display:none; }", css)
         self.assertIn(".map-print-pages .map-print-header {", css)
         self.assertIn("body.map-printing-all .map-print-pages { display:block; }", css)
+        # Printers cannot reach the paper edge, so keep the same margin on every side.
+        js = (Path(__file__).parent / "static/core/js/schedule_progress_map.js").read_text()
+        self.assertIn("margin: 8mm;", js)
+        self.assertNotIn("margin: 0 ", js)
+        self.assertContains(self.client.get(self.url), "@page { size: A3 landscape; margin: 8mm; }")
 
     def test_login_and_default_cells_and_counts(self):
         self.client.logout()

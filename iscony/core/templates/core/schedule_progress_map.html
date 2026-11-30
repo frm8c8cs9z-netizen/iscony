@@ -2,7 +2,7 @@
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ tournament.name }} 進行状況マップ</title>
 <link rel="stylesheet" href="{% static 'core/schedule_progress_map.css' %}">
-<style id="map-page-size">@page { size: A3 landscape; margin: 0 5mm 5mm; }</style>
+<style id="map-page-size">@page { size: A3 landscape; margin: 8mm; }</style>
 <script src="{% static 'core/js/schedule_progress_map.js' %}" defer></script></head>
 <body><nav class="map-controls">
 <a href="{% url 'schedule_view' tournament.code %}">進行表へ</a>

@@ -32,8 +32,9 @@
     const dimensions = paper.value === 'A3' ? [297, 420] : [210, 297];
     // Reserve 6mm for the header inside each page box: Chromium can clip
     // headers positioned in @page margins on the second and later pages.
-    const width = ((landscape ? dimensions[1] : dimensions[0]) - 10) * 96 / 25.4;
-    const height = ((landscape ? dimensions[0] : dimensions[1]) - 11) * 96 / 25.4;
+    // 8mm page margins on every side plus the 6mm header.
+    const width = ((landscape ? dimensions[1] : dimensions[0]) - 16) * 96 / 25.4;
+    const height = ((landscape ? dimensions[0] : dimensions[1]) - 22) * 96 / 25.4;
     const single = printMode.value === 'fit';
     const pages = document.createElement('div');
     pages.className = 'map-print-pages';
@@ -127,7 +128,7 @@
     document.body.classList.add('map-printing-all');
   }
   const pageSize = () => {
-    document.getElementById('map-page-size').textContent = `@page { size: ${paper.value} ${orientation.value}; margin: 0 5mm 5mm; }`;
+    document.getElementById('map-page-size').textContent = `@page { size: ${paper.value} ${orientation.value}; margin: 8mm; }`;
   };
   paper.addEventListener('change', pageSize);
   orientation.addEventListener('change', pageSize);
