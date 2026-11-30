@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load core_extras %}
+{% load core_extras static %}
 
 {% block content %}
 {% include "core/_schedule_move_styles.html" %}
@@ -8,9 +8,14 @@
     {{ tournament.name }}
     試合進行
 </h1>
+<div class="schedule-view-tabs" role="group" aria-label="進行表の表示">
+<button type="button" data-schedule-tab="map" aria-pressed="true">マップ</button>
+<button type="button" data-schedule-tab="detail" aria-pressed="false">詳細</button>
+</div>
+<link rel="stylesheet" href="{% static 'core/schedule_headquarters_map.css' %}">
 
 <p>
-    <a href="{% url 'schedule_progress_map' tournament.code %}" target="_blank" rel="noopener">進行状況マップ</a>
+    <a href="{% url 'schedule_progress_map' tournament.code %}" target="_blank" rel="noopener">マップを印刷</a>
     <a href="{% url 'schedule_print' tournament.code %}" target="_blank" rel="noopener">印刷</a>
     <a href="{% url 'schedule_referee_conflicts_view' tournament.code %}">
         審判重複チェック
@@ -38,7 +43,7 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2H22l-6 4.8 2.4 7.2L12 16.8 5.6 21.2 8 14 2 9.2h7.6z"/></svg>
         審判
     </button>
-    <button type="button" id="scheduleUndoButton" {% if not last_move %}disabled{% endif %}>元に戻す{% if last_move %}:{% with current=last_move.schedule origin=last_move.ghost match=last_move.schedule.match %}{% if current.is_round_robin %}{{ match.match_key }}{% else %}{{ match.match_label|default:match.match_code }}{% endif %}({% if origin and current.schedule_block_id != origin.schedule_block_id %}{{ current.schedule_block.name }} {% endif %}{{ current.court.name }}コート第{{ current.order }}試合 → {% if origin %}{% if current.schedule_block_id != origin.schedule_block_id %}{{ origin.schedule_block.name }} {% endif %}{{ origin.court.name }}コート第{{ origin.order }}試合{% else %}移動元の枠がありません{% endif %}){% endwith %}{% endif %}</button>
+    <button type="button" id="scheduleUndoButton" {% if not last_move %}disabled{% endif %}>元に戻す{% if last_move %}:{% with current=last_move.schedule origin=last_move.ghost match=last_move.schedule.match %}{% if current.is_round_robin %}{{ match.match_key }}{% else %}{{ match.match_label|default:match.match_code }}{% endif %}({% if origin and current.schedule_block_id != origin.schedule_block_id %}{{ current.schedule_block.name }} {% endif %}{{ current.court.name|court_label }}第{{ current.order }}試合 → {% if origin %}{% if current.schedule_block_id != origin.schedule_block_id %}{{ origin.schedule_block.name }} {% endif %}{{ origin.court.name|court_label }}第{{ origin.order }}試合{% else %}移動元の枠がありません{% endif %}){% endwith %}{% endif %}</button>
     <span id="scheduleMoveInstruction" role="status" aria-live="polite"></span>
 </div>
 
@@ -46,6 +51,16 @@
     上のボタンで操作を選び、試合のマスを押してください。「結果表示」では運営用の横断表示（Stage進行）の該当する試合やリーグへ移動します。
 </p>
 
+<section id="scheduleMapPanel">
+<div class="schedule-map-controls" role="group" aria-label="マップの日程">
+<button type="button" data-map-view="all" aria-pressed="true">全日程</button>
+<button type="button" data-map-view="block" aria-pressed="false">日程ごと</button>
+<label id="scheduleMapBlockLabel" hidden>日程 <select id="scheduleMapBlock">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label>
+<span>30秒ごとに自動更新</span>
+</div>
+<div id="scheduleMapContent">{% include 'core/_schedule_progress_map_content.html' %}</div>
+</section>
+<section id="scheduleDetailPanel" hidden>
 {% for block_table in block_tables %}
 
 {% if show_block_headings %}
@@ -88,54 +103,7 @@
                             {% endif %}
                         {% endif %}
                     "
-                        {% if schedule %}
-                            data-block-id="{{ schedule.schedule_block_id }}"
-                            data-block-name="{{ schedule.schedule_block.name }}"
-                            data-court-id="{{ schedule.court_id }}"
-                            data-order="{{ row.order }}"
-                            {% if schedule.is_ghost %}data-is-ghost="true"{% endif %}
-                            {% if schedule.is_append_slot %}data-is-append="true"{% endif %}
-                            {% if schedule.is_locked_for_move %}data-move-locked="true"{% endif %}
-                            tabindex="0" role="button" aria-disabled="false"
-                            data-move-cell="true"
-                            {% if schedule.is_ghost or schedule.is_append_slot %}
-                                {% if schedule.is_ghost %}data-schedule-id="{{ schedule.id }}"{% endif %}
-                            {% else %}
-                            data-schedule-id="{{ schedule.id }}"
-                            data-referee-candidates-url="{% url 'schedule_referee_candidates_api' tournament.code schedule.id %}"
-                            data-referee-source-options-url-template="{% url 'schedule_referee_source_options_api' tournament.code schedule.id 0 %}"
-                            data-referee-save-url="{% url 'set_schedule_referee_api' tournament.code schedule.id %}"
-                            {% if schedule.is_round_robin %}
-                                data-score-url="{% url 'input_match_score' match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"
-                                data-overview-url="{{ match|round_robin_stage_overview_url }}"
-                            {% elif schedule.is_tournament %}
-                                {% if match.pair1.participant_id and match.pair2.participant_id %}
-                                    data-score-url="{% url 'input_tournament_match_score' tournament.code match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"
-                                {% else %}
-                                    data-score-disabled-reason="対戦相手が決まっていません。"
-                                {% endif %}
-                                data-overview-url="{{ match|tournament_stage_overview_url }}"
-                            {% endif %}
-                            {% if schedule.match_has_score %}
-                                data-pdf-disabled-reason="結果入力済のため採点票は出力できません。"
-                            {% elif not match.pair1.participant_id or not match.pair2.participant_id %}
-                                data-pdf-disabled-reason="対戦相手が決まっていません。"
-                            {% else %}
-                                data-pdf-url="{% url 'score_sheet_pdf' schedule.id %}"
-                            {% endif %}
-                            {% if not schedule.is_locked_for_move %}
-                                data-move-enabled="true"
-                            {% elif schedule.finished %}
-                                data-move-disabled-reason="完了のため移動できません。"
-                            {% elif schedule.started %}
-                                data-move-disabled-reason="試合中のため移動できません。"
-                            {% elif schedule.match_has_score %}
-                                data-move-disabled-reason="結果入力済のため移動できません。"
-                            {% else %}
-                                data-move-disabled-reason="呼出済のため移動できません。"
-                            {% endif %}
-                            {% endif %}
-                        {% endif %}
+                        {% include "core/_schedule_cell_attributes.html" %}
                     >
                         {% if schedule.is_ghost %}
                             {% include "core/_schedule_ghost.html" %}
@@ -144,119 +112,7 @@
                         {% elif schedule %}
                             {% include "core/_schedule_move_origin.html" %}
 
-                                <div class="schedule-match-card">
-                                    {% if schedule.is_round_robin %}
-                                        <div class="schedule-context schedule-context-muted">
-                                            <span>{{ match.group.category.name }}</span>
-                                            /
-                                            {{ match.group.name }}
-                                            {% if match.group.stage %}
-                                                <span>（{{ match.group.stage.name }}）</span>
-                                            {% endif %}
-                                        </div>
-
-                                        <div class="schedule-pair-line">
-                                            <span>{{ match.pair1.code }} {% entry_short_name_html match.pair1 %}</span>
-                                            {% if match.pair1_games != None and match.pair2_games != None %}
-                                                <strong>{{ match.pair1_games }}</strong>
-                                            {% endif %}
-                                        </div>
-                                        <div class="schedule-vs">vs</div>
-                                        <div class="schedule-pair-line">
-                                            <span>{{ match.pair2.code }} {% entry_short_name_html match.pair2 %}</span>
-                                            {% if match.pair1_games != None and match.pair2_games != None %}
-                                                <strong>{{ match.pair2_games }}</strong>
-                                            {% endif %}
-                                        </div>
-
-                                        {% if schedule.referee_participant_id or schedule.referee_note or schedule.referee_source_type %}
-                                            <div class="schedule-referee-line">
-                                                審判:
-                                                {% if schedule.referee_participant_id %}
-                                                    {{ schedule.referee_participant.code }} {{ schedule.referee_participant.short_name }}
-                                                {% elif schedule.referee_note %}
-                                                    {{ schedule.referee_note }}
-                                                {% elif schedule.referee_source_type %}
-                                                    {% if schedule.referee_resolved_participant %}
-                                                        {{ schedule.referee_resolved_participant.code }} {{ schedule.referee_resolved_participant.short_name }}
-                                                    {% else %}
-                                                        {{ schedule.referee_source_label }}(未確定)
-                                                    {% endif %}
-                                                {% endif %}
-                                            </div>
-                                        {% endif %}
-
-                                    {% elif schedule.is_tournament %}
-                                        <div class="schedule-context schedule-context-muted">
-                                            <span>{{ match.bracket.category.name }}</span>
-                                            /
-                                            {{ match.bracket.name }}
-                                            {% if match.match_label or match.match_code %}
-                                                /
-                                                {{ match.match_label|default:match.match_code }}
-                                            {% endif %}
-                                            {% if match.bracket.stage %}
-                                                <span>（{{ match.bracket.stage.name }}）</span>
-                                            {% endif %}
-                                        </div>
-
-                                        <div class="schedule-pair-line">
-                                            <span>
-                                                {% if match.pair1 %}
-                                                    {{ match.pair1.code }} {% entry_short_name_html match.pair1 %}
-                                                {% else %}
-                                                    未確定
-                                                {% endif %}
-                                            </span>
-                                        </div>
-                                        <div class="schedule-vs">vs</div>
-                                        <div class="schedule-pair-line">
-                                            <span>
-                                                {% if match.pair2 %}
-                                                    {{ match.pair2.code }} {% entry_short_name_html match.pair2 %}
-                                                {% else %}
-                                                    未確定
-                                                {% endif %}
-                                            </span>
-                                        </div>
-
-                                        {% if match.pair1_games != None and match.pair2_games != None %}
-                                            <div class="schedule-score-line">
-                                                <strong>
-                                                    {% if match.pair1 and match.is_double_retirement_result or match.pair1 and match.retired_entry == match.pair1 %}
-                                                        R
-                                                    {% else %}
-                                                        {{ match.pair1_games }}
-                                                    {% endif %}
-                                                    -
-                                                    {% if match.pair2 and match.is_double_retirement_result or match.pair2 and match.retired_entry == match.pair2 %}
-                                                        R
-                                                    {% else %}
-                                                        {{ match.pair2_games }}
-                                                    {% endif %}
-                                                </strong>
-                                            </div>
-                                        {% endif %}
-
-                                        {% if schedule.referee_participant_id or schedule.referee_note or schedule.referee_source_type %}
-                                            <div class="schedule-referee-line">
-                                                審判:
-                                                {% if schedule.referee_participant_id %}
-                                                    {{ schedule.referee_participant.code }} {{ schedule.referee_participant.short_name }}
-                                                {% elif schedule.referee_note %}
-                                                    {{ schedule.referee_note }}
-                                                {% elif schedule.referee_source_type %}
-                                                    {% if schedule.referee_resolved_participant %}
-                                                        {{ schedule.referee_resolved_participant.code }} {{ schedule.referee_resolved_participant.short_name }}
-                                                    {% else %}
-                                                        {{ schedule.referee_source_label }}(未確定)
-                                                    {% endif %}
-                                                {% endif %}
-                                            </div>
-                                        {% endif %}
-
-                                    {% endif %}
-                                </div>
+                                {% include "core/_schedule_match_card.html" %}
 
                         {% else %}
                             -
@@ -275,6 +131,8 @@
 {% empty %}
     <p>進行表はまだ登録されていません。</p>
 {% endfor %}
+
+</section>
 
 <div hidden>
     {% csrf_token %}
@@ -333,6 +191,12 @@
     </div>
 </dialog>
 
+<dialog id="scheduleMapDialog" class="schedule-referee-dialog" aria-label="試合の確認">
+<div id="scheduleMapDialogContent"></div>
+<p id="scheduleMapDialogReason"></p>
+<div class="schedule-referee-dialog-actions"><button type="button" id="scheduleMapCancel">やめる</button><button type="button" id="scheduleMapProceed">進む</button></div>
+</dialog>
+<script src="{% static 'core/js/schedule_headquarters_map.js' %}"></script>
 <script>
     function setupScheduleRefereeMode() {
         const dialog = document.querySelector("#scheduleRefereeDialog");
@@ -919,7 +783,7 @@
 
         const toolbar = document.querySelector("#scheduleModeToolbar");
         const modeButtons = Array.from(toolbar.querySelectorAll("[data-mode]"));
-        const cells = document.querySelectorAll("td[data-move-cell]");
+        const cells = document.querySelectorAll("#scheduleDetailPanel td[data-move-cell]");
         const storageKey = "scheduleOperationMode";
         let selectedMode = "score";
         try {
@@ -1096,6 +960,10 @@
             });
         });
         updateMode();
+        setupHeadquartersMap({openReferee: openDialog, postMove, moveUrl, targetLockedReason,
+            getMode: () => selectedMode,
+            detailBusy: () => busy || Boolean(moveSource),
+            cancelDetailMove: cancelMove});
 
         tabButtons.forEach(function(button) {
             button.addEventListener("click", function() {
@@ -1191,6 +1059,7 @@
         }
 
         function restoreCellPosition() {
+            if (!document.getElementById("scheduleMapPanel").hidden) return;
             const target = document.getElementById(window.location.hash.slice(1));
             if (target && target.matches("td[data-schedule-id]")) {
                 target.scrollIntoView({block: "start", inline: "nearest"});

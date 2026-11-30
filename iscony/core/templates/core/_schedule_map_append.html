@@ -1,0 +1,1 @@
+{% if interactive_map %}<tr class="map-append-row"><th{% if view_mode == 'all' %} colspan="2"{% endif %}>末尾</th>{% for cell in append_cells %}{% include 'core/_schedule_map_cell.html' %}{% endfor %}</tr>{% endif %}

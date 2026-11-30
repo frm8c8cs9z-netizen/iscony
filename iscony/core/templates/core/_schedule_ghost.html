@@ -15,7 +15,7 @@
         {% if destination.is_round_robin %}{{ match.group.category.name }} / {{ match.group.name }} {{ match|schedule_league_match_label }} ({{ match.match_key }}){% else %}{{ match.bracket.category.name }} / {{ match.match_label|default:match.match_code }}{% endif %}
         <br>{{ match.pair1.code }} {% entry_short_name_html match.pair1 %} vs {{ match.pair2.code }} {% entry_short_name_html match.pair2 %}
     </div>
-    <div class="schedule-ghost-destination">→ {% if destination.schedule_block_id != schedule.schedule_block_id %}{{ destination.schedule_block.name }} {% endif %}{{ destination.court.name }}コート 第{{ destination.order }}試合へ</div>
+    <div class="schedule-ghost-destination">→ {% if destination.schedule_block_id != schedule.schedule_block_id %}{{ destination.schedule_block.name }} {% endif %}{{ destination.court.name|court_label }} 第{{ destination.order }}試合へ</div>
     {% endif %}
     {% endwith %}
 </div>

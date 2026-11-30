@@ -1,4 +1,6 @@
 """Compact headquarters schedule overview, independent of schedule printing."""
+from unicodedata import east_asian_width
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -109,17 +111,23 @@ def _all_schedule_bands(tables, courts):
 @login_required
 @never_cache
 def schedule_progress_map(request, tournament_code):
+    tournament = get_object_or_404(Tournament, code=tournament_code)
+    context = build_schedule_map_context(request, tournament)
+    template = "core/_schedule_progress_map_content.html" if request.GET.get("fragment") == "1" else "core/schedule_progress_map.html"
+    return render(request, template, context)
+
+
+def build_schedule_map_context(request, tournament, *, block_tables=None, interactive=False):
+    """Use one schedule snapshot for both headquarters views and the print map."""
     from .dashboard import _schedule_block_tables
 
-    tournament = get_object_or_404(Tournament, code=tournament_code)
-    tables = _schedule_block_tables(tournament, append_slots=True)
-    for table in tables:
-        table["table"] = [
-            {"order": row["order"], "cells": [None if isinstance(cell, dict) else cell for cell in row["cells"]]}
-            for row in table["table"][:-1]
-        ]
+    source = block_tables if block_tables is not None else _schedule_block_tables(tournament, append_slots=True)
+    tables = [dict(table, table=[
+        {"order": row["order"], "cells": [None if isinstance(cell, dict) else cell for cell in row["cells"]]}
+        for row in table["table"][:-1]
+    ]) for table in source]
     by_id = {table["block"].pk: table for table in tables}
-    blocks = list(ScheduleBlock.objects.filter(tournament=tournament).order_by("display_order", "id"))
+    blocks = [table["block"] for table in source]
     selected_block = blocks[0] if blocks else None
     if "block" in request.GET:
         try:
@@ -131,7 +139,7 @@ def schedule_progress_map(request, tournament_code):
             raise Http404
     selected = by_id.get(selected_block.pk, {"block": selected_block, "courts": [], "table": []}) if selected_block else None
     view_mode = "block" if request.GET.get("view") == "block" else "all"
-    categories = category_color_rows(tournament)
+    categories = category_color_rows(tournament, read_only=True)
     colors = {c.pk: c.current_color for c in categories}
     used = set()
     total = finished = 0
@@ -139,6 +147,15 @@ def schedule_progress_map(request, tournament_code):
         table["total"] = table["finished"] = 0
         for row in table["table"]:
             for schedule in row["cells"]:
+                if schedule and schedule.is_ghost:
+                    current = schedule.ghost_current
+                    if current:
+                        day = current.schedule_block.name + " " if current.schedule_block_id != schedule.schedule_block_id else ""
+                        schedule.map_destination = f"→{day}{current.court.name}{current.order}"
+                    else:
+                        schedule.map_destination = "移動先なし"
+                    units = sum(2 if east_asian_width(char) in "WF" else 1 for char in schedule.map_destination)
+                    schedule.map_destination_size = f"{min(8, 54 / max(units * .56, 1)):.2f}"
                 if not schedule or schedule.is_ghost:
                     continue
                 if schedule.round_robin_match_id:
@@ -160,12 +177,59 @@ def schedule_progress_map(request, tournament_code):
                     finished += bool(schedule.finished)
     used_courts = {court.pk for table in tables for row in table["table"]
                    for court, cell in zip(table["courts"], row["cells"]) if cell}
-    courts = list(Court.objects.filter(tournament=tournament, pk__in=used_courts).order_by("display_order", "name"))
+    courts = sorted({court.pk: court for table in tables for court in table["courts"]
+                     if court.pk in used_courts}.values(), key=lambda court: (court.display_order, court.name))
     bands, header_blocks = _all_schedule_bands(tables, courts)
-    context = {"view_mode": view_mode, "bands": bands, "courts": courts,
+    context = {"interactive_map": interactive, "view_mode": view_mode, "bands": bands, "courts": courts,
                "block_summaries": [t for t in tables if t["block"].pk not in header_blocks],
                "tournament": tournament, "blocks": blocks, "selected": selected,
                "legend": [c for c in categories if c.pk in used], "total": total,
                "finished": finished, "updated_at": timezone.localtime()}
-    template = "core/_schedule_progress_map_content.html" if request.GET.get("fragment") == "1" else "core/schedule_progress_map.html"
-    return render(request, template, context)
+    if interactive:
+        from .dashboard import _attach_resolved_referee_participants
+        if block_tables is None:
+            _attach_resolved_referee_participants(source)
+    prepare_map_targets(tables, bands, courts)
+    return context
+
+
+def prepare_map_targets(tables, bands, courts):
+    """Attach insertion metadata, including per-column append slots, without SQL."""
+    columns = {}
+    for table in tables:
+        for court in table["courts"]:
+            columns[(table["block"].pk, court.pk)] = [
+                row["cells"][i] for row in table["table"]
+                for i, c in enumerate(table["courts"])
+                if c.pk == court.pk and row["cells"][i]
+            ]
+
+    def target(owner, court, order, append=False):
+        if owner is None:
+            return None
+        rows = columns.get((owner.pk, court.pk), [])
+        last = max((row.order for row in rows), default=0)
+        insert = min(order, last + 1)
+        return {"schedule_block_id": owner.pk, "schedule_block": owner,
+                "court_id": court.pk, "court": court, "order": insert if append else order,
+                "insert_order": insert,
+                "is_append_slot": True, "shift_count": sum(row.order >= insert for row in rows),
+                "append": append}
+
+    for table in tables:
+        for row in table["table"]:
+            row["map_cells"] = [
+                {"schedule": schedule, "owner": table["block"], "court": court,
+                 "target": target(table["block"], court, row["order"])}
+                for court, schedule in zip(table["courts"], row["cells"])]
+        table["append_cells"] = [
+            {"court": court, "target": target(table["block"], court, 10**9, True)}
+            for court in table["courts"]]
+    for band in bands:
+        for row in band["rows"]:
+            for court, cell in zip(courts, row["cells"]):
+                cell["court"] = court
+                cell["target"] = target(cell["owner"], court, row["order"])
+        band["append_cells"] = [
+            {"court": court, "target": target(cell["owner"], court, 10**9, True)}
+            for court, cell in zip(courts, band["rows"][-1]["cells"])]

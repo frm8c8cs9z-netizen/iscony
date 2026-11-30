@@ -229,7 +229,7 @@ class ProgressMapTests(TestCase):
         self.assertEqual(response.context["finished"], 1)
         self.assertContains(response, "MAP-FINAL")
         self.assertContains(response, "✓ ")
-        self.assertContains(response, 'class="map-ghost">移動')
+        self.assertContains(response, 'class="map-ghost-badge">移動済')
         self.assertContains(response, "--category-color:#f8c8c8")
         self.assertNotContains(response, 'data-order="4"')
         self.assertContains(self.client.get(reverse("schedule_view", args=[self.tournament.code])), self.url)
@@ -268,6 +268,100 @@ class ProgressMapTests(TestCase):
         self.pending.save(update_fields=["match_code"])
         self.assertContains(self.client.get(self.url, {"view": "block", "block": self.first.pk}), self.pending.match_label)
         self.assertEqual(self.client.get(reverse("schedule_progress_map", args=[foreign.code])).status_code, 200)
+
+    @staticmethod
+    def operation_cells(response):
+        from html.parser import HTMLParser
+
+        class Cells(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.cells = []
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "td":
+                    self.cells.append(dict(attrs))
+        parser = Cells()
+        parser.feed(response.content.decode())
+        return parser.cells
+
+    def test_headquarters_tabs_share_operation_attributes_and_unique_ids(self):
+        response = self.client.get(reverse("schedule_view", args=[self.tournament.code]))
+        self.assertContains(response, 'data-schedule-tab="map" aria-pressed="true"')
+        self.assertContains(response, 'id="scheduleDetailPanel" hidden')
+        self.assertContains(response, 'マップを印刷')
+        cells = self.operation_cells(response)
+        maps = {c["data-schedule-id"]: c for c in cells if c.get("data-map-cell") and c.get("data-schedule-id")}
+        details = [c for c in cells if c.get("data-schedule-id") and not c.get("data-map-cell")]
+        for cell in details:
+            mapped = maps[cell["data-schedule-id"]]
+            for key, value in cell.items():
+                if key.startswith("data-"):
+                    self.assertEqual(mapped.get(key), value, key)
+            self.assertEqual(mapped["id"], "map-" + cell["id"])
+        for cell in cells:
+            if cell.get("data-map-cell") and cell.get("data-block-id") and not cell.get("data-schedule-id"):
+                self.assertTrue(cell["data-court-id"])
+                self.assertGreater(int(cell["data-order"]), 0)
+        self.assertContains(response, 'class="map-append-row"')
+
+    def test_confirmation_contains_participants_organization_score_and_referee(self):
+        match = self.current.round_robin_match
+        Participant.objects.filter(pk=match.pair1.participant_id).update(organization="確認クラブ")
+        match.pair1_games, match.pair2_games = 4, 2
+        match.save()
+        self.current.referee_note = "本部審判"
+        self.current.save()
+        response = self.client.get(reverse("schedule_view", args=[self.tournament.code]), {"fragment": "1"})
+        for text in ("map-match-confirmation", "2コート 第6試合", "P1", "P2", "選手1", "選手2", "確認クラブ", "本部審判", "(未定)", "<strong>4</strong>", "<strong>2</strong>"):
+            self.assertContains(response, text)
+        self.assertContains(response, 'data-pdf-disabled-reason="結果入力済のため採点票は出力できません。"')
+        self.assertContains(response, 'data-move-disabled-reason="結果入力済のため移動できません。"')
+
+    def test_map_ghost_tracks_latest_position_and_moved_marker(self):
+        from .services.schedule_moves import move_schedule_with_ghost
+        move_schedule_with_ghost(self.current, self.first, self.c1, 2)
+        url = reverse("schedule_view", args=[self.tournament.code])
+        for path in (url, self.url):
+            response = self.client.get(path)
+            self.assertContains(response, 'class="map-ghost-badge">移動済')
+            self.assertContains(response, '→1コート2')
+            self.assertContains(response, 'class="map-moved-in" title="2コート第6試合から移動"')
+            self.assertContains(response, '移動してきた試合')
+
+    def test_headquarters_fragment_retains_view_and_action_urls(self):
+        url = reverse("schedule_view", args=[self.tournament.code])
+        for mode in ("all", "block"):
+            response = self.client.get(url, {"fragment": "1", "view": mode, "block": self.second.pk})
+            self.assertEqual(response.context["view_mode"], mode)
+            self.assertEqual(response.context["selected"]["block"], self.second)
+            self.assertNotContains(response, "<html")
+            self.assertNotContains(response, "<script")
+            self.assertContains(response, 'data-score-url=')
+            self.assertContains(response, 'data-referee-candidates-url=')
+            self.assertContains(response, 'data-block-id="' + str(self.second.pk) + '"')
+            self.assertIn("no-store", response.headers["Cache-Control"])
+        self.assertEqual(self.client.get(url, {"fragment": "1", "block": "bad"}).status_code, 404)
+
+    def test_map_render_does_not_create_missing_palette(self):
+        self.tournament.colors.all().delete()
+        for path in (self.url, reverse("schedule_view", args=[self.tournament.code])):
+            self.assertEqual(self.client.get(path).status_code, 200)
+        self.assertFalse(self.tournament.colors.exists())
+
+    def test_map_assembly_reuses_loaded_schedules_without_queries(self):
+        from .views.dashboard import _schedule_block_tables
+        from .views.progress_map import build_schedule_map_context
+        from django.test import RequestFactory
+        tables = _schedule_block_tables(self.tournament, append_slots=True)
+        request = RequestFactory().get("/", {"view": "all"})
+        # Only palette and category colors are added; matches and move history
+        # are the same prepared objects as the detailed schedule.
+        with self.assertNumQueries(2):
+            context = build_schedule_map_context(request, self.tournament, block_tables=tables, interactive=True)
+        self.assertEqual(context["total"], 3)
+        cells = [cell for band in context["bands"] for row in band["rows"] for cell in row["cells"]]
+        self.assertTrue(any(cell["schedule"] is self_schedule for cell in cells for table in tables for row in table["table"] for self_schedule in row["cells"] if self_schedule and not isinstance(self_schedule, dict)))
 
 
 class AllProgressMapTests(TestCase):

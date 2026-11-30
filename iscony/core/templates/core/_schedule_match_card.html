@@ -1,0 +1,114 @@
+{% load core_extras %}
+                                <div class="schedule-match-card">
+                                    {% if schedule.is_round_robin %}
+                                        <div class="schedule-context schedule-context-muted">
+                                            <span>{{ match.group.category.name }}</span>
+                                            /
+                                            {{ match.group.name }}
+                                            {% if match.group.stage %}
+                                                <span>（{{ match.group.stage.name }}）</span>
+                                            {% endif %}
+                                        </div>
+
+                                        <div class="schedule-pair-line">
+                                            <span>{{ match.pair1.code }} {% entry_short_name_html match.pair1 %}{% if map_confirmation %}<small> {% entry_organization_html match.pair1 %}</small>{% endif %}</span>
+                                            {% if match.pair1_games != None and match.pair2_games != None %}
+                                                <strong>{{ match.pair1_games }}</strong>
+                                            {% endif %}
+                                        </div>
+                                        <div class="schedule-vs">vs</div>
+                                        <div class="schedule-pair-line">
+                                            <span>{{ match.pair2.code }} {% entry_short_name_html match.pair2 %}{% if map_confirmation %}<small> {% entry_organization_html match.pair2 %}</small>{% endif %}</span>
+                                            {% if match.pair1_games != None and match.pair2_games != None %}
+                                                <strong>{{ match.pair2_games }}</strong>
+                                            {% endif %}
+                                        </div>
+
+                                        {% if schedule.referee_participant_id or schedule.referee_note or schedule.referee_source_type %}
+                                            <div class="schedule-referee-line">
+                                                審判:
+                                                {% if schedule.referee_participant_id %}
+                                                    {{ schedule.referee_participant.code }} {{ schedule.referee_participant.short_name }}
+                                                {% elif schedule.referee_note %}
+                                                    {{ schedule.referee_note }}
+                                                {% elif schedule.referee_source_type %}
+                                                    {% if schedule.referee_resolved_participant %}
+                                                        {{ schedule.referee_resolved_participant.code }} {{ schedule.referee_resolved_participant.short_name }}
+                                                    {% else %}
+                                                        {{ schedule.referee_source_label }}(未確定)
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+
+                                    {% elif schedule.is_tournament %}
+                                        <div class="schedule-context schedule-context-muted">
+                                            <span>{{ match.bracket.category.name }}</span>
+                                            /
+                                            {{ match.bracket.name }}
+                                            {% if match.match_label or match.match_code %}
+                                                /
+                                                {{ match.match_label|default:match.match_code }}
+                                            {% endif %}
+                                            {% if match.bracket.stage %}
+                                                <span>（{{ match.bracket.stage.name }}）</span>
+                                            {% endif %}
+                                        </div>
+
+                                        <div class="schedule-pair-line">
+                                            <span>
+                                                {% if map_confirmation and not match.pair1.participant_id %}(未定){% elif match.pair1 %}
+                                                    {{ match.pair1.code }} {% entry_short_name_html match.pair1 %}{% if map_confirmation %}<small> {% entry_organization_html match.pair1 %}</small>{% endif %}
+                                                {% else %}
+                                                    未確定
+                                                {% endif %}
+                                            </span>
+                                        </div>
+                                        <div class="schedule-vs">vs</div>
+                                        <div class="schedule-pair-line">
+                                            <span>
+                                                {% if map_confirmation and not match.pair2.participant_id %}(未定){% elif match.pair2 %}
+                                                    {{ match.pair2.code }} {% entry_short_name_html match.pair2 %}{% if map_confirmation %}<small> {% entry_organization_html match.pair2 %}</small>{% endif %}
+                                                {% else %}
+                                                    未確定
+                                                {% endif %}
+                                            </span>
+                                        </div>
+
+                                        {% if match.pair1_games != None and match.pair2_games != None %}
+                                            <div class="schedule-score-line">
+                                                <strong>
+                                                    {% if match.pair1 and match.is_double_retirement_result or match.pair1 and match.retired_entry == match.pair1 %}
+                                                        R
+                                                    {% else %}
+                                                        {{ match.pair1_games }}
+                                                    {% endif %}
+                                                    -
+                                                    {% if match.pair2 and match.is_double_retirement_result or match.pair2 and match.retired_entry == match.pair2 %}
+                                                        R
+                                                    {% else %}
+                                                        {{ match.pair2_games }}
+                                                    {% endif %}
+                                                </strong>
+                                            </div>
+                                        {% endif %}
+
+                                        {% if schedule.referee_participant_id or schedule.referee_note or schedule.referee_source_type %}
+                                            <div class="schedule-referee-line">
+                                                審判:
+                                                {% if schedule.referee_participant_id %}
+                                                    {{ schedule.referee_participant.code }} {{ schedule.referee_participant.short_name }}
+                                                {% elif schedule.referee_note %}
+                                                    {{ schedule.referee_note }}
+                                                {% elif schedule.referee_source_type %}
+                                                    {% if schedule.referee_resolved_participant %}
+                                                        {{ schedule.referee_resolved_participant.code }} {{ schedule.referee_resolved_participant.short_name }}
+                                                    {% else %}
+                                                        {{ schedule.referee_source_label }}(未確定)
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                        {% endif %}
+
+                                    {% endif %}
+                                </div>

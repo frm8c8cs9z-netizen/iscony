@@ -607,6 +607,21 @@ class ScheduleMoveScreenTests(TestCase):
                          f'元に戻す:{self.matches[0].match_key}'
                          f'(午後 Bコート第1試合 → {self.block.name} Aコート第1試合)')
 
+    def test_court_names_ending_in_court_are_not_doubled(self):
+        from django.template import Context, Template
+        self.a.name, self.b.name = "1コート", "2コート"
+        self.a.save(update_fields=["name"])
+        self.b.save(update_fields=["name"])
+        self.move(order=2)
+        self.assertEqual(self.undo_button_text(),
+                         f'元に戻す:{self.matches[0].match_key}(2コート第2試合 → 1コート第1試合)')
+        page = self.client.get(reverse('schedule_view', args=[self.tournament.code])).content.decode()
+        self.assertIn('1コート第1試合から移動', page)
+        self.assertNotIn('コートコート', page)
+        rendered = Template('{% load core_extras %}{{ a|court_label }}/{{ b|court_label }}').render(
+            Context({"a": "A", "b": "1コート"}))
+        self.assertEqual(rendered, "Aコート/1コート")
+
     def test_undo_button_missing_ghost_message(self):
         history = self.move()
         history.ghost.delete()
@@ -708,9 +723,15 @@ class ScheduleMoveScreenTests(TestCase):
                     elif path == url:
                         route.fulfill(content_type='text/html', body=pages.pop(0))
                     else:
-                        route.fulfill(body='')
+                        from pathlib import Path
+                        asset = Path(__file__).parent / 'static' / path.removeprefix('/static/')
+                        if path.startswith('/static/') and asset.is_file():
+                            route.fulfill(path=str(asset))
+                        else:
+                            route.fulfill(body='')
 
                 page.route('**/*', respond)
+                page.add_init_script("localStorage.setItem('scheduleViewTab', 'detail');")
                 page.goto('http://schedule.test' + url)
                 source = f'#schedule-{self.rows[0].pk}'
                 target = f'#schedule-{self.rows[3].pk}'
@@ -747,7 +768,7 @@ class ScheduleMoveScreenTests(TestCase):
                 self.assertIn('前には移動できません', page.locator('#scheduleDisabledReason').inner_text())
                 page.keyboard.press('Escape')
                 # Only crossing blocks prompts. Dismiss preserves the selection and DB.
-                destination = f'td[data-block-id="{self.other_block.pk}"][data-court-id="{self.b.pk}"][data-is-append]'
+                destination = f'#scheduleDetailPanel td[data-block-id="{self.other_block.pk}"][data-court-id="{self.b.pk}"][data-is-append]'
                 def dismiss(dialog):
                     confirmations.append(dialog.message)
                     dialog.dismiss()

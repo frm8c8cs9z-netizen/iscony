@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load core_extras %}
 
 {% block content %}
 
@@ -72,7 +73,7 @@
                 href="?schedule_block={{ selected_block.id }}&court={{ court.id }}{% if selected_order is not None %}&order={{ selected_order }}{% endif %}"
                 class="{% if selected_court and selected_court.id == court.id %}choice-active{% endif %}"
             >
-                {{ court.name }}コート
+                {{ court.name|court_label }}
             </a>
         {% empty %}
             <span class="subtle-text">コートがありません。</span>
@@ -97,7 +98,7 @@
     {% if selected_court or selected_order is not None %}
         <p class="subtle-text">
             {% if selected_court %}
-                {{ selected_court.name }}コート
+                {{ selected_court.name|court_label }}
             {% else %}
                 コート未選択
             {% endif %}

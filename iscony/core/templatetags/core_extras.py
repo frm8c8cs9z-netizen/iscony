@@ -30,6 +30,13 @@ register.filter("schedule_league_match_label", schedule_league_match_label)
 
 
 @register.filter
+def court_label(court_name):
+    """Add 「コート」 unless the court name already ends with it."""
+    name = str(court_name or "")
+    return name if name.endswith("コート") else f"{name}コート"
+
+
+@register.filter
 def round_robin_stage_overview_url(match):
     return _round_robin_stage_overview_url(match)
 

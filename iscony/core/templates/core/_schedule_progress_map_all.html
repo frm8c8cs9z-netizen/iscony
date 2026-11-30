@@ -5,5 +5,6 @@
 {% for row in band.rows %}<tr data-order="{{ row.order }}" class="{% if row.first and not forloop.parentloop.first and not band.labels %}map-band-start{% endif %}">
 {% if row.group %}<th class="map-day{% if not row.first %} map-border-top{% endif %}" rowspan="{{ row.group.span }}"><div class="map-day-text">{% for name in row.group.names %}{% if not forloop.first %}<b class="map-day-separator">／</b>{% endif %}<span>{{ name }}</span>{% endfor %}</div></th>{% endif %}
 <th class="map-order{% if row.group_start and not row.first %} map-border-top{% endif %}">{{ row.order }}</th>
-{% for cell in row.cells %}<td data-block-id="{{ cell.owner.pk|default:'' }}" class="{% if cell.left %}map-border-left {% endif %}{% if cell.top %}map-border-top {% endif %}{% if cell.schedule.is_ghost %}map-ghost{% elif cell.schedule.map_label %}map-match{% if cell.schedule.finished %} map-finished{% endif %}{% endif %}"{% if cell.schedule.map_label %} style="--category-color:{{ cell.schedule.map_color }}" data-schedule-id="{{ cell.schedule.pk }}"{% endif %}>{% if cell.schedule.is_ghost %}移動{% elif cell.schedule.map_label %}{% if cell.schedule.finished %}✓ {% endif %}{{ cell.schedule.map_label }}{% endif %}</td>{% endfor %}</tr>{% endfor %}
+{% for cell in row.cells %}{% include 'core/_schedule_map_cell.html' %}{% endfor %}</tr>{% endfor %}
+{% include 'core/_schedule_map_append.html' with append_cells=band.append_cells %}
 </tbody>{% empty %}<tbody><tr><td colspan="2">試合がありません。</td></tr></tbody>{% endfor %}</table></div>

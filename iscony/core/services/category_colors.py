@@ -18,8 +18,11 @@ def get_tournament_palette(tournament):
         return colors
 
 
-def category_color_rows(tournament):
-    palette = get_tournament_palette(tournament)
+def category_color_rows(tournament, *, read_only=False):
+    if read_only:
+        palette = list(tournament.colors.all()) or [TournamentColor(color=color) for color in DEFAULT_COLORS]
+    else:
+        palette = get_tournament_palette(tournament)
     categories = Category.objects.filter(tournament=tournament).select_related("color").order_by("display_order", "id")
     for i, category in enumerate(categories):
         category.automatic_color = palette[i % len(palette)].color

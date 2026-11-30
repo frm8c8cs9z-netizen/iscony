@@ -365,11 +365,19 @@ def schedule_view(
 
     _attach_resolved_referee_participants(block_tables)
 
+    from .progress_map import build_schedule_map_context
+    map_context = build_schedule_map_context(request, tournament, block_tables=block_tables, interactive=True)
+    if request.GET.get("fragment") == "1":
+        response = render(request, "core/_schedule_progress_map_content.html", map_context)
+        response["Cache-Control"] = "no-store"
+        return response
+
     return render(
         request,
         "core/schedule.html",
         {
             "tournament": tournament,
+            **map_context,
             "block_tables": block_tables,
             "show_block_headings": len(block_tables) > 1,
             "last_move": ScheduleMoveHistory.objects.filter(

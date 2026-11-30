@@ -11302,7 +11302,8 @@ class DayOfRefereeTests(TestCase):
         self.assertContains(response, "本部審判")
         self.assertContains(response, "Aグループ－1位")
         self.assertContains(response, "(未確定)")
-        self.assertContains(response, "data-referee-candidates-url", count=3)
+        # The same three actions appear in the map and detail cells.
+        self.assertContains(response, "data-referee-candidates-url", count=6)
         self.assertContains(
             response,
             reverse(
@@ -34164,8 +34165,9 @@ class TournamentScheduleBehaviorTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "試合選択")
         self.assertContains(response, "管理メニュー")
-        self.assertNotContains(response, "1 第1試合")
-        self.assertNotContains(response, "1 第2試合")
+        detail = response.content.decode().split('<section id="scheduleDetailPanel" hidden>', 1)[1].split('</section>', 1)[0]
+        self.assertNotIn("1 第1試合", detail)
+        self.assertNotIn("1 第2試合", detail)
         self.assertContains(response, "A")
         self.assertNotContains(response, "Aリーグ")
         self.assertContains(response, "1回戦1")
@@ -34450,12 +34452,19 @@ class TournamentScheduleBehaviorTests(TestCase):
                 page.on("pageerror", lambda exc: errors.append(str(exc)))
 
                 def respond(route):
-                    if route.request.url.endswith(candidates_url):
+                    from pathlib import Path
+                    from urllib.parse import urlsplit
+                    path = urlsplit(route.request.url).path
+                    asset = Path(__file__).parent / "static" / path.removeprefix("/static/")
+                    if path.startswith("/static/") and asset.is_file():
+                        route.fulfill(path=str(asset))
+                    elif route.request.url.endswith(candidates_url):
                         route.fulfill(json={"success": True, "match_label": "M1"})
                     else:
                         route.fulfill(content_type="text/html", body=html)
 
                 page.route("**/*", respond)
+                page.add_init_script("localStorage.setItem('scheduleViewTab', 'detail');")
                 page.goto("http://schedule.test" + url)
                 cell = page.locator(f"#schedule-{schedule.id}")
                 active = page.locator("#scheduleModeToolbar .is-active")

@@ -1,0 +1,21 @@
+{% load core_extras %}
+{% with schedule=cell.schedule match=cell.schedule.match %}
+<td class="{% if cell.left %}map-border-left {% endif %}{% if cell.top %}map-border-top {% endif %}{% if schedule.is_ghost %}map-ghost{% elif schedule.map_label %}map-match{% if schedule.finished %} map-finished{% endif %}{% endif %}"
+{% if schedule.map_label %}style="--category-color:{{ schedule.map_color }}"{% endif %}
+{% if interactive_map %}
+ data-map-cell="true" data-court-name="{{ cell.court.name }}"
+ {% if schedule.pk %}id="map-schedule-{{ schedule.pk }}"{% endif %}
+ {% if schedule %}{% include 'core/_schedule_cell_attributes.html' with row=schedule %}{% else %}{% include 'core/_schedule_cell_attributes.html' with schedule=cell.target row=cell.target %}{% endif %}
+ data-insert-order="{{ cell.target.insert_order }}" data-shift-count="{{ cell.target.shift_count }}"
+ {% if cell.target.append %}data-map-append="true"{% endif %}
+ {% if schedule.map_label %}data-match-label="{{ schedule.map_label }}" data-category="{% if schedule.is_round_robin %}{{ match.group.category.name }}{% else %}{{ match.bracket.category.name }}{% endif %}" data-has-score="{{ schedule.match_has_score|yesno:'true,false' }}"{% endif %}
+{% else %} data-block-id="{{ cell.owner.pk|default:'' }}"{% if schedule.map_label %} data-schedule-id="{{ schedule.pk }}"{% endif %}{% endif %}>
+{% if schedule.is_ghost %}{% include 'core/_schedule_map_ghost.html' %}{% elif schedule.map_label %}{% if schedule.finished %}✓ {% endif %}{{ schedule.map_label }}{% if schedule.move_origin %}<i class="map-moved-in" title="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動" aria-label="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動"></i>{% endif %}{% elif cell.target.append %}<span class="map-append-label">最後に入れる</span>{% endif %}
+{% if interactive_map and schedule.map_label %}<template class="map-match-confirmation">
+<h3>{% if view_mode == 'all' and blocks|length > 1 %}{{ schedule.schedule_block.name }} ／ {% endif %}{{ schedule.court.name }} 第{{ schedule.order }}試合</h3>
+<p>{{ schedule.map_label }}</p>
+{% include 'core/_schedule_match_card.html' with map_confirmation=True %}
+{% if not match.pair1.participant_id or not match.pair2.participant_id %}<p>(未定)</p>{% endif %}
+</template>{% endif %}
+</td>
+{% endwith %}
