@@ -1,0 +1,2 @@
+{% load core_extras %}
+<p>{% if pair %}{{ pair.code }} {% entry_short_name_html pair %}{% if pair.display_organization %}<small>（{% entry_organization_html pair %}）</small>{% endif %}{% else %}(未定){% endif %}</p>

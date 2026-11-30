@@ -1140,10 +1140,13 @@ def _render_public_schedule(request, tournament):
                         bracket_counts_by_stage.get(match.bracket.stage_id) == 1
                     )
 
+    from .progress_map import build_schedule_map_context
+    map_context = build_schedule_map_context(request, tournament, block_tables=block_tables, public_map=True)
     return render(
         request,
         "core/public_schedule.html",
         {
+            **map_context,
             "tournament": tournament,
             "block_tables": block_tables,
             "show_block_headings": len(block_tables) > 1,

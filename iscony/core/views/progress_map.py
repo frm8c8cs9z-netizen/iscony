@@ -117,19 +117,19 @@ def schedule_progress_map(request, tournament_code):
     return render(request, template, context)
 
 
-def build_schedule_map_context(request, tournament, *, block_tables=None, interactive=False):
-    """Use one schedule snapshot for both headquarters views and the print map."""
+def build_schedule_map_context(request, tournament, *, block_tables=None, interactive=False, public_map=False):
+    """Share map geometry; public maps use real rows, all blocks and no operator controls."""
     from .dashboard import _schedule_block_tables
 
-    source = block_tables if block_tables is not None else _schedule_block_tables(tournament, append_slots=True)
+    source = block_tables if block_tables is not None else _schedule_block_tables(tournament, append_slots=not public_map)
     tables = [dict(table, table=[
         {"order": row["order"], "cells": [None if isinstance(cell, dict) else cell for cell in row["cells"]]}
-        for row in table["table"][:-1]
+        for row in (table["table"] if public_map else table["table"][:-1])
     ]) for table in source]
     by_id = {table["block"].pk: table for table in tables}
     blocks = [table["block"] for table in source]
     selected_block = blocks[0] if blocks else None
-    if "block" in request.GET:
+    if not public_map and "block" in request.GET:
         try:
             block_id = int(request.GET["block"])
         except (ValueError, TypeError):
@@ -138,7 +138,7 @@ def build_schedule_map_context(request, tournament, *, block_tables=None, intera
         if selected_block is None:
             raise Http404
     selected = by_id.get(selected_block.pk, {"block": selected_block, "courts": [], "table": []}) if selected_block else None
-    view_mode = "block" if request.GET.get("view") == "block" else "all"
+    view_mode = "block" if not public_map and request.GET.get("view") == "block" else "all"
     categories = category_color_rows(tournament, read_only=True)
     colors = {c.pk: c.current_color for c in categories}
     used = set()
@@ -180,7 +180,7 @@ def build_schedule_map_context(request, tournament, *, block_tables=None, intera
     courts = sorted({court.pk: court for table in tables for court in table["courts"]
                      if court.pk in used_courts}.values(), key=lambda court: (court.display_order, court.name))
     bands, header_blocks = _all_schedule_bands(tables, courts)
-    context = {"interactive_map": interactive, "view_mode": view_mode, "bands": bands, "courts": courts,
+    context = {"public_map": public_map, "interactive_map": interactive, "view_mode": view_mode, "bands": bands, "courts": courts,
                "block_summaries": [t for t in tables if t["block"].pk not in header_blocks],
                "tournament": tournament, "blocks": blocks, "selected": selected,
                "legend": [c for c in categories if c.pk in used], "total": total,

@@ -28,10 +28,12 @@ def annotate_public_schedule(block_tables):
                 # called/startedは運営で未使用のため、今/次の選択には含めない。
                 schedule.public_result_entered = bool(schedule.finished or schedule.match_has_score)
                 schedule.public_progress = ""
+                schedule.public_ahead = None
                 if schedule.is_ghost or schedule.public_result_entered:
                     continue
                 pending = pending_by_court.get(schedule.court_id, 0)
                 schedule.public_progress = ("now", "next")[pending] if pending < 2 else ""
+                schedule.public_ahead = pending
                 pending_by_court[schedule.court_id] = pending + 1
                 block_table["public_has_current"] = True
         if first_active is None and block_table["public_has_current"]:

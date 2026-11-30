@@ -8,6 +8,7 @@
 {% block content %}
 {% include "core/_schedule_move_styles.html" %}
 <link rel="stylesheet" href="{% static 'core/public_schedule_mobile.css' %}">
+<link rel="stylesheet" href="{% static 'core/public_schedule_map.css' %}">
 
 <style>
     .public-schedule-note {
@@ -178,7 +179,8 @@
 </div>
 
 <p class="public-schedule-note">
-    各試合カードを押すと、カテゴリ別の結果画面へ移動できます。
+    <span id="public-schedule-note-detail">各試合カードを押すと、カテゴリ別の結果画面へ移動できます。</span>
+    <span id="public-schedule-note-map" hidden>マスを押すと、その試合の対戦ペアやスコアが出ます。</span>
 </p>
 
 <div id="public-schedule-controls" hidden>
@@ -213,6 +215,22 @@
         <div id="public-schedule-matches"></div>
     </section>
 </section>
+<div id="public-schedule-tabs" role="group" aria-label="表示の切り替え" hidden>
+    <button type="button" data-public-tab="map" aria-pressed="true">マップ</button>
+    <button type="button" data-public-tab="detail" aria-pressed="false">詳細</button>
+</div>
+<section id="public-schedule-map" hidden aria-label="全日程のマップ">
+    <div class="public-map-search">
+        <label for="public-map-number">番号で探す</label>
+        <input id="public-map-number" type="search" inputmode="numeric" autocomplete="off" aria-controls="public-map-search-results">
+        <div id="public-map-search-results" role="status" aria-live="polite"></div>
+    </div>
+    {% include 'core/_schedule_progress_map_content.html' %}
+</section>
+<dialog id="public-map-dialog" aria-label="試合の詳細">
+    <div id="public-map-dialog-content"></div>
+    <form method="dialog"><button type="submit">閉じる</button></form>
+</dialog>
 <div id="public-schedule-tables">
 {% for block_table in block_tables %}
 <section data-schedule-block="{{ block_table.block.id }}" data-block-name="{{ block_table.block.name }}" data-initial-open="{{ block_table.public_initial_open|yesno:'true,false' }}">

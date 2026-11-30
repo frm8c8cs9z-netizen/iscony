@@ -1,0 +1,29 @@
+{% load core_extras %}
+{% if schedule.is_ghost %}
+<h3>この試合は移動しました</h3>
+{% with current=schedule.ghost_current %}
+<p>行き先: {% if current %}{% if current.schedule_block_id != schedule.schedule_block_id %}{{ current.schedule_block.name }} {% endif %}{{ current.court.name }} 第{{ current.order }}試合{% else %}移動先なし{% endif %}</p>
+{% endwith %}
+{% else %}
+<h3>{% if blocks|length > 1 %}{{ schedule.schedule_block.name }} ／ {% endif %}{{ schedule.court.name }} 第{{ schedule.order }}試合</h3>
+<p>{{ schedule.map_label }}</p>
+<div class="public-map-context">
+{% if schedule.is_round_robin %}
+<p>{{ match.group.category.name }}</p><p>{{ match.group.name }}{% if match.group.stage %} / {{ match.group.stage.name }}{% endif %}</p>
+{% else %}
+<p>{{ match.bracket.category.name }}</p><p>{% if not match.hide_bracket_name %}{{ match.bracket.name }}{% endif %}{% if match.match_label or match.match_code %}{% if not match.hide_bracket_name %} / {% endif %}{{ match.match_label|default:match.match_code }}{% endif %}{% if match.bracket.stage %}{% if not match.hide_bracket_name or match.match_label or match.match_code %} / {% endif %}{{ match.bracket.stage.name }}{% endif %}</p>
+{% endif %}
+</div>
+{% include 'core/_public_schedule_map_pair.html' with pair=match.pair1 %}
+<p>vs</p>
+{% include 'core/_public_schedule_map_pair.html' with pair=match.pair2 %}
+{% if match.pair1_games != None and match.pair2_games != None %}
+<p class="public-map-score">{% if schedule.is_tournament and match.pair1 and match.is_double_retirement_result or schedule.is_tournament and match.pair1 and match.retired_entry == match.pair1 %}R{% else %}{{ match.pair1_games }}{% endif %} - {% if schedule.is_tournament and match.pair2 and match.is_double_retirement_result or schedule.is_tournament and match.pair2 and match.retired_entry == match.pair2 %}R{% else %}{{ match.pair2_games }}{% endif %}</p>
+{% endif %}
+{% if not schedule.public_result_entered %}<p>{% if schedule.public_ahead == 0 %}このコートの今の試合です{% else %}このコートで、あと{{ schedule.public_ahead }}試合{% endif %}</p>{% endif %}
+{% if schedule.is_round_robin %}
+<a href="{% url 'public_category_results_token' tournament.public_token match.group.category.public_token %}?from_schedule={{ schedule.id }}#round-robin-match-{{ match.id }}">結果・組み合わせを見る</a>
+{% elif schedule.is_tournament %}
+<a href="{% url 'public_category_results_token' tournament.public_token match.bracket.category.public_token %}?from_schedule={{ schedule.id }}#tournament-match-{{ match.id }}">結果・組み合わせを見る</a>
+{% endif %}
+{% endif %}

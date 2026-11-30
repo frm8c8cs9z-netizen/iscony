@@ -34684,8 +34684,10 @@ class TournamentScheduleBehaviorTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "一般参加者向け")
         self.assertContains(response, '<button type="button" id="public-schedule-query-clear" aria-label="検索の文字を消す" hidden>×</button>', count=1)
-        self.assertNotContains(response, "1 第1試合")
-        self.assertNotContains(response, "1 第2試合")
+        # Court/order headings are now in the map dialogs; detail cards stay unchanged.
+        detail_html = response.content.decode().split('<div id="public-schedule-tables">', 1)[1]
+        self.assertNotIn("1 第1試合", detail_html)
+        self.assertNotIn("1 第2試合", detail_html)
         self.assertContains(response, "A")
         self.assertNotContains(response, "Aリーグ")
         self.assertContains(response, "1回戦1")

@@ -10,11 +10,39 @@
     const key = "public-schedule-display";
     let mode = "mobile";
     try { mode = localStorage.getItem(key) === "table" ? "table" : "mobile"; } catch (_) { mode = "mobile"; }
+    const tabKey = "public-schedule-tab";
+    let tab = "map";
+    try { tab = localStorage.getItem(tabKey) === "detail" ? "detail" : "map"; } catch (_) { /* Default map. */ }
+    const tabs = byId("public-schedule-tabs");
+    const mapPanel = byId("public-schedule-map");
+    const detailPanel = byId("public-schedule-tables");
+    const mapNote = byId("public-schedule-note-map");
+    const detailNote = byId("public-schedule-note-detail");
+    function renderTab() {
+        const mobile = media.matches && mode === "mobile";
+        tabs.hidden = mobile;
+        mapPanel.hidden = mobile || tab !== "map";
+        detailPanel.hidden = mobile || tab !== "detail";
+        if (mapNote && detailNote) {
+            mapNote.hidden = mapPanel.hidden;
+            detailNote.hidden = !mapPanel.hidden;
+        }
+        tabs.querySelectorAll("button").forEach(button =>
+            button.setAttribute("aria-pressed", String(button.dataset.publicTab === tab)));
+    }
+    function chooseTab(value) {
+        tab = value;
+        try { localStorage.setItem(tabKey, value); } catch (_) { /* In-page switching still works. */ }
+        renderTab();
+        renderZoom();
+    }
+    tabs.querySelectorAll("button").forEach(button =>
+        button.addEventListener("click", () => chooseTab(button.dataset.publicTab)));
     let restored = [];
     const zoomControls = byId("public-schedule-zoom");
     const zoomKey = "public-schedule-table-zoom";
     const zoomSupported = window.CSS && CSS.supports("zoom", "1");
-    const zoomTables = [...document.querySelectorAll("#public-schedule-tables .schedule-table-wrapper")]
+    const zoomTables = [...document.querySelectorAll("#public-schedule-tables .schedule-table-wrapper, #public-schedule-map .map-scroll")]
         .map((wrapper) => ({wrapper, table: wrapper.querySelector("table"), pinch: null}));
     let zoom = 1;
     try {
@@ -22,15 +50,16 @@
         if (Number.isFinite(saved) && saved > 0) zoom = saved;
     } catch (_) { zoom = 1; }
     const zoomActive = () => zoomSupported && media.matches && mode === "table" && zoomTables.length > 0;
+    const visibleZoomTables = () => zoomTables.filter(({wrapper}) => wrapper.getClientRects().length > 0);
     function fitZoom() {
         // 表幅はzoomを除いた値。全日程区分が同じ倍率で収まるよう最も広い表に合わせる。
-        return Math.max(0.2, Math.min(1, ...zoomTables.map(({wrapper, table}) =>
+        return Math.max(0.2, Math.min(1, ...visibleZoomTables().map(({wrapper, table}) =>
             (wrapper.clientWidth - 1) / (table.getBoundingClientRect().width / (Number(table.style.zoom) || 1)))));
     }
     function applyZoom(value, anchor = null) {
         if (!zoomActive()) return;
         const next = Math.max(fitZoom(), Math.min(1.5, value));
-        zoomTables.forEach(({wrapper, table}) => {
+        visibleZoomTables().forEach(({wrapper, table}) => {
             const previous = Number(table.style.zoom) || 1;
             const x = anchor && anchor.wrapper === wrapper ? anchor.x : wrapper.clientWidth / 2;
             const y = anchor && anchor.wrapper === wrapper ? anchor.y : wrapper.clientHeight / 2;
@@ -61,6 +90,11 @@
     [["out", 0.8], ["in", 1.25], ["fit", null]].forEach(([action, factor]) => {
         byId(`public-schedule-zoom-${action}`).addEventListener("click", () => {
             applyZoom(factor === null ? fitZoom() : zoom * factor);
+            // Collapsed borders round differently at small zoom values. Re-measure
+            // the visible tables so “fit” also fits tables with many courts.
+            if (factor === null) {
+                for (let attempt = 0; attempt < 4; attempt++) applyZoom(fitZoom());
+            }
             saveZoom();
         });
     });
@@ -152,6 +186,59 @@
     }));
     searchMatches.sort((a, b) => a.blockIndex - b.blockIndex
         || Number(a.cell.dataset.order) - Number(b.cell.dataset.order) || a.courtIndex - b.courtIndex);
+    // Reuse the existing search index and schedule DOM; no second JSON payload.
+    const numberInput = byId("public-map-number");
+    const numberKey = "public-schedule-map-number";
+    const mapCells = new Map([...mapPanel.querySelectorAll("[data-public-map-cell]")]
+        .map(cell => ["schedule-" + cell.dataset.publicMapCell, cell]));
+    function renderNumberSearch() {
+        const query = numberInput.value.normalize("NFKC").trim();
+        const list = byId("public-map-search-results");
+        list.replaceChildren();
+        mapCells.forEach(cell => cell.classList.remove("public-map-highlight"));
+        if (!query) return;
+        let found = 0;
+        searchMatches.forEach(({cell, block, court, done, ahead, ids}) => {
+            const matching = ids.filter(id => searchData.entries[id] && searchData.entries[id][1] === query);
+            if (!matching.length || !/^[0-9]+$/.test(query)) return;
+            const target = mapCells.get(cell.id);
+            if (target) target.classList.add("public-map-highlight");
+            if (done) return;
+            matching.forEach(id => {
+                const entry = searchData.entries[id];
+                const line = element("button", "public-map-search-match",
+                    `${searchData.categories[entry[0]]} ${entry[1]} ${entry[2][0] || ""}: ` +
+                    `${blocks.length > 1 ? block.name + " / " : ""}${court.name} 第${cell.dataset.order}試合` +
+                    `(${ahead === 0 ? "今の試合" : `あと${ahead}試合`})`);
+                line.type = "button";
+                line.addEventListener("click", () => { if (target) { target.scrollIntoView({block: "center", inline: "center"}); target.focus({preventScroll: true}); } });
+                list.appendChild(line);
+                found++;
+            });
+        });
+        if (!found) list.appendChild(element("p", "", "これからの試合は見つかりません"));
+    }
+    try { numberInput.value = localStorage.getItem(numberKey) || ""; } catch (_) { /* Optional storage. */ }
+    numberInput.addEventListener("input", () => {
+        try { localStorage.setItem(numberKey, numberInput.value); } catch (_) { /* Optional storage. */ }
+        renderNumberSearch();
+    });
+    renderNumberSearch();
+    const dialog = byId("public-map-dialog");
+    function openMapCell(cell) {
+        byId("public-map-dialog-content").replaceChildren(cell.querySelector("template.public-map-match").content.cloneNode(true));
+        dialog.showModal();
+    }
+    mapPanel.addEventListener("click", event => {
+        const cell = event.target.closest("[data-public-map-cell]");
+        if (cell) openMapCell(cell);
+    });
+    mapPanel.addEventListener("keydown", event => {
+        const cell = event.target.closest("[data-public-map-cell]");
+        if (cell && (event.key === "Enter" || event.key === " ")) {
+            event.preventDefault(); openMapCell(cell);
+        }
+    });
     function renderSearch() {
         const query = normalize(queryInput.value);
         const list = byId("public-schedule-search-list");
@@ -258,6 +345,7 @@
         byId("public-schedule-mobile").hidden = !mobile;
         byId("public-schedule-show-table").hidden = mode === "table";
         byId("public-schedule-show-mobile").hidden = mode !== "table";
+        renderTab();
         renderZoom();
         if (!mobile) return;
         let selected;
@@ -324,7 +412,7 @@
         try { localStorage.setItem(key, value); } catch (_) { mode = "mobile"; }
         render();
     }
-    byId("public-schedule-show-table").addEventListener("click", () => chooseMode("table"));
+    byId("public-schedule-show-table").addEventListener("click", () => { chooseMode("table"); chooseTab("map"); });
     byId("public-schedule-show-mobile").addEventListener("click", () => chooseMode("mobile"));
     byId("public-schedule-back").addEventListener("click", () => {
         navigate("#schedule-overview");

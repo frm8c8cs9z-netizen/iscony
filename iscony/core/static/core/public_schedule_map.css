@@ -1,0 +1,49 @@
+/* Public-only presentation: headquarters and print-map assets stay unchanged. */
+#public-schedule-map[hidden], #public-schedule-tabs[hidden], #public-schedule-tables[hidden] { display:none; }
+#public-schedule-tabs { display:flex; gap:0; margin:0 0 16px; }
+#public-schedule-tabs button, .public-map-search-match, #public-map-dialog button {
+    font:inherit; padding:8px 16px; min-height:44px; border:1px solid #b8c7dc; background:#fff; color:#1565c0; cursor:pointer;
+}
+#public-schedule-tabs button[aria-pressed="true"] { background:#1565c0; color:#fff; }
+.public-map-search { display:flex; align-items:start; flex-wrap:wrap; gap:10px; margin-bottom:16px; }
+.public-map-search label { padding-top:10px; }
+#public-map-number { font:inherit; width:120px; min-height:44px; padding:8px; border:1px solid #b8c7dc; border-radius:4px; }
+#public-map-search-results { flex:1 1 300px; max-height:220px; overflow:auto; }
+.public-map-search-match { display:block; text-align:left; width:100%; }
+#public-schedule-map .map-summary { font-size:15px; }
+#public-schedule-map .map-update { margin-left:24px; color:#555; font-size:13px; }
+#public-schedule-map .map-block-summary { margin-left:18px; font-size:13px; }
+#public-schedule-map .map-legend { display:flex; flex-wrap:wrap; gap:10px 20px; margin:14px 0; font-size:13px; }
+#public-schedule-map .map-legend span { display:inline-flex; gap:6px; align-items:center; }
+#public-schedule-map .map-legend i { display:inline-block; font-style:normal; width:22px; height:20px; border:1px solid #999; text-align:center; }
+#public-schedule-map .map-scroll { overflow:auto; }
+#public-schedule-map .progress-map { border-collapse:collapse; table-layout:fixed; width:max-content; font-size:12.5px; }
+#public-schedule-map .progress-map th, #public-schedule-map .progress-map td { box-sizing:border-box; border:1px solid #aaa; width:58px; min-width:58px; height:26px; padding:3px; text-align:center; white-space:nowrap; }
+#public-schedule-map .progress-map th { background:#f1f3f5; font-weight:600; }
+#public-schedule-map .map-match, #public-schedule-map .map-finished { background-color:var(--category-color); }
+#public-schedule-map .map-finished { background-image:repeating-linear-gradient(135deg,transparent 0,transparent 5px,rgba(0,0,0,.28) 5px,rgba(0,0,0,.28) 6px),linear-gradient(rgba(255,255,255,.55),rgba(255,255,255,.55)); color:#666; font-weight:400; }
+#public-schedule-map .map-all .map-day, #public-schedule-map .map-all .map-order { width:34px; min-width:34px; }
+#public-schedule-map .map-day-text { writing-mode:vertical-rl; text-orientation:upright; margin:auto; white-space:nowrap; font-weight:500; }
+#public-schedule-map .map-day-separator { color:#222; font-weight:900; padding:3px 0; }
+#public-schedule-map .map-all .map-border-left { border-left:3px solid #222; }
+#public-schedule-map .map-all .map-border-top, #public-schedule-map .map-all .map-band-start > * { border-top:3px solid #222; }
+#public-schedule-map .map-band-label small { font-size:10px; font-weight:400; margin-left:8px; }
+#public-schedule-map .map-print-header, #public-schedule-map .map-print-time, #public-schedule-map .map-block-print-label { display:none; }
+#public-schedule-map .progress-map td { position:relative; }
+#public-schedule-map .map-ghost { line-height:1.05; overflow:hidden; background:#fff; color:#999; font-size:10px; }
+#public-schedule-map .map-ghost-content { position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; overflow:hidden; }
+#public-schedule-map .map-ghost-badge { display:inline-block; flex:none; background:#c62828; color:#fff; font-size:9px; padding:0 3px; border-radius:3px; }
+#public-schedule-map .map-ghost-destination { display:block; margin:0 auto; flex:none; width:54px; max-width:100%; line-height:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#c62828; }
+#public-schedule-map .map-moved-in { position:absolute; top:0; right:0; width:0; height:0; border-top:10px solid #1f5fbf; border-left:10px solid transparent; }
+#public-schedule-map .map-moved-legend { background:linear-gradient(45deg,transparent 60%,#1f5fbf 60%); }
+#public-schedule-map [data-public-map-cell] { cursor:pointer; }
+#public-schedule-map .public-map-highlight { outline:3px solid #1565c0; outline-offset:-3px; }
+#public-schedule-map [data-public-map-cell]:focus-visible { outline:3px solid #1565c0; outline-offset:-3px; }
+#public-map-dialog { box-sizing:border-box; overflow-wrap:anywhere; max-width:min(560px, calc(100vw - 32px)); max-height:85dvh; overflow:auto; border:1px solid #b8c7dc; border-radius:8px; padding:24px; }
+#public-map-dialog::backdrop { background:rgba(0,0,0,.35); }
+#public-map-dialog small { display:block; color:#667085; }
+#public-map-dialog form { margin-top:20px; }
+@media (max-width:640px) {
+    #public-schedule-map .map-scroll { max-height:calc(100dvh - 80px); touch-action:pan-x pan-y; }
+    #public-schedule-map .progress-map thead th { position:sticky; top:0; z-index:2; }
+}

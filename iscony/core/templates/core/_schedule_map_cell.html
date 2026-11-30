@@ -9,6 +9,7 @@
  data-insert-order="{{ cell.target.insert_order }}" data-shift-count="{{ cell.target.shift_count }}"
  {% if cell.target.append %}data-map-append="true"{% endif %}
  {% if schedule.map_label %}data-match-label="{{ schedule.map_label }}" data-category="{% if schedule.is_round_robin %}{{ match.group.category.name }}{% else %}{{ match.bracket.category.name }}{% endif %}" data-has-score="{{ schedule.match_has_score|yesno:'true,false' }}"{% endif %}
+{% elif public_map %}{% if schedule %} tabindex="0" role="button" data-public-map-cell="{{ schedule.pk }}" aria-label="{{ schedule.court.name }} 第{{ schedule.order }}試合{% if schedule.is_ghost %} 移動済み{% else %} {{ schedule.map_label }}{% endif %}"{% endif %}
 {% else %} data-block-id="{{ cell.owner.pk|default:'' }}"{% if schedule.map_label %} data-schedule-id="{{ schedule.pk }}"{% endif %}{% endif %}>
 {% if schedule.is_ghost %}{% include 'core/_schedule_map_ghost.html' %}{% elif schedule.map_label %}{% if schedule.finished %}✓ {% endif %}{{ schedule.map_label }}{% if schedule.move_origin %}<i class="map-moved-in" title="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動" aria-label="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動"></i>{% endif %}{% elif cell.target.append %}<span class="map-append-label">最後に入れる</span>{% endif %}
 {% if interactive_map and schedule.map_label %}<template class="map-match-confirmation">
@@ -17,5 +18,6 @@
 {% include 'core/_schedule_match_card.html' with map_confirmation=True %}
 {% if not match.pair1.participant_id or not match.pair2.participant_id %}<p>(未定)</p>{% endif %}
 </template>{% endif %}
+{% if public_map and schedule %}<template class="public-map-match">{% include "core/_public_schedule_map_dialog.html" %}</template>{% endif %}
 </td>
 {% endwith %}

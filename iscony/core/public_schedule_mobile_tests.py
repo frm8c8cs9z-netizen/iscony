@@ -141,6 +141,8 @@ class PublicScheduleMobileTests(TestCase):
             href = page.locator("#public-schedule-matches a.public-schedule-card-link").first.get_attribute("href")
             self.assertIn("from_schedule=", href)
             page.locator("#public-schedule-show-table").click()
+            self.assertTrue(page.locator("#public-schedule-map").is_visible())
+            page.locator('[data-public-tab="detail"]').click()
             self.assertTrue(page.locator(".schedule-grid-table").first.is_visible())
             self.assertEqual(page.evaluate("localStorage.getItem('public-schedule-display')"), "table")
             self.assertEqual(page.locator("#public-schedule-matches a").count(), 0)
@@ -216,6 +218,7 @@ class PublicScheduleMobileTests(TestCase):
             page.evaluate("hash => { window.location.hash = hash; }", f"#schedule-{schedules[1].pk}")
             page.wait_for_function("!document.querySelector('#public-schedule-court').hidden")
             page.set_viewport_size({"width": 1200, "height": 900})
+            page.locator(".schedule-grid-table").first.wait_for(state="visible")
             self.assertTrue(page.locator(".schedule-grid-table").first.is_visible())
             self.assertEqual(page.locator(".site-chrome").evaluate("e => getComputedStyle(e).position"), "static")
             self.assertEqual(page.locator(".site-chrome-sticky").evaluate("e => e.offsetHeight"), 0)
@@ -265,6 +268,7 @@ class PublicScheduleMobileTests(TestCase):
                     page.add_style_tag(path=str(root / "public_schedule_mobile.css"))
                     page.add_script_tag(path=str(root / "js/public_schedule_mobile.js"))
                     page.locator("#public-schedule-show-table").click()
+                    page.locator('[data-public-tab="detail"]').click()
                     table = page.locator(".schedule-grid-table").first
                     self.assertTrue(table.is_visible())
                     self.assertEqual(page.locator("#public-schedule-zoom").is_visible(), supported)
@@ -431,3 +435,182 @@ class PublicScheduleMobileTests(TestCase):
             page.set_content(nojs_html, wait_until="domcontentloaded", timeout=5000)
             self.assertTrue(page.locator(".schedule-grid-table").is_visible())
             self.assertFalse(page.locator("#public-schedule-mobile").is_visible())
+
+@override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
+class PublicScheduleMapTests(TestCase):
+    def setUp(self):
+        from .tests import OrganizationPrefetchQueryCountTests
+        self._add_pairs_and_matches = lambda batch: OrganizationPrefetchQueryCountTests._add_pairs_and_matches(self, batch)
+        OrganizationPrefetchQueryCountTests.setUp(self)
+        from .models import Schedule, ScheduleBlock, Court
+        self.later = ScheduleBlock.objects.create(tournament=self.tournament, name="2日目", display_order=2)
+        self.other_court = Court.objects.create(tournament=self.tournament, name="Bコート")
+        self._add_pairs_and_matches(2)
+        self.rows = list(Schedule.objects.filter(court=self.court).order_by("order"))
+        match = self.rows[0].round_robin_match
+        match.pair1_games, match.pair2_games = 4, 2
+        match.save()
+        self.rows[0].finished = True
+        self.rows[0].save()
+        moved = self.rows[-1]
+        moved.schedule_block = self.later
+        moved.court = self.other_court
+        moved.order = 1
+        moved.save()
+        self.ghost = Schedule.all_objects.create(schedule_block=self.block, court=self.court,
+                                                order=6, is_ghost=True, ghost_of=moved)
+        from .models import ScheduleMoveHistory
+        ScheduleMoveHistory.objects.create(
+            tournament=self.tournament, schedule=moved, ghost=self.ghost,
+            from_schedule_block=self.block, from_court=self.court, from_order=6,
+            to_schedule_block=self.later, to_court=self.other_court, to_order=1)
+        undecided = self.rows[2].tournament_match
+        undecided.pair2 = None
+        undecided.save()
+
+    def map_html(self, response):
+        return response.content.decode().split('<section id="public-schedule-map"', 1)[1].split('</section>', 1)[0]
+
+    def test_public_all_map_tabs_and_read_only_no_operator_information(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .models import TournamentColor
+        # Even a tournament with no saved palette must remain read-only.
+        TournamentColor.objects.filter(tournament=self.tournament).delete()
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.get(self.urls["public_schedule"], {"view": "block", "block": "invalid"})
+        self.assertEqual(response.status_code, 200)
+        markup = self.map_html(response)
+        self.assertContains(response, 'data-public-tab="map"')
+        self.assertContains(response, 'data-public-tab="detail"')
+        self.assertContains(response, 'class="schedule-grid-table"')
+        self.assertIn('data-view="all"', markup)
+        self.assertIn('2日目', markup)
+        self.assertNotIn('日程ごと', markup)
+        self.assertIn('移動してきた試合', markup)
+        self.assertIn('map-finished', markup)
+        self.assertIn('class="map-moved-in"', markup)
+        for forbidden in ('data-move-', 'data-score-', 'data-pdf-', 'data-referee-', 'data-map-cell=',
+                          'map-match-confirmation', '/score/', '/pdf/', '/score-sheet/', '/referee/', '/move/', '審判:'):
+            self.assertNotIn(forbidden, markup)
+        self.assertTrue(all(q['sql'].lstrip().upper().startswith('SELECT') for q in captured))
+        self.assertFalse(TournamentColor.objects.filter(tournament=self.tournament).exists())
+        self.assertEqual(response.content.count(b'id="public-schedule-search-data"'), 1)
+
+    def test_dialog_contents_scores_pending_count_and_destination(self):
+        import re
+        response = self.client.get(self.urls["public_schedule"])
+        markup = self.map_html(response)
+        templates = re.findall(r'<template class="public-map-match">(.*?)</template>', markup, re.S)
+        self.assertEqual(len(templates), 7)
+        combined = ' '.join(templates)
+        for expected in ('1 第2試合', 'L1', '当日選手', '当日所属1-org1', '元所属1-2-org1',
+                         '(未定)', '4 - 2', 'このコートの今の試合です', 'このコートで、あと3試合',
+                         '結果・組み合わせを見る', 'この試合は移動しました', '行き先: 2日目 Bコート 第1試合'):
+            self.assertIn(expected, combined)
+        # One bracket per stage: match/stage remain visible, bracket title is omitted.
+        self.assertNotIn('本戦 /', combined)
+        for row in self.rows:
+            if row.is_round_robin:
+                self.assertIn(f'?from_schedule={row.pk}#round-robin-match-{row.round_robin_match_id}', combined)
+            else:
+                self.assertIn(f'?from_schedule={row.pk}#tournament-match-{row.tournament_match_id}', combined)
+        self.assertContains(response, 'id="public-map-dialog"')
+        self.assertContains(response, 'inputmode="numeric"')
+        self.assertIn('tabindex="0" role="button"', markup)
+
+    def test_query_count_does_not_grow_per_match(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as small:
+            response = self.client.get(self.urls['public_schedule'])
+        self._add_pairs_and_matches(3)
+        with CaptureQueriesContext(connection) as large:
+            larger = self.client.get(self.urls['public_schedule'])
+        self.assertEqual(len(small), len(large))
+        self.assertGreater(len(larger.content), len(response.content))
+
+    def test_retirement_and_public_dialog_hide_referee(self):
+        from .models import Schedule
+        row = self.rows[-1]
+        match = row.tournament_match
+        match.pair1_games, match.pair2_games = 0, 4
+        match.result_type = match.RESULT_RETIREMENT
+        match.winner = match.pair2
+        match.save()
+        Schedule.objects.filter(pk=row.pk).update(referee_note="公開マップには出さない審判情報")
+        response = self.client.get(self.urls['public_schedule'])
+        markup = self.map_html(response)
+        self.assertIn('R - 4', markup)
+        self.assertNotIn('公開マップには出さない審判情報', markup)
+        # The read-only dialog uses exactly the same public result destination.
+        self.assertIn(f'?from_schedule={row.pk}#tournament-match-{match.pk}', markup)
+
+    def test_playwright_map_search_dialog_and_zoom(self):
+        import re
+        from pathlib import Path
+        from django.conf import settings
+        from playwright.sync_api import sync_playwright
+        from .models import LeagueEntry, TournamentEntry
+        LeagueEntry.objects.filter(pk=self.rows[0].round_robin_match.pair1_id).update(pair_code="1")
+        TournamentEntry.objects.filter(pk=self.rows[2].tournament_match.pair1_id).update(pair_code="1")
+        html = re.sub(r'<script[^>]*src=[^>]*></script>', '',
+                      self.client.get(self.urls['public_schedule']).content.decode())
+        root = Path(settings.BASE_DIR) / 'core/static/core'
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for mobile in (False, True):
+                page = browser.new_page(viewport={'width': 390 if mobile else 1600, 'height': 844 if mobile else 1000},
+                                        has_touch=mobile, is_mobile=mobile)
+                errors = []
+                page.on('pageerror', lambda error: errors.append(str(error)))
+                page.route('http://schedule.test/**', lambda route: route.fulfill(body=html, content_type='text/html'))
+                def load():
+                    page.add_style_tag(path=str(root / 'public_schedule_mobile.css'))
+                    page.add_style_tag(path=str(root / 'public_schedule_map.css'))
+                    page.add_script_tag(path=str(root / 'js/public_schedule_mobile.js'))
+                page.goto('http://schedule.test/')
+                load()
+                if mobile:
+                    self.assertTrue(page.locator('#public-schedule-overview').is_visible())
+                    page.locator('#public-schedule-show-table').click()
+                self.assertTrue(page.locator('#public-schedule-map').is_visible())
+                self.assertTrue(page.locator('#public-schedule-note-map').is_visible())
+                self.assertFalse(page.locator('#public-schedule-note-detail').is_visible())
+                cell = page.locator('[data-public-map-cell].map-match').first
+                cell.focus()
+                page.keyboard.press('Space')
+                self.assertTrue(page.locator('#public-map-dialog').is_visible())
+                self.assertIn('4 - 2', page.locator('#public-map-dialog').inner_text())
+                page.locator('#public-map-dialog button').click()
+                page.locator('[data-public-map-cell].map-ghost').click()
+                self.assertIn('行き先: 2日目 Bコート 第1試合', page.locator('#public-map-dialog').inner_text())
+                page.keyboard.press('Escape')
+                page.locator('#public-map-number').fill('１')
+                self.assertGreater(page.locator('.public-map-highlight').count(), 0)
+                self.assertIn('今の試合', page.locator('#public-map-search-results').inner_text())
+                self.assertIn('あと1試合', page.locator('#public-map-search-results').inner_text())
+                page.locator('#public-map-number').fill('999')
+                self.assertEqual(page.locator('#public-map-search-results').inner_text(), 'これからの試合は見つかりません')
+                for tab in ('map', 'detail'):
+                    page.locator(f'[data-public-tab="{tab}"]').click()
+                    self.assertEqual(page.locator('#public-schedule-note-map').is_visible(), tab == 'map')
+                    self.assertEqual(page.locator('#public-schedule-note-detail').is_visible(), tab == 'detail')
+                    if mobile:
+                        table = page.locator('#public-schedule-map table' if tab == 'map' else '.schedule-grid-table').first
+                        page.locator('#public-schedule-zoom-fit').click()
+                        fit = float(table.evaluate('e => e.style.zoom'))
+                        page.locator('#public-schedule-zoom-in').click()
+                        plus = float(table.evaluate('e => e.style.zoom'))
+                        self.assertGreater(plus, fit)
+                        page.locator('#public-schedule-zoom-out').click()
+                        self.assertLess(float(table.evaluate('e => e.style.zoom')), plus)
+                page.reload()
+                load()
+                self.assertTrue(page.locator('#public-schedule-tables').is_visible())
+                if mobile:
+                    page.locator('#public-schedule-show-mobile').click()
+                    self.assertTrue(page.locator('#public-schedule-overview').is_visible())
+                    page.locator('#public-schedule-show-table').click()
+                    self.assertTrue(page.locator('#public-schedule-map').is_visible())
+                self.assertEqual(errors, [])
+                page.close()
