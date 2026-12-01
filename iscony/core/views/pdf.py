@@ -110,7 +110,8 @@ def _draw_public_tournament_qr_page(pdf, tournament, public_url):
     qr_size = 110 * mm
     gap = 8 * mm
     title_lines = _wrap_pdf_text(tournament.name, SCORE_SHEET_BASE_FONT, 20, width)
-    url_lines = _wrap_pdf_text(public_url, "Helvetica", 12, width)
+    url_lines = _wrap_pdf_text(public_url, "Helvetica", 12, width) if tournament.public_qr_show_url else []
+    url_gap = gap if url_lines else 0
     title_height = len(title_lines) * 26
     url_height = len(url_lines) * 16
     comment = tournament.public_qr_comment
@@ -118,7 +119,7 @@ def _draw_public_tournament_qr_page(pdf, tournament, public_url):
     comment_size = 14
     comment_leading = 18
     if comment:
-        available = page_height - 2 * margin - title_height - qr_size - url_height - 3 * gap
+        available = page_height - 2 * margin - title_height - qr_size - url_height - 2 * gap - url_gap
         for comment_size in range(14, 7, -1):
             comment_lines = _wrap_pdf_text(comment, SCORE_SHEET_BASE_FONT, comment_size, width)
             comment_leading = comment_size * 1.3
@@ -127,7 +128,7 @@ def _draw_public_tournament_qr_page(pdf, tournament, public_url):
         # 極端に改行の多い文章でも、末尾やURLをページ外へ出さない。
         comment_leading = min(comment_leading, available / len(comment_lines))
 
-    content_height = title_height + qr_size + url_height + 2 * gap
+    content_height = title_height + qr_size + gap + url_height + url_gap
     if comment_lines:
         content_height += len(comment_lines) * comment_leading + gap
     y = page_height - margin - max(0, (page_height - 2 * margin - content_height) / 2)
@@ -142,11 +143,13 @@ def _draw_public_tournament_qr_page(pdf, tournament, public_url):
     draw_lines(title_lines, SCORE_SHEET_BASE_FONT, 20, 26)
     y -= gap
     _draw_qr(pdf, public_url, (page_width - qr_size) / 2, y - qr_size, qr_size)
-    y -= qr_size + gap
+    y -= qr_size
     if comment_lines:
-        draw_lines(comment_lines, SCORE_SHEET_BASE_FONT, comment_size, comment_leading)
         y -= gap
-    draw_lines(url_lines, "Helvetica", 12, 16)
+        draw_lines(comment_lines, SCORE_SHEET_BASE_FONT, comment_size, comment_leading)
+    if url_lines:
+        y -= url_gap
+        draw_lines(url_lines, "Helvetica", 12, 16)
 
 
 def _draw_qr(pdf, data, x, y, size):

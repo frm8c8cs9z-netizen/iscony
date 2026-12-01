@@ -261,6 +261,7 @@ def _compatible_schema_version(saved, current):
         "0070_tournamentcolor_category_color",
         "0071_champion_text_formats",
         "0072_tournament_public_qr_comment",
+        "0073_tournament_public_qr_show_url",
     ]
     return saved == current or (
         saved in compatible and current in compatible

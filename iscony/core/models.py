@@ -205,6 +205,10 @@ class Tournament(models.Model):
         blank=True, default="", max_length=500, verbose_name="QR印刷用コメント",
     )
 
+    public_qr_show_url = models.BooleanField(
+        default=True, verbose_name="QR印刷にURLを表示",
+    )
+
     public_token = models.CharField(
         max_length=32,
         unique=True,

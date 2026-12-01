@@ -1613,7 +1613,8 @@ def tournament_settings(request, code):
                 status = "too_long"
             else:
                 tournament.public_qr_comment = comment
-                tournament.save(update_fields=["public_qr_comment"])
+                tournament.public_qr_show_url = request.POST.get("public_qr_show_url") == "1"
+                tournament.save(update_fields=["public_qr_comment", "public_qr_show_url"])
                 cache.clear()
                 status = "saved"
             return redirect(

@@ -27,10 +27,75 @@ class PublicQrPdfTests(TestCase):
         self.settings_url = reverse("tournament_settings", args=[self.tournament.code])
         self.pdf_url = reverse("public_tournament_qr_pdf", args=[self.tournament.code])
 
-    def save_comment(self, text, **kwargs):
-        return self.client.post(self.settings_url, {
-            "action": "update_public_qr_comment", "public_qr_comment": text,
-        }, **kwargs)
+    def save_comment(self, text, *, show_url=True, **kwargs):
+        data = {"action": "update_public_qr_comment", "public_qr_comment": text}
+        if show_url:
+            data["public_qr_show_url"] = "1"
+        return self.client.post(self.settings_url, data, **kwargs)
+
+    def test_show_url_defaults_to_true(self):
+        self.tournament.refresh_from_db()
+        self.assertIs(self.tournament.public_qr_show_url, True)
+
+    def test_save_show_url_and_render_current_checkbox_state(self):
+        for show_url in (False, True):
+            with self.subTest(show_url=show_url):
+                response = self.save_comment("印刷案内", show_url=show_url, follow=True)
+                self.tournament.refresh_from_db()
+                self.assertIs(self.tournament.public_qr_show_url, show_url)
+                self.assertEqual(self.tournament.public_qr_comment, "印刷案内")
+                self.assert_comment_status(response, "saved", "保存しました")
+                checked = " checked" if show_url else ""
+                self.assertContains(response, '<input type="checkbox" name="public_qr_show_url" '
+                                    f'value="1" id="public-qr-show-url"{checked}>', html=True)
+                self.assertContains(response, '<label for="public-qr-show-url">URLを印刷する</label>', html=True)
+
+    def test_too_long_preserves_comment_and_show_url(self):
+        for show_url in (True, False):
+            with self.subTest(show_url=show_url):
+                self.save_comment("保存済み", show_url=show_url)
+                response = self.save_comment("あ" * 501, show_url=not show_url, follow=True)
+                self.tournament.refresh_from_db()
+                self.assertEqual(self.tournament.public_qr_comment, "保存済み")
+                self.assertIs(self.tournament.public_qr_show_url, show_url)
+                self.assert_comment_status(response, "too_long", "QR印刷用コメントは500文字以内で入力してください。")
+
+    def test_url_drawing_follows_setting_but_qr_always_encodes_url(self):
+        public_url = "https://example.com/public/tournament/"
+        for show_url in (True, False):
+            with self.subTest(show_url=show_url):
+                self.tournament.public_qr_show_url = show_url
+                pdf = canvas.Canvas(io.BytesIO(), pagesize=A4)
+                with patch.object(pdf, "drawCentredString") as draw, patch("core.views.pdf._draw_qr") as qr:
+                    _draw_public_tournament_qr_page(pdf, self.tournament, public_url)
+                drawn_text = "".join(call.args[2] for call in draw.call_args_list)
+                self.assertEqual(public_url in drawn_text, show_url)
+                self.assertEqual(qr.call_args.args[1], public_url)
+
+    def test_hidden_url_layout_has_equal_margins_and_fits_comments(self):
+        self.tournament.public_qr_show_url = False
+        for comment in ("", "短いコメント", "あ\n" * 249 + "あ"):
+            with self.subTest(comment_length=len(comment)):
+                self.tournament.public_qr_comment = comment
+                pdf = canvas.Canvas(io.BytesIO(), pagesize=A4)
+                with patch.object(pdf, "drawCentredString") as draw, patch.object(pdf, "setFont") as fonts, patch(
+                    "core.views.pdf._draw_qr",
+                ) as qr:
+                    _draw_public_tournament_qr_page(pdf, self.tournament, "https://example.com/")
+                top = draw.call_args_list[0].args[1] + 20
+                if comment:
+                    size = fonts.call_args.args[1]
+                    leading = (draw.call_args_list[-2].args[1] - draw.call_args_list[-1].args[1]
+                               if "\n" in comment else size * 1.3)
+                    bottom = draw.call_args_list[-1].args[1] + size - leading
+                else:
+                    bottom = qr.call_args.args[3]
+                    expected_height = 26 + 8 * mm + 110 * mm
+                    self.assertAlmostEqual(top - bottom, expected_height)
+                self.assertAlmostEqual(A4[1] - top, bottom)
+                self.assertGreaterEqual(bottom, 20 * mm - 1e-8)
+                if len(comment) > 100:
+                    self.assertAlmostEqual(bottom, 20 * mm)
 
     def assert_comment_status(self, response, status, message):
         self.assertEqual(response.redirect_chain, [
@@ -176,7 +241,7 @@ class PublicQrPdfTests(TestCase):
         self.tournament.default_champion_text_layout = "name_org_2line"
         self.tournament.save()
         backup = backups.create_tournament_backup(self.tournament, label="QR印刷")
-        self.assertEqual(backup.schema_version, "0072_tournament_public_qr_comment")
+        self.assertEqual(backup.schema_version, "0073_tournament_public_qr_show_url")
         imported = self.download_and_import(backup)
         Tournament.objects.filter(pk=self.tournament.pk).update(public_qr_comment="変更")
         backups.restore_tournament_backup(imported)
@@ -184,21 +249,42 @@ class PublicQrPdfTests(TestCase):
         self.assertEqual(self.tournament.public_qr_comment, "バックアップ\nコメント")
         self.assertEqual(self.tournament.default_champion_text_layout, "name_org_2line")
 
+    def test_backup_file_roundtrip_preserves_show_url(self):
+        for show_url in (False, True):
+            with self.subTest(show_url=show_url):
+                self.tournament.public_qr_show_url = show_url
+                self.tournament.save(update_fields=["public_qr_show_url"])
+                backup = backups.create_tournament_backup(self.tournament, label="URL設定")
+                imported = self.download_and_import(backup)
+                Tournament.objects.filter(pk=self.tournament.pk).update(public_qr_show_url=not show_url)
+                backups.restore_tournament_backup(imported)
+                self.tournament.refresh_from_db()
+                self.assertIs(self.tournament.public_qr_show_url, show_url)
+
     def test_legacy_backup_defaults_comment_to_empty_without_mutating_payload(self):
         backup = backups.create_tournament_backup(self.tournament, label="旧形式")
         fields = next(item["fields"] for item in backup.payload if item["model"] == "core.tournament")
         del fields["public_qr_comment"]
+        del fields["public_qr_show_url"]
         fields["default_champion_text_layout"] = "name_org_2line"
         for version, expected in (("0070_tournamentcolor_category_color", "short_org_2line"),
-                                  ("0071_champion_text_formats", "name_org_2line")):
+                                  ("0071_champion_text_formats", "name_org_2line"),
+                                  ("0072_tournament_public_qr_comment", "name_org_2line")):
             with self.subTest(version=version):
+                if version == "0072_tournament_public_qr_comment":
+                    fields["public_qr_comment"] = "旧形式のコメント"
                 backup.schema_version = version
                 backup.save()
                 original = copy.deepcopy(backup.payload)
                 imported = self.download_and_import(backup)
-                Tournament.objects.filter(pk=self.tournament.pk).update(public_qr_comment="復元前")
+                Tournament.objects.filter(pk=self.tournament.pk).update(
+                    public_qr_comment="復元前", public_qr_show_url=False,
+                )
                 backups.restore_tournament_backup(imported)
                 self.tournament.refresh_from_db()
-                self.assertEqual(self.tournament.public_qr_comment, "")
+                self.assertEqual(
+                    self.tournament.public_qr_comment, fields.get("public_qr_comment", ""),
+                )
+                self.assertIs(self.tournament.public_qr_show_url, True)
                 self.assertEqual(self.tournament.default_champion_text_layout, expected)
                 self.assertEqual(backup.payload, original)

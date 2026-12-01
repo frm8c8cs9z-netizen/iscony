@@ -249,6 +249,10 @@
         <label for="public-qr-comment">QR印刷用コメント</label><br>
         <textarea id="public-qr-comment" name="public_qr_comment" rows="4" cols="60" maxlength="500" aria-describedby="public-qr-comment-help">{{ tournament.public_qr_comment }}</textarea>
         <p id="public-qr-comment-help">QRコードと一緒に印刷されます。改行はそのまま反映されます。</p>
+        <p>
+            <input type="checkbox" name="public_qr_show_url" value="1" id="public-qr-show-url"{% if tournament.public_qr_show_url %} checked{% endif %}>
+            <label for="public-qr-show-url">URLを印刷する</label>
+        </p>
         <button type="submit">保存</button>
         {% if qr_comment == "saved" %}
             <span id="public-qr-comment-status" class="tournament-bracket-assign-status--success" aria-live="polite">保存しました</span>
