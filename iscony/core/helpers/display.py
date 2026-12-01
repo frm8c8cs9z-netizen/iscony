@@ -25,6 +25,15 @@ ENTRY_DISPLAY_TARGET_LEAGUE = "league"
 ENTRY_DISPLAY_TARGET_TOURNAMENT = "tournament"
 
 
+def to_vertical_fullwidth(text):
+    """縦書き表示用にASCIIの印字可能文字だけを全角へ変換する。"""
+    return "".join(
+        "\u3000" if char == " " else chr(ord(char) + 0xFEE0)
+        if "!" <= char <= "~" else char
+        for char in text
+    )
+
+
 def _tournament_default_attrs(target):
     if target == ENTRY_DISPLAY_TARGET_LEAGUE:
         return (

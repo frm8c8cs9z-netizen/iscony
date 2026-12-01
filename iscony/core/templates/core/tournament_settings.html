@@ -645,7 +645,15 @@
         </tr>
     </table>
 
-    <h4>優勝者表示の概念図</h4>
+    <p>
+        文字の形式は「短い名前/所属2段」「短い名前（所属）1行」
+        「フル名前/所属2段」「選手ごと2段（名前｜所属）」から選べます。
+        「自動」は1行です。短い名前の2段表示は所属をカッコで囲みます。
+        選手ごとの表示では、共通する所属を1つにまとめます。未確定枠は短い名前/所属2段で表示します。
+        縦書きでは上段が右列、下段が左列になり、各列を下端で揃えます。
+        選手ごとの所属は名前の下に置き、共通所属は2列の中央に置きます。
+    </p>
+    <h4>優勝者表示の概念図（配置例）</h4>
 
     <table border="1">
         <tr>
@@ -662,7 +670,7 @@
             <td>
                 <svg width="280" height="90" viewBox="0 0 280 90" role="img" aria-label="片側縦書き優勝者表示の概念図">
                     <line x1="20" y1="45" x2="140" y2="45" stroke="#d00" stroke-width="3"></line>
-                    <text x="155" y="45" font-size="13" writing-mode="vertical-rl" text-anchor="middle" dominant-baseline="middle" fill="#d00">山田・佐藤</text>
+                    <text x="155" y="78" font-size="13" writing-mode="vertical-rl" text-anchor="end" dominant-baseline="middle" fill="#d00">山田・佐藤</text>
                 </svg>
             </td>
         </tr>
@@ -685,7 +693,7 @@
                     <line x1="30" y1="100" x2="140" y2="100" stroke="#d00" stroke-width="3"></line>
                     <line x1="250" y1="100" x2="140" y2="100" stroke="#222" stroke-width="2"></line>
                     <line x1="140" y1="100" x2="140" y2="82" stroke="#d00" stroke-width="3"></line>
-                    <text x="140" y="18" font-size="13" writing-mode="vertical-rl" text-anchor="start" fill="#d00">山田・佐藤</text>
+                    <text x="140" y="68" font-size="13" writing-mode="vertical-rl" text-anchor="end" fill="#d00">山田・佐藤</text>
                 </svg>
             </td>
         </tr>

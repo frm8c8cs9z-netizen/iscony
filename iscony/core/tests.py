@@ -32814,8 +32814,13 @@ class TournamentScheduleBehaviorTests(TestCase):
             1,
         )[1]
         self.assertIn('x="259.0"', champion_label)
-        self.assertIn('y="101.0"', champion_label)
-        self.assertIn('text-anchor="middle"', champion_label)
+        # 縦書きは下端基準。線の中央位置より下側に列の終端を置く。
+        svg = response.context["svg_bracket"]
+        label = next(label for label in svg["labels"]
+                     if label["class"] == "champion-vertical-text")
+        final_position = next(iter(svg["match_positions"].values()))
+        self.assertGreater(label["y"], final_position["center_y"])
+        self.assertIn('text-anchor="end"', champion_label)
         self.assertIn('dominant-baseline="middle"', champion_label)
 
     def test_tournament_bracket_detail_can_show_single_vertical_champion_in_two_columns(self):
@@ -33016,36 +33021,22 @@ class TournamentScheduleBehaviorTests(TestCase):
         ]
 
         self.assertIn('class="champion-vertical-text"', svg_content)
-        self.assertIn("選手1A・選手1B（第一クラブ）", svg_content)
-        self.assertRegex(
-            svg_content,
-            re.compile(
-                r'class="winner-line"\s+x1="[\d.]+"\s+y1="282\.0"\s+'
-                r'x2="[\d.]+"\s+y2="282\.0"',
-            ),
-        )
-        self.assertNotIn(
-            'class="winner-line"\n                        y1="282.0"\n'
-            '                        x2="380.0"\n',
-            svg_content,
-        )
-        self.assertNotIn(
-            'class="winner-line"\n                        y2="282.0"\n'
-            '                        x2="380.0"\n',
-            svg_content,
-        )
-        self.assertRegex(
-            svg_content,
-            re.compile(
-                r'class="loser-score"\s+x="[\d.]+"\s+y="274\.0"',
-            ),
-        )
-        self.assertRegex(
-            svg_content,
-            re.compile(
-                r'class="svg-match-code"\s+x="[\d.]+"\s+y="304\.0"',
-            ),
-        )
+        self.assertIn("選手１Ａ・選手１Ｂ（第一クラブ）", svg_content)
+        # 字面を含めた上余白で全体が移動するため、絶対座標ではなく
+        # 決勝・接続線・スコア・ラベルの位置関係を検証する。
+        svg = response.context["svg_bracket"]
+        from .rendering.tournament_svg_geometry import split_svg_final_y
+        final_y = split_svg_final_y(svg["match_positions"], response.context["round_data"], svg["top"])
+        connector = next(line for line in svg["lines"]
+                         if line["class"] == "winner-line" and line["x1"] == line["x2"]
+                         and line["y1"] == final_y)
+        self.assertEqual(connector["y2"], final_y - 34)
+        self.assertTrue(any(line["class"] == "winner-line" and line["y1"] == final_y
+                            and line["y2"] == final_y for line in svg["lines"]))
+        self.assertTrue(any(label["class"] == "loser-score" and label["y"] == final_y - 8
+                            for label in svg["labels"]))
+        self.assertTrue(any(label["class"] == "svg-match-code" and label["y"] == final_y + 22
+                            for label in svg["labels"]))
         svg_width = float(
             svg_content.split('width="', 1)[1].split('"', 1)[0]
         )

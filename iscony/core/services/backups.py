@@ -128,6 +128,7 @@ def _deserialize_backup(backup, using, *, tournament_pk=None):
         raise ValidationError("バックアップのデータが壊れています。")
     objects = list(serializers.deserialize("python", backup.payload, using=using))
     _number_legacy_backup_entries(objects, backup.payload)
+    _upgrade_legacy_champion_layouts(objects, backup.schema_version)
     keys = set()
     tournament_count = 0
     for item in objects:
@@ -258,11 +259,30 @@ def _compatible_schema_version(saved, current):
         "0068_tournamentbackup_auto_before_day_addition",
         "0069_tournament_league_score_color_default_none",
         "0070_tournamentcolor_category_color",
+        "0071_champion_text_formats",
     ]
     return saved == current or (
         saved in compatible and current in compatible
         and compatible.index(saved) < compatible.index(current)
     )
+
+
+def _upgrade_legacy_champion_layouts(objects, schema_version):
+    """0070以前のバックアップの2段表示を、元payloadを変更せず引き継ぐ。"""
+    if schema_version == "0071_champion_text_formats" or not _compatible_schema_version(
+        schema_version, "0071_champion_text_formats",
+    ):
+        return
+    fields_by_model = {
+        "core.tournament": ("default_champion_text_layout", "default_single_champion_text_layout",
+                            "default_split_champion_text_layout"),
+        "core.tournamentbracket": ("champion_text_layout",),
+    }
+    for item in objects:
+        obj = item.object
+        for field in fields_by_model.get(obj._meta.label_lower, ()):
+            if getattr(obj, field) == "name_org_2line":
+                setattr(obj, field, "short_org_2line")
 
 
 def _number_legacy_backup_entries(objects, payload):

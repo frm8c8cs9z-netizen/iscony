@@ -9,10 +9,15 @@
 効く値かを明確にして、参加者表示との共通化を崩さない。
 """
 
-from ..helpers.display import format_entry_one_line, build_entry_display_lines
+from ..helpers.display import (
+    format_entry_one_line, build_entry_display_lines, build_entry_player_rows,
+    ENTRY_DISPLAY_PLAYER_ROWS, ENTRY_DISPLAY_SHORT_ORG_2LINE,
+    ENTRY_DISPLAY_NAME_ORG_2LINE,
+    to_vertical_fullwidth,
+)
 from ..models import TournamentBracket
+from .tournament_svg_labels import svg_player_rows_spec
 from .svg_text_blocks import (
-    CHAMPION_LINE_HEIGHT,
     CHAMPION_ORIENTATION_HORIZONTAL,
     CHAMPION_ORIENTATION_NONE,
     CHAMPION_ORIENTATION_VERTICAL,
@@ -20,9 +25,9 @@ from .svg_text_blocks import (
     CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT,
     CHAMPION_SPLIT_HORIZONTAL_TEXT_BLOCK_LAYOUT,
     CHAMPION_SPLIT_VERTICAL_TEXT_BLOCK_LAYOUT,
-    CHAMPION_VERTICAL_BOTTOM_PADDING,
-    CHAMPION_VERTICAL_TOP_PADDING,
+    ENTRY_LINE_HEIGHT,
     ENTRY_TEXT_LINE_GAP,
+    _svg_block_anchor_origin,
     _append_svg_text_block_label,
     _svg_text_block_spec,
 )
@@ -82,29 +87,11 @@ def svg_champion_text_lines(entry, bracket, layout_type=None):
 
     text_layout = resolve_svg_champion_text_layout(bracket, layout_type)
 
-    if (
-        text_layout == TournamentBracket.CHAMPION_TEXT_NAME_ORG_2LINE
-        and entry.display_organization
-    ):
-        return [
-            {
-                "text": entry.short_name,
-                "class": "",
-            },
-            {
-                "text": entry.display_organization,
-                "parts": entry.display_organization_parts,
-                "class": "champion-org-text",
-            },
-        ]
-
-    return [
-        {
-            "text": svg_entry_with_org(entry),
-            "parts": build_entry_display_lines(entry, mode="one_line")[0]["parts"],
-            "class": "",
-        }
-    ]
+    if text_layout == ENTRY_DISPLAY_PLAYER_ROWS:
+        text_layout = ENTRY_DISPLAY_SHORT_ORG_2LINE
+    return build_entry_display_lines(
+        entry, mode=text_layout, name_class="", organization_class="champion-org-text",
+    )
 
 
 def svg_champion_line_text(lines):
@@ -158,156 +145,170 @@ def single_layout_champion_bounds(
     if not anchor_point:
         return None
 
-    if champion_orientation == CHAMPION_ORIENTATION_HORIZONTAL:
-        layout = CHAMPION_SINGLE_HORIZONTAL_TEXT_BLOCK_LAYOUT
-        spec = _svg_text_block_spec(
-            lines=lines,
-            orientation=layout.orientation,
-            base_x=anchor_point["advance_x"],
-            base_y=anchor_point["center_y"],
-            offset_x=layout.offset_x,
-            offset_y=layout.offset_y,
-            block_anchor=layout.block_anchor,
-            line_height=layout.line_height,
-            padding_x=layout.padding_x,
-        )
-    else:
-        layout = CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT
-        spec = _svg_text_block_spec(
-            lines=lines,
-            orientation=layout.orientation,
-            base_x=anchor_point["advance_x"],
-            base_y=anchor_point["center_y"],
-            offset_x=layout.offset_x,
-            offset_y=layout.offset_y,
-            block_anchor=layout.block_anchor,
-            padding_top=layout.padding_top,
-            padding_bottom=layout.padding_bottom,
-        )
-
-    return spec["bounds"]
+    layout = (
+        CHAMPION_SINGLE_HORIZONTAL_TEXT_BLOCK_LAYOUT
+        if champion_orientation == CHAMPION_ORIENTATION_HORIZONTAL
+        else CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT
+    )
+    return _champion_text_spec(
+        lines=lines, layout=layout, base_x=anchor_point["advance_x"],
+        base_y=anchor_point["center_y"],
+    )["bounds"]
 
 
-def svg_champion_block_spec(
-        *,
-        svg,
-        bracket,
-        final_match,
-        final_y=None,
-        center_x=None):
-    """優勝者表示ブロックの描画仕様を返す。"""
+def _champion_text_spec(*, lines, layout, base_x, base_y, player_spec=None, rows=None,
+                        center_columns=False):
+    """優勝者専用のセル配置。bounds は文字サイズを含めた描画範囲。
 
+    縦書きは基本的に下端揃え。片山の2段形式は各列の中心を揃える。
+    選手行の所属列は名前の下へ移す。
+    足側の共通テキストブロックの挙動は変更しない。
+    """
+    x, y = base_x + layout.offset_x, base_y + layout.offset_y
+    vertical = layout.orientation == CHAMPION_ORIENTATION_VERTICAL
+    labels = []
+    if vertical:
+        # 元の表示データを保持し、高さの見積もりにも変換後の文字列を使う。
+        lines = [{**line, "text": to_vertical_fullwidth(line["text"]),
+                  "parts": [{**part, "text": to_vertical_fullwidth(part["text"])}
+                            for part in line.get("parts", [])]}
+                 for line in lines]
+        if rows:
+            rows = {**rows, "rows": [
+                {**row, "name": to_vertical_fullwidth(row["name"]),
+                 "organization": to_vertical_fullwidth(row["organization"])}
+                for row in rows["rows"]
+            ]}
+        count = len(rows["rows"]) if rows else len(lines)
+        # フォントの字面・ベースラインの差を含む列幅。列同士の重なりも避ける。
+        gap = 24
+        width = (count - 1) * gap + 24
+        if layout == CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT:
+            # 複数列でもブロック全体を決勝線の右に置く。
+            x = max(x, base_x + width / 2 + 4)
+        if rows:
+            data = rows["rows"]
+            name_height = max(len(row["name"]) * 14 for row in data)
+            org_height = max(len(row["organization"]) * 12 for row in data)
+            cell_gap = 16 if org_height else 0
+            height = name_height + cell_gap + org_height
+        else:
+            height = max((len(line["text"]) * (12 if line["class"] else 14)
+                          for line in lines), default=0)
+        block_height = height + 12 + layout.padding_bottom
+        left, top = _svg_block_anchor_origin(x, y, width, block_height, layout.block_anchor)
+        bottom = top + 6 + height
+
+        centered = (center_columns and not rows
+                    and layout == CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT)
+
+        def cell(text, parts, column, cell_y, organization=False):
+            labels.append({"x": column, "y": cell_y, "text": text, "parts": parts,
+                           "class": "champion-org-vertical-text" if organization else "champion-vertical-text",
+                           "anchor": "middle" if centered else "end",
+                           "baseline": "middle", "url": ""})
+
+        for index in range(count):
+            column = left + width - 12 - index * gap
+            if not rows:
+                line = lines[index]
+                cell(line["text"], line.get("parts", []), column,
+                     top + 6 + height / 2 if centered else bottom,
+                     bool(line["class"]))
+                continue
+            row = data[index]
+            cell(row["name"], [{"text": row["name"], "changed": row["changed"]}],
+                 column, bottom - org_height - cell_gap)
+            if row["organization"] and (not rows["shared"] or index == 0):
+                org_x = left + width / 2 if rows["shared"] else column
+                cell(row["organization"], [{"text": row["organization"],
+                     "changed": row["organization_changed"],
+                     "abbreviation_missing": row["organization_abbreviation_missing"]}],
+                     org_x, bottom, True)
+        bounds = {"x": x, "y": y, "left": left, "right": left + width,
+                  "top": top, "bottom": top + block_height,
+                  "width": width, "height": block_height}
+        return {"player_rows_labels": labels, "bounds": bounds}
+
+    if player_spec:
+        # 足と同じ行間・列間・所属結合。文字の半分の高さも余白に含める。
+        bounds = player_spec["bounds"]
+        width, height = bounds["width"], (len(rows["rows"]) - 1) * ENTRY_LINE_HEIGHT + 24
+        left, top = _svg_block_anchor_origin(x, y, width, height, layout.block_anchor)
+        for label in player_spec["player_rows_labels"]:
+            label = {**label}
+            label["x"] += left - bounds["left"]
+            label["y"] += top + 12 - bounds["top"]
+            label["class"] = "champion-org-text" if label["class"] == "entry-org-text" else "champion-text"
+            label["lines"] = [{**line, "y": label["y"], "class": label["class"]}
+                              for line in label["lines"]]
+            labels.append(label)
+        return {"player_rows_labels": labels, "bounds": {
+            "x": x, "y": y, "left": left, "top": top, "right": left + width,
+            "bottom": top + height, "width": width, "height": height}}
+
+    spec = _svg_text_block_spec(
+        lines=lines, orientation=layout.orientation, base_x=base_x, base_y=base_y,
+        offset_x=layout.offset_x, offset_y=layout.offset_y,
+        block_anchor=layout.block_anchor, line_height=layout.line_height,
+        padding_x=layout.padding_x, css_class="champion-text",
+    )
+    # 英数字も全角相当で見積もり、幅の広いWなどの連続でも余白を確保する。
+    width = max((len(line["text"]) * (12 if line["class"] else 14)
+                 for line in lines), default=0) + layout.padding_x * 2
+    left, _ = _svg_block_anchor_origin(x, y, width, 0, layout.block_anchor)
+    spec["bounds"].update(left=left, right=left + width, width=width)
+    # dominant-baseline=middle の字面はフォントによって上下非対称になる。
+    spec["bounds"]["top"] -= 12
+    spec["bounds"]["bottom"] += 9
+    spec["bounds"]["height"] += 21
+    return spec
+
+
+def svg_champion_block_spec(*, svg, bracket, final_match, final_y=None, center_x=None):
+    """片山は決勝の右、両山は決勝の上を基準に実寸ブロックを配置する。"""
     winner = final_match.winner
-
     if not winner:
         return None
-
-    lines = svg_champion_text_lines(
-        winner,
-        bracket,
-        svg["layout_type"],
-    )
-
-    if not svg_champion_line_text(lines):
+    orientation = resolve_svg_champion_orientation(bracket, svg["layout_type"])
+    if orientation == CHAMPION_ORIENTATION_NONE:
         return None
-
-    champion_orientation = resolve_svg_champion_orientation(
-        bracket,
-        svg["layout_type"],
-    )
-
-    if champion_orientation == CHAMPION_ORIENTATION_NONE:
-        return None
-
+    lines = svg_champion_text_lines(winner, bracket, svg["layout_type"])
+    rows = None
+    player_spec = None
+    if resolve_svg_champion_text_layout(bracket, svg["layout_type"]) == ENTRY_DISPLAY_PLAYER_ROWS:
+        rows = build_entry_player_rows(winner)
+        if rows:
+            columns = (
+                max(len(row["name"]) * 14 for row in rows["rows"]),
+                max(len(row["organization"]) * 12 for row in rows["rows"]),
+            )
+            player_spec = svg_player_rows_spec(
+                winner, ENTRY_DISPLAY_PLAYER_ROWS, "right", 0, 0, columns)
+    vertical = orientation == CHAMPION_ORIENTATION_VERTICAL
+    line = None
     if svg["layout_type"] == TournamentBracket.LAYOUT_SINGLE:
-        bounds = single_layout_champion_bounds(
-            svg,
-            final_match,
-            lines,
-            champion_orientation,
-        )
-
-        if not bounds:
+        point = single_layout_champion_anchor_point(svg, final_match)
+        if not point:
             return None
-
-        return {
-            "lines": lines,
-            "orientation": champion_orientation,
-            "bounds": bounds,
-            "block_anchor": (
-                "middle-center"
-                if champion_orientation == CHAMPION_ORIENTATION_VERTICAL
-                else "middle-left"
-            ),
-            "line_height": CHAMPION_LINE_HEIGHT,
-            "minimum_height": 0,
-            "padding_top": CHAMPION_VERTICAL_TOP_PADDING,
-            "padding_bottom": CHAMPION_VERTICAL_BOTTOM_PADDING,
-            "css_class": (
-                ""
-                if champion_orientation == CHAMPION_ORIENTATION_VERTICAL
-                else "champion-text"
-            ),
-            "class_map": {
-                "": "champion-vertical-text",
-                "champion-org-text": "champion-org-vertical-text",
-            },
-            "anchor": "middle",
-            "baseline": "middle",
-            "url": "",
-            "style": None,
-            "line": None,
-        }
-
-    if final_y is None or center_x is None:
-        return None
-
-    line_top = final_y - CHAMPION_SPLIT_CONNECTOR_LINE_LENGTH
-    line = {
-        "x1": center_x,
-        "y1": final_y,
-        "x2": center_x,
-        "y2": line_top,
-        "class": "winner-line",
-    }
-
-    if champion_orientation == CHAMPION_ORIENTATION_VERTICAL:
-        layout = CHAMPION_SPLIT_VERTICAL_TEXT_BLOCK_LAYOUT
-        block_spec = _svg_text_block_spec(
-            lines=lines,
-            orientation=layout.orientation,
-            base_x=center_x,
-            base_y=line_top,
-            offset_x=layout.offset_x,
-            offset_y=layout.offset_y,
-            block_anchor=layout.block_anchor,
-            padding_top=layout.padding_top,
-            padding_bottom=layout.padding_bottom,
-            class_map={
-                "": "champion-vertical-text",
-                "champion-org-text": "champion-org-vertical-text",
-            },
-            anchor=layout.anchor,
-            baseline=layout.baseline,
-        )
+        base_x, base_y = point["advance_x"], point["center_y"]
+        layout = (CHAMPION_SINGLE_VERTICAL_TEXT_BLOCK_LAYOUT if vertical
+                  else CHAMPION_SINGLE_HORIZONTAL_TEXT_BLOCK_LAYOUT)
     else:
-        layout = CHAMPION_SPLIT_HORIZONTAL_TEXT_BLOCK_LAYOUT
-        block_spec = _svg_text_block_spec(
-            lines=lines,
-            orientation=layout.orientation,
-            base_x=center_x,
-            base_y=line_top,
-            offset_x=layout.offset_x,
-            offset_y=layout.offset_y,
-            block_anchor=layout.block_anchor,
-            line_height=layout.line_height,
-            padding_x=layout.padding_x,
-            css_class="champion-text",
-        )
-
-    block_spec["line"] = line
-
-    return block_spec
+        if final_y is None or center_x is None:
+            return None
+        base_x, base_y = center_x, final_y - CHAMPION_SPLIT_CONNECTOR_LINE_LENGTH
+        line = {"x1": center_x, "y1": final_y, "x2": center_x,
+                "y2": base_y, "class": "winner-line"}
+        layout = (CHAMPION_SPLIT_VERTICAL_TEXT_BLOCK_LAYOUT if vertical
+                  else CHAMPION_SPLIT_HORIZONTAL_TEXT_BLOCK_LAYOUT)
+    spec = _champion_text_spec(lines=lines, layout=layout, base_x=base_x, base_y=base_y,
+                               player_spec=player_spec, rows=rows,
+                               center_columns=resolve_svg_champion_text_layout(
+                                   bracket, svg["layout_type"]) in (
+                                       ENTRY_DISPLAY_SHORT_ORG_2LINE, ENTRY_DISPLAY_NAME_ORG_2LINE))
+    spec["line"] = line
+    return spec
 
 
 def add_svg_champion_label(svg, bracket, final_match, final_y, center_x):

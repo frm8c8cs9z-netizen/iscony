@@ -19,21 +19,13 @@ from ..helpers.display import (
 from ..models import TournamentBracket
 from ..selectors.tournament_brackets import build_tournament_round_data
 from .svg_text_blocks import (
-    CHAMPION_HORIZONTAL_PADDING,
-    CHAMPION_ORIENTATION_HORIZONTAL,
-    CHAMPION_ORIENTATION_VERTICAL,
     ENTRY_CODE_TEXT_GAP,
     ENTRY_TEXT_LINE_GAP,
     MATCH_CODE_CLEARANCE_VALUES,
-    _estimate_svg_vertical_text_height,
-    _svg_text_block_dimensions,
 )
 from .tournament_svg_champion import (
     add_svg_champion_label,
-    resolve_svg_champion_orientation,
     svg_champion_block_spec,
-    svg_champion_text_lines,
-    svg_entry_with_org,
 )
 from .tournament_svg_final import add_svg_final_match
 from .tournament_svg_geometry import (
@@ -166,55 +158,6 @@ def build_svg_bracket_data(
 
     final_matches = round_data[-1]["matches"]
 
-    if final_matches and show_champion_label:
-        final_match = final_matches[0]
-        champion_text = (
-            svg_entry_with_org(final_match.winner)
-            if final_match.winner
-            else ""
-        )
-        champion_orientation = resolve_svg_champion_orientation(
-            bracket,
-            layout_type,
-        )
-
-        if (
-            champion_text
-            and champion_orientation == CHAMPION_ORIENTATION_VERTICAL
-        ):
-            if layout_type == TournamentBracket.LAYOUT_SPLIT:
-                final_y = split_svg_final_y(
-                    match_positions,
-                    round_data,
-                    top,
-                )
-            else:
-                final_position = match_positions.get(("left", final_match.id))
-                final_y = (
-                    final_position["center_y"]
-                    if final_position
-                    else top
-                )
-
-            if layout_type == TournamentBracket.LAYOUT_SPLIT:
-                champion_top_y = (
-                    final_y
-                    - 42
-                    - _estimate_svg_vertical_text_height(champion_text)
-                )
-            else:
-                champion_top_y = (
-                    final_y
-                    - (_estimate_svg_vertical_text_height(champion_text) / 2)
-                )
-            top_margin = 16
-
-            if champion_top_y < top_margin:
-                match_positions = shift_svg_match_positions(
-                    match_positions,
-                    top_margin - champion_top_y,
-                )
-
     max_position_y = max(
         [
             position["y2"]
@@ -240,32 +183,6 @@ def build_svg_bracket_data(
             + side_margin
         )
 
-        final_matches = round_data[-1]["matches"]
-
-        if final_matches and final_matches[0].winner and show_champion_label:
-            final_match = final_matches[0]
-            champion_spec = svg_champion_block_spec(
-                svg={
-                    "side_margin": side_margin,
-                    "number_width": number_width,
-                    "entry_gap": entry_gap,
-                    "name_width": name_width,
-                    "shoulder": shoulder,
-                    "round_gap": round_gap,
-                    "round_count": round_count,
-                    "layout_type": layout_type,
-                    "line_pad": line_pad,
-                    "match_positions": match_positions,
-                },
-                bracket=bracket,
-                final_match=final_match,
-            )
-
-            if champion_spec:
-                width = max(
-                    width,
-                    champion_spec["bounds"]["right"] + side_margin,
-                )
     else:
         side_rounds = max(round_count - 1, 1)
         first_join_x = (
@@ -288,27 +205,36 @@ def build_svg_bracket_data(
 
         if final_matches and final_matches[0].winner and show_champion_label:
             final_match = final_matches[0]
-            champion_lines = svg_champion_text_lines(
-                final_match.winner,
-                bracket,
-                layout_type,
+            champion_spec = svg_champion_block_spec(
+                svg={"layout_type": layout_type}, bracket=bracket,
+                final_match=final_match, final_y=0, center_x=width / 2,
             )
-            champion_orientation = resolve_svg_champion_orientation(
-                bracket,
-                layout_type,
-            )
+            if champion_spec:
+                width = max(width, side_width * 2 + champion_spec["bounds"]["width"])
 
-            if (
-                champion_orientation == CHAMPION_ORIENTATION_HORIZONTAL
-            ):
-                champion_block_width, _ = _svg_text_block_dimensions(
-                    champion_lines,
-                    padding_x=CHAMPION_HORIZONTAL_PADDING,
-                )
-                width = max(
-                    width,
-                    (side_width * 2) + champion_block_width,
-                )
+    # 描画時と同じブロックの bounds で全方向の余白を確保する。
+    if final_matches and final_matches[0].winner and show_champion_label:
+        geometry = {
+            "side_margin": side_margin, "number_width": number_width,
+            "entry_gap": entry_gap, "name_width": name_width, "shoulder": shoulder,
+            "round_gap": round_gap, "round_count": round_count,
+            "layout_type": layout_type, "line_pad": line_pad,
+            "match_positions": match_positions,
+        }
+        final_y = split_svg_final_y(match_positions, round_data, top) if (
+            layout_type == TournamentBracket.LAYOUT_SPLIT) else None
+        champion_spec = svg_champion_block_spec(
+            svg=geometry, bracket=bracket, final_match=final_matches[0],
+            final_y=final_y, center_x=width / 2,
+        )
+        if champion_spec:
+            bounds = champion_spec["bounds"]
+            shift_y = max(0, 16 - bounds["top"])
+            if shift_y:
+                match_positions = shift_svg_match_positions(match_positions, shift_y)
+                height += shift_y
+            height = max(height, bounds["bottom"] + shift_y + 16)
+            width = max(width, bounds["right"] + side_margin)
 
     svg = {
         "width": math.ceil(width),
