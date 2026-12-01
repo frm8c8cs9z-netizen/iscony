@@ -197,7 +197,7 @@
     個別のトーナメントで上書きしない限り、この設定が使われます。
 </p>
 
-<section class="settings-section">
+<section class="settings-section" id="public-settings">
     <h3>一般公開</h3>
 
     <div class="public-status-row">
@@ -242,6 +242,20 @@
         {% endif %}
         <a href="{% url 'public_tournament_qr_pdf' tournament.code %}" target="_blank">QR印刷</a>
     </div>
+
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_public_qr_comment">
+        <label for="public-qr-comment">QR印刷用コメント</label><br>
+        <textarea id="public-qr-comment" name="public_qr_comment" rows="4" cols="60" maxlength="500" aria-describedby="public-qr-comment-help">{{ tournament.public_qr_comment }}</textarea>
+        <p id="public-qr-comment-help">QRコードと一緒に印刷されます。改行はそのまま反映されます。</p>
+        <button type="submit">保存</button>
+        {% if qr_comment == "saved" %}
+            <span id="public-qr-comment-status" class="tournament-bracket-assign-status--success" aria-live="polite">保存しました</span>
+        {% elif qr_comment == "too_long" %}
+            <span id="public-qr-comment-status" class="tournament-bracket-assign-status--error" aria-live="polite">QR印刷用コメントは500文字以内で入力してください。</span>
+        {% endif %}
+    </form>
 
     <div class="public-token-meta">
         公開トークン: {{ tournament.public_token }}

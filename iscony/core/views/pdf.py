@@ -64,27 +64,7 @@ def public_tournament_qr_pdf(request, code):
 
     buffer = io.BytesIO()
     pdf = canvas.Canvas(buffer, pagesize=A4)
-    _, page_height = A4
-
-    pdf.setFont("Helvetica-Bold", 16)
-    pdf.drawString(24 * mm, page_height - 28 * mm, "Public tournament URL")
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(24 * mm, page_height - 37 * mm, f"Code: {tournament.code}")
-
-    size = 58 * mm
-    _draw_qr(
-        pdf,
-        public_url,
-        24 * mm,
-        page_height - 105 * mm,
-        size,
-    )
-
-    text = pdf.beginText(24 * mm, page_height - 118 * mm)
-    text.setFont("Helvetica", 9)
-    for line in _wrap_ascii_text(public_url, 95):
-        text.textLine(line)
-    pdf.drawText(text)
+    _draw_public_tournament_qr_page(pdf, tournament, public_url)
 
     pdf.showPage()
     pdf.save()
@@ -100,11 +80,73 @@ def public_tournament_qr_pdf(request, code):
     return response
 
 
-def _wrap_ascii_text(value, line_length):
-    return [
-        value[index:index + line_length]
-        for index in range(0, len(value), line_length)
-    ]
+def _register_japanese_pdf_font():
+    if SCORE_SHEET_BASE_FONT not in pdfmetrics.getRegisteredFontNames():
+        font_path = os.path.join(
+            settings.BASE_DIR, "core", "static", "core", "fonts", "NotoSansJP-Regular.ttf",
+        )
+        pdfmetrics.registerFont(TTFont(SCORE_SHEET_BASE_FONT, font_path))
+
+
+def _wrap_pdf_text(value, font, size, width):
+    """実際の文字幅で折り返し、明示的な改行と空行を保持する。"""
+    lines = []
+    for paragraph in value.replace("\r\n", "\n").split("\n"):
+        line = ""
+        for char in paragraph:
+            if line and pdfmetrics.stringWidth(line + char, font, size) > width:
+                lines.append(line)
+                line = ""
+            line += char
+        lines.append(line)
+    return lines
+
+
+def _draw_public_tournament_qr_page(pdf, tournament, public_url):
+    _register_japanese_pdf_font()
+    page_width, page_height = A4
+    margin = 20 * mm
+    width = page_width - 2 * margin
+    qr_size = 110 * mm
+    gap = 8 * mm
+    title_lines = _wrap_pdf_text(tournament.name, SCORE_SHEET_BASE_FONT, 20, width)
+    url_lines = _wrap_pdf_text(public_url, "Helvetica", 12, width)
+    title_height = len(title_lines) * 26
+    url_height = len(url_lines) * 16
+    comment = tournament.public_qr_comment
+    comment_lines = []
+    comment_size = 14
+    comment_leading = 18
+    if comment:
+        available = page_height - 2 * margin - title_height - qr_size - url_height - 3 * gap
+        for comment_size in range(14, 7, -1):
+            comment_lines = _wrap_pdf_text(comment, SCORE_SHEET_BASE_FONT, comment_size, width)
+            comment_leading = comment_size * 1.3
+            if len(comment_lines) * comment_leading <= available:
+                break
+        # 極端に改行の多い文章でも、末尾やURLをページ外へ出さない。
+        comment_leading = min(comment_leading, available / len(comment_lines))
+
+    content_height = title_height + qr_size + url_height + 2 * gap
+    if comment_lines:
+        content_height += len(comment_lines) * comment_leading + gap
+    y = page_height - margin - max(0, (page_height - 2 * margin - content_height) / 2)
+
+    def draw_lines(lines, font, size, leading):
+        nonlocal y
+        pdf.setFont(font, size)
+        for line in lines:
+            pdf.drawCentredString(page_width / 2, y - size, line)
+            y -= leading
+
+    draw_lines(title_lines, SCORE_SHEET_BASE_FONT, 20, 26)
+    y -= gap
+    _draw_qr(pdf, public_url, (page_width - qr_size) / 2, y - qr_size, qr_size)
+    y -= qr_size + gap
+    if comment_lines:
+        draw_lines(comment_lines, SCORE_SHEET_BASE_FONT, comment_size, comment_leading)
+        y -= gap
+    draw_lines(url_lines, "Helvetica", 12, 16)
 
 
 def _draw_qr(pdf, data, x, y, size):
@@ -1380,18 +1422,7 @@ def create_score_sheet_page(
     採点票PDFテンプレートへ重ね合わせる。
     """
 
-    font_path = os.path.join(
-        settings.BASE_DIR,
-        "core",
-        "static",
-        "core",
-        "fonts",
-        "NotoSansJP-Regular.ttf"
-    )
-
-    pdfmetrics.registerFont(
-        TTFont("NotoSansJP", font_path)
-    )
+    _register_japanese_pdf_font()
 
     # position_key によって、印字位置のセットを切り替えられる。
     positions = SCORE_SHEET_POSITION_PATTERNS[

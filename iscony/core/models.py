@@ -201,6 +201,10 @@ class Tournament(models.Model):
         default=True
     )
 
+    public_qr_comment = models.TextField(
+        blank=True, default="", max_length=500, verbose_name="QR印刷用コメント",
+    )
+
     public_token = models.CharField(
         max_length=32,
         unique=True,

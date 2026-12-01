@@ -1603,7 +1603,22 @@ def tournament_settings(request, code):
                     "public_url": public_url,
                     "schedule_block_forms": list(zip(blocks, block_forms)),
                     "missing_abbreviations": missing_abbreviations,
+                    "qr_comment": request.GET.get("qr_comment"),
                 },
+            )
+
+        if request.POST.get("action") == "update_public_qr_comment":
+            comment = request.POST.get("public_qr_comment", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+            if len(comment) > 500:
+                status = "too_long"
+            else:
+                tournament.public_qr_comment = comment
+                tournament.save(update_fields=["public_qr_comment"])
+                cache.clear()
+                status = "saved"
+            return redirect(
+                reverse("tournament_settings", kwargs={"code": tournament.code})
+                + f"?qr_comment={status}#public-settings"
             )
 
         if request.POST.get("action") == "update_public_visibility":
@@ -1666,6 +1681,7 @@ def tournament_settings(request, code):
             "public_url": public_url,
             "schedule_block_forms": schedule_block_forms,
             "missing_abbreviations": missing_abbreviations,
+            "qr_comment": request.GET.get("qr_comment"),
         },
     )
 

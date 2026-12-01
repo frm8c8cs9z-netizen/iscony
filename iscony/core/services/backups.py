@@ -260,6 +260,7 @@ def _compatible_schema_version(saved, current):
         "0069_tournament_league_score_color_default_none",
         "0070_tournamentcolor_category_color",
         "0071_champion_text_formats",
+        "0072_tournament_public_qr_comment",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -269,8 +270,8 @@ def _compatible_schema_version(saved, current):
 
 def _upgrade_legacy_champion_layouts(objects, schema_version):
     """0070以前のバックアップの2段表示を、元payloadを変更せず引き継ぐ。"""
-    if schema_version == "0071_champion_text_formats" or not _compatible_schema_version(
-        schema_version, "0071_champion_text_formats",
+    if not _compatible_schema_version(
+        schema_version, "0070_tournamentcolor_category_color",
     ):
         return
     fields_by_model = {

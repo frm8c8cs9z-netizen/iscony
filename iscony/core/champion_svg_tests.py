@@ -302,7 +302,8 @@ class ChampionSvgTests(TestCase):
 class ChampionTextMigrationTests(TestCase):
     def test_forward_and_reverse_preserve_old_meaning_for_all_fields(self):
         migration = importlib.import_module("core.migrations.0071_champion_text_formats")
-        apps = MigrationLoader(connection).project_state([("core", "0070_tournamentcolor_category_color")]).apps
+        # データ変換関数を直接検証するため、INSERTは実際のテストDBのスキーマに合わせる。
+        apps = MigrationLoader(connection).project_state().apps
         TournamentModel = apps.get_model("core", "Tournament")
         CategoryModel = apps.get_model("core", "Category")
         BracketModel = apps.get_model("core", "TournamentBracket")
