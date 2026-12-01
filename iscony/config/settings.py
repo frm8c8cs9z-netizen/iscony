@@ -152,3 +152,13 @@ try:
 except ModuleNotFoundError as error:
     if error.name != f"{__package__}.local_settings":
         raise
+
+# 本番(DEBUG=False)ではファイル名に内容ハッシュを付けてブラウザキャッシュの取り違えを防ぐ。
+# collectstaticを省略すると画面が500エラーになる。
+if not DEBUG and "STORAGES" not in globals():
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
+        },
+    }

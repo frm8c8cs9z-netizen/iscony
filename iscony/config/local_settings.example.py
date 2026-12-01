@@ -27,6 +27,8 @@ DATABASES = {
 }
 
 # collectstaticの出力先。Apacheの Alias /static/ の参照先と合わせる。
+# 本番ではJS/CSSのファイル名に内容ハッシュが付く。
+# デプロイ時は必ずcollectstaticを実行する（省略すると画面が500エラーになる）。
 STATIC_ROOT = "/var/www/stproject/staticfiles"
 
 # HTTPSの場合のみ、以下を有効にして本番のドメイン名に置き換える。
