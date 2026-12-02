@@ -188,4 +188,7 @@
 </div>
 {% endif %}
 
+{% if public_mode %}
+{% include "core/_public_feedback_link.html" %}
+{% endif %}
 {% endblock %}

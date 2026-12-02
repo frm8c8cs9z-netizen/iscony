@@ -261,6 +261,20 @@
         {% endif %}
     </form>
 
+    <form method="post">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_feedback_form_url">
+        <label for="feedback-form-url">ご意見・ご感想フォームのURL</label><br>
+        <input type="url" id="feedback-form-url" name="feedback_form_url" value="{{ tournament.feedback_form_url }}" maxlength="500" aria-describedby="feedback-form-url-help">
+        <p id="feedback-form-url-help">設定すると、一般公開画面の下にリンクが表示されます。空欄にすると表示されません。</p>
+        <button type="submit">保存</button>
+        {% if feedback_url == "saved" %}
+            <span id="feedback-form-url-status" class="tournament-bracket-assign-status--success" aria-live="polite">保存しました</span>
+        {% elif feedback_url == "invalid" %}
+            <span id="feedback-form-url-status" class="tournament-bracket-assign-status--error" aria-live="polite">https:// で始まるURLを入力してください。</span>
+        {% endif %}
+    </form>
+
     <div class="public-token-meta">
         公開トークン: {{ tournament.public_token }}
     </div>

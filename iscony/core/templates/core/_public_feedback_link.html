@@ -1,0 +1,5 @@
+{% if tournament.feedback_form_url|slice:":8" == "https://" %}
+<footer class="public-feedback" style="margin: 32px 0 16px; text-align: center;">
+    <a href="{{ tournament.feedback_form_url }}" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: 48px; padding: 12px 20px;">ご意見・ご感想はこちら</a>
+</footer>
+{% endif %}

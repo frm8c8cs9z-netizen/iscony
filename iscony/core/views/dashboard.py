@@ -18,6 +18,7 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from django.urls import reverse
+from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError
 
 from django.shortcuts import (
@@ -1604,7 +1605,27 @@ def tournament_settings(request, code):
                     "schedule_block_forms": list(zip(blocks, block_forms)),
                     "missing_abbreviations": missing_abbreviations,
                     "qr_comment": request.GET.get("qr_comment"),
+                    "feedback_url": request.GET.get("feedback_url"),
                 },
+            )
+
+        if request.POST.get("action") == "update_feedback_form_url":
+            url = request.POST.get("feedback_form_url", "").strip()
+            status = "saved"
+            try:
+                if url:
+                    if not url.startswith("https://") or len(url) > 500:
+                        raise ValidationError("Invalid feedback URL")
+                    URLValidator(schemes=["https"])(url)
+            except ValidationError:
+                status = "invalid"
+            else:
+                tournament.feedback_form_url = url
+                tournament.save(update_fields=["feedback_form_url"])
+                cache.clear()
+            return redirect(
+                reverse("tournament_settings", kwargs={"code": tournament.code})
+                + f"?feedback_url={status}#public-settings"
             )
 
         if request.POST.get("action") == "update_public_qr_comment":
@@ -1683,6 +1704,7 @@ def tournament_settings(request, code):
             "schedule_block_forms": schedule_block_forms,
             "missing_abbreviations": missing_abbreviations,
             "qr_comment": request.GET.get("qr_comment"),
+            "feedback_url": request.GET.get("feedback_url"),
         },
     )
 

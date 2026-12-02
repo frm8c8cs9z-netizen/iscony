@@ -263,6 +263,7 @@ def _compatible_schema_version(saved, current):
         "0072_tournament_public_qr_comment",
         "0073_tournament_public_qr_show_url",
         "0074_alter_tournament_score_sheet_print_match_code",
+        "0075_tournament_feedback_form_url",
     ]
     return saved == current or (
         saved in compatible and current in compatible
