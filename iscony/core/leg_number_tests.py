@@ -342,7 +342,7 @@ class LegNumberTests(TestCase):
         response = self.client.get(reverse("edit_stage", args=[self.tournament.code, self.category.pk, self.stage.pk]))
         self.assertContains(response, 'id="id_leg_number_start"')
         self.assertContains(response, 'id="id_show_leg_numbers"')
-        self.assertContains(response, "印刷済みの採点票・トーナメント表と足の番号が変わります")
+        self.assertContains(response, "印刷済みのスコアシート・トーナメント表と足の番号が変わります")
 
     def test_data_migration_multiple_tables_and_added_foot(self):
         a, b = self.brackets((4, 4))

@@ -114,7 +114,7 @@ function setupHeadquartersMap(api) {
     if (mode !== 'referee' && !url) {
       showDialog(fragment, cell.dataset[mode + 'DisabledReason'] || 'この操作はできません。'); return;
     }
-    const labels = {score: cell.dataset.hasScore === 'true' ? '結果を修正する' : '結果入力へ進む', overview: '結果表示へ', pdf: '採点票PDFを開く', referee: '審判を割り当てる'};
+    const labels = {score: cell.dataset.hasScore === 'true' ? '結果を修正する' : '結果入力へ進む', overview: '結果表示へ', pdf: 'スコアシートPDFを開く', referee: '審判を割り当てる'};
     showDialog(fragment, '', labels[mode], () => {
       if (mode === 'referee') api.openReferee(cell);
       else if (mode === 'pdf') window.open(url, '_blank', 'noopener');

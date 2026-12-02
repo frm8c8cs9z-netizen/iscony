@@ -241,7 +241,7 @@ class PublicQrPdfTests(TestCase):
         self.tournament.default_champion_text_layout = "name_org_2line"
         self.tournament.save()
         backup = backups.create_tournament_backup(self.tournament, label="QR印刷")
-        self.assertEqual(backup.schema_version, "0073_tournament_public_qr_show_url")
+        self.assertEqual(backup.schema_version, backups.current_schema_version())
         imported = self.download_and_import(backup)
         Tournament.objects.filter(pk=self.tournament.pk).update(public_qr_comment="変更")
         backups.restore_tournament_backup(imported)

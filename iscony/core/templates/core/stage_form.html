@@ -919,7 +919,7 @@
         let approvedStart = "{{ form.leg_number_start.initial }}";
         start.form.addEventListener("submit", function(event) {
             if (!start.closest("p").hidden && start.value !== approvedStart) {
-                if (!window.confirm("印刷済みの採点票・トーナメント表と足の番号が変わります。変更しますか？")) {
+                if (!window.confirm("印刷済みのスコアシート・トーナメント表と足の番号が変わります。変更しますか？")) {
                     event.preventDefault();
                     event.stopImmediatePropagation();
                     return;

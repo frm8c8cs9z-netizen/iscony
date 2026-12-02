@@ -190,7 +190,7 @@ def restore_tournament_backup(backup):
                         pk=obj.score_sheet_template_id,
                     ).exists():
                         obj.score_sheet_template_id = None
-                        notices.append("採点票テンプレートが見つからないため、未設定として復元しました。")
+                        notices.append("スコアシートテンプレートが見つからないため、未設定として復元しました。")
 
             pre_restore_backup = create_tournament_backup(
                 tournament,
@@ -262,6 +262,7 @@ def _compatible_schema_version(saved, current):
         "0071_champion_text_formats",
         "0072_tournament_public_qr_comment",
         "0073_tournament_public_qr_show_url",
+        "0074_alter_tournament_score_sheet_print_match_code",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -359,7 +360,7 @@ def revive_tournament_from_backup(backup):
                     model = Tournament._meta.get_field("score_sheet_template").remote_field.model
                     if not model.objects.using(using).filter(pk=obj.score_sheet_template_id).exists():
                         obj.score_sheet_template_id = None
-                        notices.append("採点票テンプレートが見つからないため、未設定として復元しました。")
+                        notices.append("スコアシートテンプレートが見つからないため、未設定として復元しました。")
                 item.save(using=using)
             connections[using].check_constraints()
             tournament = Tournament.objects.using(using).get(pk=pk)

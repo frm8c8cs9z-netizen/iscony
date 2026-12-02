@@ -5822,7 +5822,7 @@ class BulkScoreSheetPdfTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "採点票一括出力")
+        self.assertContains(response, "スコアシート一括出力")
         self.assertContains(response, "リーグすべて")
         self.assertContains(response, "女子A A")
         self.assertContains(response, "トーナメント1回戦すべて")
@@ -17701,7 +17701,7 @@ class MaintenanceMenuTests(TestCase):
         self.assertContains(response, "運営ハブ")
         self.assertContains(response, "結果入力")
         self.assertContains(response, "QR/キー検索")
-        self.assertContains(response, "採点票一括出力")
+        self.assertContains(response, "スコアシート一括出力")
         self.assertContains(response, "構成管理")
         self.assertContains(response, "危険操作・初期化")
         self.assertContains(response, "カテゴリ管理")
@@ -27142,8 +27142,8 @@ class TournamentSettingsTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "参加者表示")
-        self.assertContains(response, "採点票PDF")
-        self.assertContains(response, "採点票テンプレート")
+        self.assertContains(response, "スコアシートPDF")
+        self.assertContains(response, "スコアシートテンプレート")
         self.assertContains(response, "トーナメント表")
         self.assertContains(response, "優勝者表示")
         self.assertContains(response, "リーグ表の色分け")
@@ -30515,7 +30515,7 @@ class TournamentScheduleBehaviorTests(TestCase):
         )
         self.assertContains(response, "未確定")
         self.assertContains(response, "disabled")
-        self.assertNotContains(response, "採点票PDF")
+        self.assertNotContains(response, "スコアシートPDF")
 
     def test_unresolved_direct_league_match_score_input_is_disabled(self):
         match = self.create_league_match_with_unresolved_entry()
@@ -30582,7 +30582,7 @@ class TournamentScheduleBehaviorTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "採点票PDF")
+        self.assertContains(response, "スコアシートPDF")
         self.assertContains(
             response,
             reverse(
@@ -34163,7 +34163,7 @@ class TournamentScheduleBehaviorTests(TestCase):
         self.assertNotContains(response, "Aリーグ")
         self.assertContains(response, "1回戦1")
         self.assertContains(response, "結果入力")
-        self.assertContains(response, "採点票PDF")
+        self.assertContains(response, "スコアシートPDF")
         self.assertContains(response, "結果表示")
         self.assertContains(response, 'class="schedule-grid-table"')
         self.assertContains(response, 'class="table-wrapper schedule-table-wrapper schedule-operation-table-wrapper"')
@@ -34322,7 +34322,7 @@ class TournamentScheduleBehaviorTests(TestCase):
                 else:
                     self.assertNotIn('data-move-disabled-reason=', cell)
                 if state == "scored":
-                    self.assertIn('data-pdf-disabled-reason="結果入力済のため採点票は出力できません。"', cell)
+                    self.assertIn('data-pdf-disabled-reason="結果入力済のためスコアシートは出力できません。"', cell)
                 elif state == "unresolved":
                     self.assertIn('data-pdf-disabled-reason="対戦相手が決まっていません。"', cell)
                 else:
@@ -34358,7 +34358,7 @@ class TournamentScheduleBehaviorTests(TestCase):
                 cell = self._schedule_cell_html(self.client.get(url), schedule).split("</td>")[0]
                 self.assertNotIn('data-move-url=', cell)
                 self.assertIn(f'data-move-disabled-reason="{reason}のため移動できません。"', cell)
-                self.assertIn('data-pdf-disabled-reason="結果入力済のため採点票は出力できません。"', cell)
+                self.assertIn('data-pdf-disabled-reason="結果入力済のためスコアシートは出力できません。"', cell)
 
     def test_schedule_score_next_preserves_cell_for_both_formats(self):
         league_match = self.create_league_match_with_unresolved_entry()
@@ -34733,7 +34733,7 @@ class TournamentScheduleBehaviorTests(TestCase):
             ),
         )
         self.assertNotContains(response, "結果入力")
-        self.assertNotContains(response, "採点票PDF")
+        self.assertNotContains(response, "スコアシートPDF")
         self.assertNotContains(
             response,
             f"/schedule/{league_schedule.id}/move/",
@@ -35787,7 +35787,7 @@ class TournamentBackupTests(TestCase):
         result = self.backups.restore_tournament_backup(backup)
         self.tournament.refresh_from_db()
         self.assertIsNone(self.tournament.score_sheet_template_id)
-        self.assertEqual(result["notices"], ["採点票テンプレートが見つからないため、未設定として復元しました。"])
+        self.assertEqual(result["notices"], ["スコアシートテンプレートが見つからないため、未設定として復元しました。"])
 
     def test_invalid_foreign_key_rolls_back_all_data_and_pre_restore_backup(self):
         backup = self.create_backup()
@@ -35987,7 +35987,7 @@ class TournamentBackupTests(TestCase):
         backup = self.create_backup()
         template.delete()
         response = self.client.post(self.backup_url("restore", backup), follow=True)
-        self.assertContains(response, "採点票テンプレートが見つからないため、未設定として復元しました。")
+        self.assertContains(response, "スコアシートテンプレートが見つからないため、未設定として復元しました。")
 
     def test_payload_cannot_overwrite_another_tournaments_existing_id(self):
         backup = self.create_backup()

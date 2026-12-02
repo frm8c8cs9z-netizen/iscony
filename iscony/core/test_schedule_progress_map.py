@@ -320,7 +320,7 @@ class ProgressMapTests(TestCase):
         response = self.client.get(reverse("schedule_view", args=[self.tournament.code]), {"fragment": "1"})
         for text in ("map-match-confirmation", "2コート 第6試合", "P1", "P2", "選手1", "選手2", "確認クラブ", "本部審判", "(未定)", "<strong>4</strong>", "<strong>2</strong>"):
             self.assertContains(response, text)
-        self.assertContains(response, 'data-pdf-disabled-reason="結果入力済のため採点票は出力できません。"')
+        self.assertContains(response, 'data-pdf-disabled-reason="結果入力済のためスコアシートは出力できません。"')
         self.assertContains(response, 'data-move-disabled-reason="結果入力済のため移動できません。"')
 
     def test_map_ghost_tracks_latest_position_and_moved_marker(self):

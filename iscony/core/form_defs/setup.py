@@ -105,7 +105,7 @@ class StageUniqueFormMixin:
         )
         self.fields["leg_number_start"].help_text = (
             "Stage内の表の順に続き番号を振ります。"
-            "変更すると、印刷済みの採点票・トーナメント表と足の番号が変わります。"
+            "変更すると、印刷済みのスコアシート・トーナメント表と足の番号が変わります。"
         )
 
     def validate_unique(self):
@@ -544,7 +544,7 @@ class TournamentSettingsForm(forms.ModelForm):
         ]
 
         labels = {
-            "score_sheet_template": "採点票テンプレート",
+            "score_sheet_template": "スコアシートテンプレート",
             "default_league_entry_display_mode": "リーグ参加者表示",
             "default_league_score_color_mode": "リーグ表の色分け",
             "default_tournament_entry_display_mode": "トーナメント参加者表示",
@@ -563,7 +563,7 @@ class TournamentSettingsForm(forms.ModelForm):
 
         help_texts = {
             "score_sheet_template": (
-                "採点票PDFに使うテンプレートです。未選択の場合は標準テンプレートを使います。"
+                "スコアシートPDFに使うテンプレートです。未選択の場合は標準テンプレートを使います。"
             ),
             "default_league_entry_display_mode": (
                 "リーグ表、進行表、補助表などでリーグ枠を表示するときの標準形式です。"
