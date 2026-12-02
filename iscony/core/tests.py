@@ -27179,6 +27179,29 @@ class TournamentSettingsTests(TestCase):
             ),
         )
 
+    def test_tournament_settings_page_shows_all_entry_display_samples(self):
+        tournament = Tournament.objects.create(
+            name="参加者表示サンプルテスト",
+            code="ENTRYSAMPLE",
+        )
+        response = self.client.get(
+            reverse("tournament_settings", kwargs={"code": tournament.code})
+        )
+
+        self.assertEqual(response.status_code, 200)
+        sample_table = response.content.decode().split(
+            "<h4>参加者表示サンプル</h4>", 1
+        )[1].split("</table>", 1)[0]
+        self.assertEqual(sample_table.count("<th>"), 4)
+        self.assertEqual(sample_table.count("<td>"), 4)
+        for value, label in Tournament.TOURNAMENT_ENTRY_DISPLAY_CHOICES:
+            with self.subTest(mode=value):
+                self.assertIn(f"<th>{label}</th>", sample_table)
+        self.assertContains(
+            response,
+            "選手ごと2段：所属が違う場合は、それぞれの名前の右に所属を表示します。",
+        )
+
     def test_tournament_settings_page_shows_schedule_block_settings(self):
         tournament = Tournament.objects.create(
             name="進行枠設定表示テスト",

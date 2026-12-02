@@ -477,9 +477,9 @@
 
     <table border="1">
         <tr>
-            <th>短い名前/所属2段</th>
-            <th>短い名前（所属）1行</th>
-            <th>フル名前/所属2段</th>
+            {% for value, label in tournament.TOURNAMENT_ENTRY_DISPLAY_CHOICES %}
+                <th>{{ label }}</th>
+            {% endfor %}
         </tr>
         <tr>
             <td>
@@ -493,8 +493,16 @@
                 山田 太郎・佐藤 次郎<br>
                 第一クラブ
             </td>
+            <td>
+                <span style="display: grid; grid-template-columns: max-content max-content; column-gap: 1em; grid-template-rows: repeat(2, auto); white-space: nowrap; text-align: left;">
+                    <span style="grid-column: 1; grid-row: 1;">山田 太郎</span>
+                    <span style="grid-column: 1; grid-row: 2;">佐藤 次郎</span>
+                    <span style="grid-column: 2; grid-row: 1 / span 2; align-self: center;">第一クラブ</span>
+                </span>
+            </td>
         </tr>
     </table>
+    <p>選手ごと2段：所属が違う場合は、それぞれの名前の右に所属を表示します。</p>
 
     <h3>トーナメント表</h3>
 
