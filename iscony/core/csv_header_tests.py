@@ -44,8 +44,8 @@ class JapaneseCsvHeaderTests(TestCase):
             ["男子", "3", "井上", "中村", "神戸", "神戸"],
         ], encoding)
 
-    def slots(self, mode="en", encoding="utf-8-sig"):
-        keys = output_headers("stage_slots")
+    def slots(self, mode="en", encoding="utf-8-sig", keys=None):
+        keys = output_headers("stage_slots") if keys is None else keys
         values = [
             dict(category="男子", stage_code="L1", stage="予選", stage_type="L", group="A",
                  slot_label="1", display_order=1, entry_code="1", match_games=5),
@@ -60,8 +60,8 @@ class JapaneseCsvHeaderTests(TestCase):
         return self.upload("stage_slots", self.headers("stage_slots", keys, mode),
                            [[v.get(k, "") for k in keys] for v in values], encoding)
 
-    def schedule(self, mode="en", encoding="utf-8-sig"):
-        keys = output_headers("schedule")
+    def schedule(self, mode="en", encoding="utf-8-sig", keys=None):
+        keys = output_headers("schedule") if keys is None else keys
         values = [
             dict(schedule_block="初日", category="男子", stage_code="L1", stage="予選", group="A",
                  court="中央", order=1, slot1_code="1", slot2_code="2", meeting_number=1,
@@ -144,6 +144,38 @@ class JapaneseCsvHeaderTests(TestCase):
             self.assertEqual(self.post_bytes("schedule", response.content).status_code, 302)
             self.assertEqual(self.schedule_state(), expected)
 
+    def test_old_column_order_imports_in_both_languages(self):
+        # Keep the pre-reordering column lists independent of CSV_HEADERS.
+        old_keys = {
+            "stage_slots": "category stage_code stage stage_type group bracket slot_label display_order entry_code source_type source_stage source_stage_code source_bracket source_group source_rank source_match source_result match_games start_round".split(),
+            "schedule": "schedule_block category stage_code stage group bracket court order slot1_code slot2_code meeting_number match_code match_label match_games umpire_entry_code".split(),
+        }
+        self.assertEqual(self.participants().status_code, 302)
+        self.assertEqual(self.slots().status_code, 302)
+        expected_slots = self.slot_state()
+        for language in ("ja", "en"):
+            with self.subTest(kind="stage_slots", language=language):
+                self.assertEqual(self.slots(language, keys=old_keys["stage_slots"]).status_code, 302)
+                self.assertEqual(self.slot_state(), expected_slots)
+        self.assertEqual(self.schedule().status_code, 302)
+        expected_schedule = self.schedule_state()
+        for language in ("ja", "en"):
+            with self.subTest(kind="schedule", language=language):
+                self.assertEqual(self.schedule(language, keys=old_keys["schedule"]).status_code, 302)
+                self.assertEqual(self.schedule_state(), expected_schedule)
+
+    def test_output_column_order_matches_between_languages(self):
+        expected = {
+            "stage_slots": "category stage_code stage stage_type group bracket slot_label display_order entry_code source_type source_stage_code source_stage source_group source_rank source_bracket source_match source_result match_games start_round".split(),
+            "schedule": "schedule_block court order category stage_code stage group slot1_code slot2_code meeting_number bracket match_code match_label match_games umpire_entry_code".split(),
+        }
+        for kind, keys in expected.items():
+            with self.subTest(kind=kind):
+                self.assertEqual(output_headers(kind, "en"), keys)
+                self.assertEqual(canonicalize_headers(kind, output_headers(kind, "ja"))[0], keys)
+        self.assertEqual(CSV_HEADERS["schedule"][-1].key, "stage_type")
+        self.assertFalse(CSV_HEADERS["schedule"][-1].output)
+
     def assert_export_headers(self, response, kind, language):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
@@ -153,8 +185,8 @@ class JapaneseCsvHeaderTests(TestCase):
     def test_templates_languages(self):
         expected_ja = {
             "participants": "カテゴリ,番号,選手1,選手2,所属1,所属2,選手1所属1,選手1所属2,選手2所属1,選手2所属2",
-            "stage_slots": "カテゴリ名,ステージコード,ステージ名,形式,リーグ名,トーナメント名,枠名,表示順,番号,進出元の種類,進出元ステージ名,進出元ステージコード,進出元トーナメント名,進出元リーグ名,進出元順位,進出元マッチコード,進出元マッチの勝敗,ゲーム数,開始回戦",
-            "schedule": "日程区分,カテゴリ名,ステージコード,ステージ名,リーグ名,トーナメント名,コート,順番,枠1,枠2,何回目,マッチコード,試合名,ゲーム数,審判番号",
+            "stage_slots": "カテゴリ名,ステージコード,ステージ名,形式,リーグ名,トーナメント名,枠名,表示順,番号,進出元の種類,進出元ステージコード,進出元ステージ名,進出元リーグ名,進出元順位,進出元トーナメント名,進出元マッチコード,進出元マッチの勝敗,ゲーム数,開始回戦",
+            "schedule": "日程区分,コート,順番,カテゴリ名,ステージコード,ステージ名,リーグ名,枠1,枠2,何回目,トーナメント名,マッチコード,試合名,ゲーム数,審判番号",
         }
         for kind in CSV_HEADERS:
             for language in ("ja", "en"):

@@ -65,14 +65,6 @@
             <td>枠名と表示順です。</td>
         </tr>
         <tr>
-            <td>開始回戦(start_round)（任意・Tのみ）</td>
-            <td>各組が最初に試合をする回戦。列なし・全行空欄なら自動で組みます。
-                指定する場合は同じブラケットの全行に1以上の整数を入れてください。
-                開始回戦1=1枠、2=2枠、3=4枠…として数えます。
-                上から3組で1組目がシードなら、各行に順に 2,1,1。
-                16枠で1組目が3回戦からなら 3,1,1,2,…。</td>
-        </tr>
-        <tr>
             <td>番号(entry_code)</td>
             <td>参加者を直接入れる枠で使います。</td>
         </tr>
@@ -81,12 +73,24 @@
             <td>LRはリーグ順位、TRはトーナメント結果です。</td>
         </tr>
         <tr>
-            <td>進出元ステージ名(source_stage) / 進出元ステージコード(source_stage_code) / 進出元リーグ名(source_group) / 進出元順位(source_rank)</td>
+            <td>進出元ステージコード(source_stage_code) / 進出元ステージ名(source_stage) / 進出元リーグ名(source_group) / 進出元順位(source_rank)</td>
             <td>LRで使用します。進出元ステージコード(source_stage_code)を指定した場合は、進出元ステージ名(source_stage)より優先します。</td>
         </tr>
         <tr>
-            <td>進出元ステージ名(source_stage) / 進出元ステージコード(source_stage_code) / 進出元トーナメント名(source_bracket) / 進出元マッチコード(source_match) / 進出元マッチの勝敗(source_result)</td>
+            <td>進出元ステージコード(source_stage_code) / 進出元ステージ名(source_stage) / 進出元トーナメント名(source_bracket) / 進出元マッチコード(source_match) / 進出元マッチの勝敗(source_result)</td>
             <td>TRで使用します。進出元マッチの勝敗(source_result)は win または lose です。同じステージ内にM1が複数ある場合は進出元トーナメント名(source_bracket)が必要です。</td>
+        </tr>
+        <tr>
+            <td>ゲーム数(match_games)</td>
+            <td>任意。このStageの試合のゲーム数です。空欄時は7です。</td>
+        </tr>
+        <tr>
+            <td>開始回戦(start_round)（任意・Tのみ）</td>
+            <td>各組が最初に試合をする回戦。列なし・全行空欄なら自動で組みます。
+                指定する場合は同じブラケットの全行に1以上の整数を入れてください。
+                開始回戦1=1枠、2=2枠、3=4枠…として数えます。
+                上から3組で1組目がシードなら、各行に順に 2,1,1。
+                16枠で1組目が3回戦からなら 3,1,1,2,…。</td>
         </tr>
     </table>
 </div>

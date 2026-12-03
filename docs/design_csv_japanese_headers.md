@@ -36,8 +36,8 @@ CSV取込のヘッダは英語のコード名(`category`、`entry_code`、`playe
 今の英語の見出しも、そのまま読める。日本語名は次のとおり。
 
 - **参加者名簿:** category=カテゴリ、entry_code=番号(「参加者コード」「エントリー番号」でも読む)、player1_name=選手1、player2_name=選手2、organization=所属、org1=所属1、org2=所属2、player1_org1=選手1所属1、player1_org2=選手1所属2、player2_org1=選手2所属1、player2_org2=選手2所属2
-- **Stage枠:** category=カテゴリ名、stage_code=ステージコード、stage=ステージ名、stage_type=形式、group=リーグ名、bracket=トーナメント名、slot_label=枠名、display_order=表示順、entry_code=番号、source_type=進出元の種類、source_stage=進出元ステージ名、source_stage_code=進出元ステージコード、source_bracket=進出元トーナメント名、source_group=進出元リーグ名、source_rank=進出元順位、source_match=進出元マッチコード、source_result=進出元マッチの勝敗、match_games=ゲーム数、start_round=開始回戦
-- **進行表:** schedule_block=日程区分、category=カテゴリ名、stage_code=ステージコード、stage=ステージ名、group=リーグ名、bracket=トーナメント名、court=コート、order=順番、slot1_code=枠1、slot2_code=枠2、meeting_number=何回目、match_code=マッチコード、match_label=試合名、match_games=ゲーム数、umpire_entry_code=審判番号(読むだけの stage_type は「形式」)
+- **Stage枠:** category=カテゴリ名、stage_code=ステージコード、stage=ステージ名、stage_type=形式、group=リーグ名、bracket=トーナメント名、slot_label=枠名、display_order=表示順、entry_code=番号、source_type=進出元の種類、source_stage_code=進出元ステージコード、source_stage=進出元ステージ名、source_group=進出元リーグ名、source_rank=進出元順位、source_bracket=進出元トーナメント名、source_match=進出元マッチコード、source_result=進出元マッチの勝敗、match_games=ゲーム数、start_round=開始回戦
+- **進行表:** schedule_block=日程区分、court=コート、order=順番、category=カテゴリ名、stage_code=ステージコード、stage=ステージ名、group=リーグ名、slot1_code=枠1、slot2_code=枠2、meeting_number=何回目、bracket=トーナメント名、match_code=マッチコード、match_label=試合名、match_games=ゲーム数、umpire_entry_code=審判番号(読むだけの stage_type は「形式」)
 - 書き出し・ひな形には上の名前を使う。読み込みでは、最初の案の名前(カテゴリ/カテゴリ名、Stage・ステージ、グループ、トーナメント表、進出元試合、進出元の勝敗など)も別名として受け付ける。
 - **見出し名と出力の順番は、実装後に見直す可能性がある**(2026-11-24 ユーザー)。名前も順番も1か所の定義を変えるだけで済むようにする。読み込みは列の名前で読むので、順番を変えても取り込みには影響しない。
 - 今ある別名(organization1〜5、旧形式の pair1/pair2 など)も、引き続き読む。
@@ -57,3 +57,5 @@ CSV取込のヘッダは英語のコード名(`category`、`entry_code`、`playe
 - **英語の見出し(正式名)でも出力できるように、選べる形にする。** 運営向けではなく、開発者(ユーザー)が元の見出しを確認するため。
   - 各ダウンロードの入口(取り込み画面・管理メニュー)の横に、小さく「英語の見出しで出力」のリンクを置く。普段のリンクは日本語。
 - どちらで書き出しても、そのまま取り込み直せる。
+
+2026-12-02: ひな形・書き出しの列の並びを、まとまりごとの順に変更（使い方サイトの説明に合わせる）。取り込みは列名で読むため、旧い並びのCSVもそのまま取り込める。

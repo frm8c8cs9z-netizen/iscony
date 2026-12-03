@@ -16529,7 +16529,7 @@ class CsvFormatDownloadTests(TestCase):
             content,
         )
         self.assertIn(
-            "source_stage,source_stage_code,source_bracket,source_group",
+            "source_stage_code,source_stage,source_group,source_rank,source_bracket",
             content,
         )
 
@@ -16543,7 +16543,7 @@ class CsvFormatDownloadTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(content.startswith("schedule_block,"))
         self.assertIn(
-            "category,stage_code,stage,group,bracket,court,order",
+            "schedule_block,court,order,category,stage_code,stage,group",
             content,
         )
         header = content.strip().splitlines()[0].split(",")
