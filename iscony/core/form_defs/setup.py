@@ -314,6 +314,7 @@ class ParticipantForm(forms.ModelForm):
             "original_player2_short_name": "選手2短縮名",
         }
         help_texts = {
+            "player2_name": "シングルスの場合は空欄にしてください。",
             "original_player1_short_name": (
                 "未入力の場合は氏名から自動的に短縮表示します。"
             ),
@@ -404,6 +405,23 @@ class ParticipantForm(forms.ModelForm):
 
     def clean_player2_name(self):
         return self.cleaned_data["player2_name"].strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        # 当日追加の派生フォームはコード・表示順を持たず、既存の入力規則を使う。
+        if (
+            "entry_code" in self.fields
+            and cleaned_data.get("player2_name") == ""
+            and any(
+                cleaned_data.get(f"player2_{code}")
+                for code in PARTICIPANT_ORGANIZATION_INPUT_CODES
+            )
+        ):
+            self.add_error(
+                "player2_name",
+                "選手2の氏名が空のときは、選手2の所属は入力できません。",
+            )
+        return cleaned_data
 
     def organization_values(self):
         result = {"player1": {}, "player2": {}}

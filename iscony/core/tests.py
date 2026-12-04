@@ -26159,6 +26159,112 @@ class ParticipantManagementTests(TestCase):
             data.update(extra)
         return data
 
+    def test_add_participant_accepts_blank_player2(self):
+        url = reverse("add_participant", kwargs={
+            "code": self.tournament.code, "category_id": self.category.pk,
+        })
+        response = self.client.get(url)
+        self.assertContains(response, "シングルスの場合は空欄にしてください。")
+        self.assertFalse(response.context["form"].fields["player2_name"].required)
+
+        for index, name in enumerate(("", "   ")):
+            with self.subTest(player2_name=name):
+                entry_code = f"S{index}"
+                response = self.client.post(url, self._participant_post_data(
+                    entry_code=entry_code, player2_name=name,
+                    player2_short_name="", player1_org1="所属1",
+                    player2_org1="   ", player2_org2="   ",
+                ))
+                self.assertRedirects(response, reverse("participant_list", kwargs={
+                    "code": self.tournament.code, "category_id": self.category.pk,
+                }))
+                participant = Participant.objects.get(category=self.category, entry_code=entry_code)
+                self.assertEqual(participant.player2_name, "")
+                self.assertEqual(participant.original_player2_name, "")
+
+    def test_edit_participant_accepts_blank_player2(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001",
+            player1_name="選手1", player2_name="選手2",
+            original_player2_name="選手2",
+        )
+        url = reverse("edit_participant", kwargs={
+            "code": self.tournament.code, "category_id": self.category.pk,
+            "participant_id": participant.pk,
+        })
+        self.assertContains(self.client.get(url), "シングルスの場合は空欄にしてください。")
+        response = self.client.post(url, self._participant_post_data(
+            player2_name="   ", player2_short_name="",
+        ))
+        self.assertRedirects(response, reverse("participant_list", kwargs={
+            "code": self.tournament.code, "category_id": self.category.pk,
+        }))
+        participant.refresh_from_db()
+        self.assertEqual(participant.player2_name, "")
+        self.assertEqual(participant.original_player2_name, "")
+        self.assertEqual(participant.display_name, "参加者1A")
+
+    def test_blank_player2_with_organization_rejects_add_and_edit(self):
+        from .constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
+
+        participant = Participant.objects.create(
+            category=self.category, entry_code="EXISTING",
+            player1_name="元の選手1", player2_name="元の選手2",
+        )
+        save_participant_organization_values(self.tournament, participant, {
+            "player1": {"org1": "元の所属1"},
+            "player2": {"org1": "元の所属2"},
+        })
+        original_values = list(participant.organization_values.order_by("pk").values())
+        for action in ("add_participant", "edit_participant"):
+            kwargs = {"code": self.tournament.code, "category_id": self.category.pk}
+            if action == "edit_participant":
+                kwargs["participant_id"] = participant.pk
+            for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+                with self.subTest(action=action, organization=code):
+                    response = self.client.post(reverse(action, kwargs=kwargs),
+                        self._participant_post_data(
+                            player2_name="   ", player2_short_name="",
+                            extra={f"player2_{code}": " 所属だけ "},
+                        ),
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    self.assertFormError(response.context["form"], "player2_name",
+                        "選手2の氏名が空のときは、選手2の所属は入力できません。")
+                    self.assertEqual(Participant.objects.filter(category=self.category).count(), 1)
+                    participant.refresh_from_db()
+                    self.assertEqual(participant.entry_code, "EXISTING")
+                    self.assertEqual(participant.player1_name, "元の選手1")
+                    self.assertEqual(participant.player2_name, "元の選手2")
+                    self.assertEqual(list(participant.organization_values.order_by("pk").values()),
+                                     original_values)
+
+    def test_display_names_use_effective_players_without_trailing_separator(self):
+        cases = [
+            ({"player1_name": "選手1"}, "選手1"),
+            ({"player1_name": "選手1", "player2_name": "選手2"}, "選手1・選手2"),
+            ({"player1_name": "登録1", "player2_name": "登録2",
+              "original_player1_name": "選手1", "original_player2_name": "選手2"},
+             "選手1・選手2"),
+            ({"player1_name": "選手1", "has_day_player_change": True,
+              "current_player1_name": "当日1"}, "当日1"),
+            ({"player1_name": "選手1", "player2_name": "選手2",
+              "has_day_player_change": True, "current_player1_name": "当日1",
+              "current_player2_name": "当日2"}, "当日1・当日2"),
+            ({"player1_name": "選手1", "player2_name": "選手2",
+              "has_day_player_change": True, "current_player1_name": "当日1"},
+             "当日1・選手2"),
+            ({"player1_name": "選手1", "player2_name": "選手2",
+              "has_day_player_change": True, "current_player2_name": ""}, "選手1"),
+        ]
+        for names, expected in cases:
+            with self.subTest(names=names):
+                participant = Participant(category=self.category, **names)
+                for entry in (participant, LeagueEntry(participant=participant),
+                              TournamentEntry(participant=participant)):
+                    with self.subTest(model=type(entry).__name__):
+                        self.assertEqual(entry.display_name, expected)
+
     def test_participant_category_select_lists_categories(self):
         Participant.objects.create(
             category=self.category,

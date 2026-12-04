@@ -74,6 +74,7 @@
                     {{ form.player2_name.label_tag }}
                     {{ form.player2_name }}
                     {{ form.player2_name.errors }}
+                    {% if form.player2_name.help_text %}<p class="helptext">{{ form.player2_name.help_text }}</p>{% endif %}
                 </div>
                 <div class="participant-field participant-field--medium">
                     {{ form.original_player2_short_name.label_tag }}

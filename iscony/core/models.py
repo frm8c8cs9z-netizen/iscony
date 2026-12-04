@@ -608,7 +608,9 @@ class Participant(models.Model):
     )
 
     player2_name = models.CharField(
-        max_length=100
+        max_length=100,
+        blank=True,
+        default="",
     )
 
     original_player1_name = models.CharField(
@@ -916,11 +918,11 @@ class Participant(models.Model):
 
     @property
     def display_name(self):
-        return (
-            f"{self.effective_player1_name}"
-            f"・"
-            f"{self.effective_player2_name}"
-        )
+        player1 = self.effective_player1_name
+        player2 = self.effective_player2_name
+        if player2:
+            return f"{player1}・{player2}"
+        return player1
 
     @property
     def short_name(self):
@@ -1192,11 +1194,7 @@ class LeagueEntry(models.Model):
     def display_name(self):
 
         if self.participant:
-            return (
-                f"{self.participant.effective_player1_name}"
-                f"・"
-                f"{self.participant.effective_player2_name}"
-            )
+            return self.participant.display_name
 
         source = getattr(
             self,
@@ -2301,11 +2299,7 @@ class TournamentEntry(models.Model):
     def display_name(self):
 
         if self.participant:
-            return (
-                f"{self.participant.effective_player1_name}"
-                f"・"
-                f"{self.participant.effective_player2_name}"
-            )
+            return self.participant.display_name
 
         if self.source_pair:
             return self.source_pair.display_name
