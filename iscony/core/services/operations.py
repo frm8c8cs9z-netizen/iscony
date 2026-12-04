@@ -2837,101 +2837,105 @@ def update_group_ranking(
     reset_rank=False
 ):
 
-    rankings = {}
+    with transaction.atomic():
+        # 同じグループの集計を直列化し、先行処理の確定結果を読む。
+        Group.objects.select_for_update().get(pk=group.pk)
 
-    pairs = LeagueEntry.objects.filter(
-        group=group
-    )
+        rankings = {}
 
-    for pair in pairs:
-        rankings[pair.id] = {
-            "wins": 0,
-            "losses": 0,
-            "games_won": 0,
-            "games_lost": 0,
-        }
-
-    matches = RoundRobinMatch.objects.filter(
-        group=group,
-        counts_for_ranking=True,
-    )
-
-    all_matches_finished = (
-        not matches.filter(pair1_games__isnull=True).exists()
-        and not matches.filter(pair2_games__isnull=True).exists()
-    )
-
-    for match in matches:
-
-        if (
-            match.pair1_games is None or
-            match.pair2_games is None
-        ):
-            continue
-
-        if match.pair1_games > match.pair2_games:
-            rankings[match.pair1.id]["wins"] += 1
-            rankings[match.pair2.id]["losses"] += 1
-        else:
-            rankings[match.pair2.id]["wins"] += 1
-            rankings[match.pair1.id]["losses"] += 1
-
-        rankings[match.pair1.id]["games_won"] += match.pair1_games
-        rankings[match.pair1.id]["games_lost"] += match.pair2_games
-
-        rankings[match.pair2.id]["games_won"] += match.pair2_games
-        rankings[match.pair2.id]["games_lost"] += match.pair1_games
-
-    for pair in pairs:
-        data = rankings[pair.id]
-        data["game_diff"] = (
-            data["games_won"]
-            - data["games_lost"]
+        pairs = LeagueEntry.objects.filter(
+            group=group
         )
 
-    if all_matches_finished:
-        calculated_ranks = _calculate_group_ranks(
-            pairs,
-            matches,
-            {pair_id: data["wins"] for pair_id, data in rankings.items()},
-        )
-    else:
-        calculated_ranks = {pair.id: None for pair in pairs}
-
-    for pair in pairs:
-        data = rankings[pair.id]
-        calculated_rank = calculated_ranks[pair.id]
-
-        existing_ranking = GroupRanking.objects.filter(
-            group=group,
-            pair=pair
-        ).first()
-
-        if calculated_rank is None:
-            rank = None
-        elif reset_rank:
-            rank = calculated_rank
-        else:
-            if (
-                existing_ranking and
-                existing_ranking.rank is not None
-            ):
-                rank = existing_ranking.rank
-            else:
-                rank = calculated_rank
-
-        GroupRanking.objects.update_or_create(
-            group=group,
-            pair=pair,
-            defaults={
-                "wins": data["wins"],
-                "losses": data["losses"],
-                "games_won": data["games_won"],
-                "games_lost": data["games_lost"],
-                "game_diff": data["game_diff"],
-                "rank": rank,
+        for pair in pairs:
+            rankings[pair.id] = {
+                "wins": 0,
+                "losses": 0,
+                "games_won": 0,
+                "games_lost": 0,
             }
+
+        matches = RoundRobinMatch.objects.filter(
+            group=group,
+            counts_for_ranking=True,
         )
+
+        all_matches_finished = (
+            not matches.filter(pair1_games__isnull=True).exists()
+            and not matches.filter(pair2_games__isnull=True).exists()
+        )
+
+        for match in matches:
+
+            if (
+                match.pair1_games is None or
+                match.pair2_games is None
+            ):
+                continue
+
+            if match.pair1_games > match.pair2_games:
+                rankings[match.pair1.id]["wins"] += 1
+                rankings[match.pair2.id]["losses"] += 1
+            else:
+                rankings[match.pair2.id]["wins"] += 1
+                rankings[match.pair1.id]["losses"] += 1
+
+            rankings[match.pair1.id]["games_won"] += match.pair1_games
+            rankings[match.pair1.id]["games_lost"] += match.pair2_games
+
+            rankings[match.pair2.id]["games_won"] += match.pair2_games
+            rankings[match.pair2.id]["games_lost"] += match.pair1_games
+
+        for pair in pairs:
+            data = rankings[pair.id]
+            data["game_diff"] = (
+                data["games_won"]
+                - data["games_lost"]
+            )
+
+        if all_matches_finished:
+            calculated_ranks = _calculate_group_ranks(
+                pairs,
+                matches,
+                {pair_id: data["wins"] for pair_id, data in rankings.items()},
+            )
+        else:
+            calculated_ranks = {pair.id: None for pair in pairs}
+
+        for pair in pairs:
+            data = rankings[pair.id]
+            calculated_rank = calculated_ranks[pair.id]
+
+            existing_ranking = GroupRanking.objects.filter(
+                group=group,
+                pair=pair
+            ).first()
+
+            if calculated_rank is None:
+                rank = None
+            elif reset_rank:
+                rank = calculated_rank
+            else:
+                if (
+                    existing_ranking and
+                    existing_ranking.rank is not None
+                ):
+                    rank = existing_ranking.rank
+                else:
+                    rank = calculated_rank
+
+            GroupRanking.objects.update_or_create(
+                group=group,
+                pair=pair,
+                defaults={
+                    "wins": data["wins"],
+                    "losses": data["losses"],
+                    "games_won": data["games_won"],
+                    "games_lost": data["games_lost"],
+                    "game_diff": data["game_diff"],
+                    "rank": rank,
+                }
+            )
 
 
 def delete_round_robin_score(match):

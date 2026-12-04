@@ -19,7 +19,9 @@ from django.db import DatabaseError, IntegrityError, connection
 from django.db.models import Q
 from django.db.models.signals import post_save
 from django.template import Context, Template
-from django.test import SimpleTestCase, TestCase, override_settings
+from django.test import (
+    SimpleTestCase, TestCase, TransactionTestCase, override_settings, skipUnlessDBFeature,
+)
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from pypdf import PdfReader
@@ -12034,6 +12036,66 @@ class ScheduleSlotApiTests(TestCase):
                     response.json(),
                     {"success": False, "error": "POSTで送信してください。"},
                 )
+
+
+class GroupRankingTransactionTests(TransactionTestCase):
+    def setUp(self):
+        tournament = Tournament.objects.create(name="順位ロックテスト", code="RANKLOCK")
+        category = Category.objects.create(tournament=tournament, name="一般")
+        stage = Stage.objects.create(
+            category=category, name="リーグ", stage_type=Stage.TYPE_LEAGUE,
+        )
+        self.group = Group.objects.create(category=category, stage=stage, name="A")
+        self.pairs = [
+            LeagueEntry.objects.create(
+                category=category, group=self.group,
+                pair_code=str(index + 1), display_order=index + 1,
+            )
+            for index in range(2)
+        ]
+        RoundRobinMatch.objects.create(
+            group=self.group, pair1=self.pairs[0], pair2=self.pairs[1],
+            pair1_games=3, pair2_games=1, completed=True,
+        )
+
+    @skipUnlessDBFeature("has_select_for_update")
+    def test_locks_group_before_reading_entries_or_matches(self):
+        with CaptureQueriesContext(connection) as queries:
+            update_group_ranking(self.group, reset_rank=True)
+
+        statements = [query["sql"].upper() for query in queries]
+        group_locks = [
+            index for index, sql in enumerate(statements)
+            if "FOR UPDATE" in sql and 'FROM "CORE_GROUP"' in sql
+        ]
+        self.assertTrue(group_locks)
+        ranking_reads = [
+            index for index, sql in enumerate(statements)
+            if sql.startswith("SELECT") and (
+                'FROM "CORE_LEAGUEENTRY"' in sql
+                or 'FROM "CORE_ROUNDROBINMATCH"' in sql
+            )
+        ]
+        self.assertTrue(ranking_reads)
+        self.assertLess(group_locks[0], min(ranking_reads))
+
+    def test_saves_rankings_when_called_from_autocommit(self):
+        self.assertTrue(connection.get_autocommit())
+        self.assertFalse(connection.in_atomic_block)
+
+        result = update_group_ranking(self.group, reset_rank=True)
+
+        self.assertIsNone(result)
+        self.assertTrue(connection.get_autocommit())
+        self.assertFalse(connection.in_atomic_block)
+        self.assertEqual(
+            list(GroupRanking.objects.filter(group=self.group).order_by(
+                "pair__display_order",
+            ).values_list(
+                "rank", "wins", "losses", "games_won", "games_lost", "game_diff",
+            )),
+            [(1, 1, 0, 3, 1, 2), (2, 0, 1, 1, 3, -2)],
+        )
 
 
 class GroupAutomaticRankingTests(TestCase):
