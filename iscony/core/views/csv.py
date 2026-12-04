@@ -15,6 +15,7 @@ import time
 from itertools import combinations
 
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
+from ..services.operations import stage_has_results
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction
@@ -1012,6 +1013,10 @@ def _schedule_import_block_errors(target_groups, target_brackets):
     return errors
 
 
+class _ParticipantImportBlocked(ValidationError):
+    """名簿の置換を拒否し、カテゴリ作成もロールバックする。"""
+
+
 def import_participants(request, tournament_code):
     """
     参加者CSVを取り込む。
@@ -1105,14 +1110,6 @@ def import_participants(request, tournament_code):
                     }
                 )
 
-            from ..services.draw_confirmation import participant_draw_confirmed
-            protected = Participant.objects.filter(category__tournament=tournament, category__name__in=category_names)
-            if any(participant_draw_confirmed(p) for p in protected):
-                return render(request, "core/import_participants.html", {
-                    "tournament": tournament, "form": form,
-                    "errors": ["確定したStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。必要なら確定を解除してください。"],
-                })
-
             if not category_names:
                 errors.append(
                     "取込対象の行がありません。"
@@ -1141,10 +1138,30 @@ def import_participants(request, tournament_code):
                         name__in=category_names
                     )
 
+                    participants = Participant.objects.filter(category__in=categories)
+                    stage_ids = set(
+                        LeagueEntry.objects.filter(participant__in=participants)
+                        .values_list("group__stage_id", flat=True)
+                    )
+                    stage_ids.update(
+                        TournamentEntry.objects.filter(participant__in=participants)
+                        .values_list("bracket__stage_id", flat=True)
+                    )
+                    stages = list(Stage.objects.filter(pk__in=stage_ids))
+                    guard_errors = []
+                    if any(stage_draw_confirmed(stage) for stage in stages):
+                        guard_errors.append(
+                            "確定したStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。必要なら確定を解除してください。"
+                        )
+                    if any(stage_has_results(stage) for stage in stages):
+                        guard_errors.append(
+                            "結果が入力されたStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。名簿の修正は参加者名簿の画面で行ってください。"
+                        )
+                    if guard_errors:
+                        raise _ParticipantImportBlocked(guard_errors)
+
                     # 取込対象カテゴリの参加者名簿をCSV内容で置き換える。
-                    Participant.objects.filter(
-                        category__in=categories
-                    ).delete()
+                    participants.delete()
 
                     next_display_order = {}
 
@@ -1195,6 +1212,10 @@ def import_participants(request, tournament_code):
                             org_values=org_values,
                         )
 
+            except _ParticipantImportBlocked as exc:
+                return render(request, "core/import_participants.html", {
+                    "tournament": tournament, "form": form, "errors": exc.messages,
+                })
             except (DatabaseError, ValidationError) as exc:
                 error_text = " / ".join(exc.messages) if isinstance(exc, ValidationError) else str(exc)
                 return render(request, "core/import_participants.html", {

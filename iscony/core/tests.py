@@ -13923,6 +13923,190 @@ class ImportParticipantsCsvTests(TestCase):
             )
         }
 
+    def _create_assigned_match(self, stage_type):
+        category = Category.objects.create(
+            tournament=self.tournament, name=stage_type,
+        )
+        stage = Stage.objects.create(
+            category=category, name="未確定Stage", stage_type=stage_type,
+        )
+        participants = [
+            Participant.objects.create(
+                category=category, entry_code=str(number),
+                player1_name=f"元の選手{number}",
+            )
+            for number in (1, 2)
+        ]
+        if stage_type == Stage.TYPE_LEAGUE:
+            group = Group.objects.create(category=category, stage=stage, name="A")
+            entries = [
+                LeagueEntry.objects.create(
+                    category=category, group=group, participant=participant,
+                    pair_code=participant.entry_code,
+                )
+                for participant in participants
+            ]
+            match = RoundRobinMatch.objects.create(
+                group=group, pair1=entries[0], pair2=entries[1],
+            )
+        else:
+            bracket = TournamentBracket.objects.create(
+                category=category, stage=stage, name="本戦",
+            )
+            entries = [
+                TournamentEntry.objects.create(
+                    bracket=bracket, participant=participant,
+                    pair_code=participant.entry_code, display_order=number,
+                )
+                for number, participant in enumerate(participants, start=1)
+            ]
+            match = TournamentMatch.objects.create(
+                bracket=bracket, round_number=1, match_number=1,
+                pair1=entries[0], pair2=entries[1],
+            )
+        return stage, entries, match
+
+    def _replacement_csv(self, category_name):
+        return (
+            "category,entry_code,player1_name,player2_name\n"
+            f"{category_name},NEW,新選手1,新選手2\n"
+            "新カテゴリ,NEW2,別選手1,別選手2\n"
+        )
+
+    def _assert_guard_preserves_roster(self, stage, entries, match, expected_errors):
+        models = (
+            Category, Participant, ParticipantOrganizationValue,
+            TournamentOrganizationField, LeagueEntry, TournamentEntry,
+            RoundRobinMatch, TournamentMatch,
+        )
+        before = {
+            model: list(model.objects.order_by("pk").values())
+            for model in models
+        }
+        response = self._post_csv(self._replacement_csv(stage.category.name))
+
+        self.assertTemplateUsed(response, "core/import_participants.html")
+        self.assertEqual(response.context["errors"], expected_errors)
+        for error in expected_errors:
+            self.assertContains(response, error)
+        for model in models:
+            self.assertEqual(list(model.objects.order_by("pk").values()), before[model])
+        self.assertFalse(Category.objects.filter(
+            tournament=self.tournament, name="新カテゴリ",
+        ).exists())
+        for entry in entries:
+            participant_id = entry.participant_id
+            entry.refresh_from_db()
+            self.assertEqual(entry.participant_id, participant_id)
+        scores = (match.pair1_games, match.pair2_games)
+        match.refresh_from_db()
+        self.assertEqual((match.pair1_games, match.pair2_games), scores)
+
+    results_guard_error = (
+        "結果が入力されたStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。"
+        "名簿の修正は参加者名簿の画面で行ってください。"
+    )
+    confirmed_guard_error = (
+        "確定したStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。"
+        "必要なら確定を解除してください。"
+    )
+
+    def test_unconfirmed_league_results_block_replacement(self):
+        stage, entries, match = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        self.assertIsNone(stage.draw_confirmed_at)
+        for scores in (
+            {"pair1_games": 4, "pair2_games": 1},
+            {"pair1_games": 0, "pair2_games": None},
+            {"pair1_games": None, "pair2_games": 0},
+            {"pair1_games": None, "pair2_games": None, "completed": True},
+        ):
+            with self.subTest(scores=scores):
+                for field, value in scores.items():
+                    setattr(match, field, value)
+                match.save()
+                self._assert_guard_preserves_roster(
+                    stage, entries, match, [self.results_guard_error],
+                )
+
+    def test_unconfirmed_tournament_results_block_replacement(self):
+        stage, entries, match = self._create_assigned_match(Stage.TYPE_TOURNAMENT)
+        self.assertIsNone(stage.draw_confirmed_at)
+        for scores in ((4, 1), (0, None), (None, 0)):
+            with self.subTest(scores=scores):
+                match.pair1_games, match.pair2_games = scores
+                match.save()
+                self._assert_guard_preserves_roster(
+                    stage, entries, match, [self.results_guard_error],
+                )
+
+    def test_confirmed_guard_rolls_back_new_category_with_or_without_results(self):
+        from django.utils import timezone
+
+        for stage_type in (Stage.TYPE_LEAGUE, Stage.TYPE_TOURNAMENT):
+            stage, entries, match = self._create_assigned_match(stage_type)
+            stage.draw_confirmed_at = timezone.now()
+            stage.save(update_fields=["draw_confirmed_at"])
+            for has_results in (False, True):
+                with self.subTest(stage_type=stage_type, has_results=has_results):
+                    expected_errors = [self.confirmed_guard_error]
+                    if has_results:
+                        match.pair1_games = 1
+                        match.save()
+                        expected_errors.append(self.results_guard_error)
+                    self._assert_guard_preserves_roster(
+                        stage, entries, match, expected_errors,
+                    )
+
+    def test_unconfirmed_without_results_replaces_roster_and_checks_stage_once(self):
+        from unittest.mock import patch
+        from .services.operations import stage_has_results
+
+        for stage_type in (Stage.TYPE_LEAGUE, Stage.TYPE_TOURNAMENT):
+            with self.subTest(stage_type=stage_type):
+                stage, entries, match = self._create_assigned_match(stage_type)
+                original_ids = [entry.participant_id for entry in entries]
+                with patch("core.views.csv.stage_has_results", wraps=stage_has_results) as check:
+                    response = self._post_csv(self._replacement_csv(stage.category.name))
+                self.assertEqual(response.status_code, 302)
+                check.assert_called_once_with(stage)
+                self.assertFalse(Participant.objects.filter(pk__in=original_ids).exists())
+                participant = Participant.objects.get(category=stage.category)
+                self.assertEqual((participant.entry_code, participant.player1_name), ("NEW", "新選手1"))
+                for entry in entries:
+                    entry.refresh_from_db()
+                    self.assertIsNone(entry.participant_id)
+                match.refresh_from_db()
+                self.assertIsNone(match.pair1_games)
+                self.assertIsNone(match.pair2_games)
+
+    def test_results_without_assigned_participants_do_not_block_replacement(self):
+        for stage_type in (Stage.TYPE_LEAGUE, Stage.TYPE_TOURNAMENT):
+            with self.subTest(stage_type=stage_type):
+                stage, entries, match = self._create_assigned_match(stage_type)
+                for entry in entries:
+                    entry.participant = None
+                    entry.save(update_fields=["participant"])
+                match.pair1_games = 1
+                match.save()
+                response = self._post_csv(self._replacement_csv(stage.category.name))
+                self.assertEqual(response.status_code, 302)
+
+    def test_results_in_category_outside_csv_do_not_block_replacement(self):
+        stage, entries, match = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        match.pair1_games = 1
+        match.save()
+        before = list(Participant.objects.filter(category=stage.category).order_by("pk").values())
+        response = self._post_csv(self._replacement_csv("別カテゴリ"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            list(Participant.objects.filter(category=stage.category).order_by("pk").values()),
+            before,
+        )
+        entries[0].refresh_from_db()
+        self.assertIsNotNone(entries[0].participant_id)
+        match.refresh_from_db()
+        self.assertEqual(match.pair1_games, 1)
+
     def test_missing_category_is_created_from_csv(self):
         response = self._post_csv(
             "category,entry_code,organization,player1_name,player2_name\n"
