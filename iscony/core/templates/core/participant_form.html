@@ -18,6 +18,12 @@
     </div>
 </div>
 
+{% if participant and participant.has_day_player_change %}
+    <div class="participant-impact-warning">
+        <p>この参加者には当日の選手変更があります。ここで直すのは登録した名簿の値で、当日の変更はそのまま残ります。当日の変更を解除するときは、選手変更の画面の解除ボタンを使ってください。</p>
+    </div>
+{% endif %}
+
 <form method="post" class="participant-form">
     {% csrf_token %}
 

@@ -86,8 +86,8 @@ def save_participant_organization_values(tournament, participant, org_values):
     """選手ごとの所属(original_value)を保存する。
 
     org_valuesは {"player1": {code: value, ...}, "player2": {code: value, ...}} の形。
-    値が空文字列なら、その選手のその項目の行を削除する
-    (既存の save_pair_organization_values と同じ、空なら行ごと消す挙動を踏襲)。
+    値が空文字列なら、当日の上書きがある行はoriginal_valueだけを空にし、
+    上書きのない行は削除する。
     """
 
     player_numbers = {
@@ -115,11 +115,13 @@ def save_participant_organization_values(tournament, participant, org_values):
                     },
                 )
             else:
-                ParticipantOrganizationValue.objects.filter(
+                values = ParticipantOrganizationValue.objects.filter(
                     participant=participant,
                     player_no=player_no,
                     field=field,
-                ).delete()
+                )
+                values.filter(current_value__isnull=False).update(original_value="")
+                values.filter(current_value__isnull=True).delete()
 
     participant.organization = (
         org_values.get("player1", {}).get("org1", "") or ""

@@ -26793,14 +26793,17 @@ class ParticipantManagementTests(TestCase):
             "第二クラブ修正",
         )
 
-    def test_edit_participant_resets_day_change_organization_values(self):
+    def test_edit_participant_preserves_day_changes(self):
         participant = Participant.objects.create(
             category=self.category,
             entry_code="E001",
             player1_name="参加者1A",
             player2_name="参加者1B",
             has_day_player_change=True,
+            current_player1_name="当日選手1A",
+            current_player1_short_name="当日1A",
             current_player2_name="当日選手1B",
+            current_player2_short_name="当日1B",
         )
         save_participant_organization_values(
             self.tournament,
@@ -26829,8 +26832,10 @@ class ParticipantManagementTests(TestCase):
                 },
             ),
             self._participant_post_data(
-                player1_org1="第一クラブ",
-                player2_org1="第二クラブ",
+                player1_name="修正選手1A",
+                player2_name="修正選手1B",
+                player1_org1="修正第一クラブ",
+                player2_org1="修正第二クラブ",
             ),
         )
 
@@ -26845,12 +26850,121 @@ class ParticipantManagementTests(TestCase):
             ),
         )
         participant.refresh_from_db()
-        self.assertFalse(participant.has_day_player_change)
-        self.assertFalse(
-            participant.organization_values.filter(
-                current_value__isnull=False,
-            ).exists()
+        self.assertTrue(participant.has_day_player_change)
+        self.assertEqual(participant.original_player1_name, "修正選手1A")
+        self.assertEqual(participant.original_player2_name, "修正選手1B")
+        self.assertEqual(participant.original_player1_short_name, "参1A")
+        self.assertEqual(participant.original_player2_short_name, "参1B")
+        self.assertEqual(participant.current_player1_name, "当日選手1A")
+        self.assertEqual(participant.current_player2_name, "当日選手1B")
+        self.assertEqual(participant.current_player1_short_name, "当日1A")
+        self.assertEqual(participant.current_player2_short_name, "当日1B")
+        self.assertEqual(participant.display_name, "当日選手1A・当日選手1B")
+        self.assertEqual(participant.short_name, "当日1A・当日1B")
+        self.assertEqual(participant.effective_organization, "当日第一クラブ・当日第二クラブ")
+        for player_no, original, current in (
+            (1, "修正第一クラブ", "当日第一クラブ"),
+            (2, "修正第二クラブ", "当日第二クラブ"),
+        ):
+            value = participant.organization_values.get(player_no=player_no, field__code="org1")
+            self.assertEqual(value.original_value, original)
+            self.assertEqual(value.current_value, current)
+
+    def test_edit_participant_blank_original_preserves_only_current_organizations(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001", player1_name="登録選手",
+            has_day_player_change=True, current_player1_name="当日選手",
         )
+        save_participant_organization_values(self.tournament, participant, {
+            "player1": {"org1": "登録所属", "org2": "削除する所属"},
+            "player2": {"org1": "空の当日値を持つ所属"},
+        })
+        participant.organization_values.filter(player_no=1, field__code="org1").update(current_value="当日所属")
+        participant.organization_values.filter(player_no=2, field__code="org1").update(current_value="")
+        response = self.client.post(
+            reverse("edit_participant", args=[self.tournament.code, self.category.pk, participant.pk]),
+            self._participant_post_data(),
+        )
+        self.assertEqual(response.status_code, 302)
+        participant.refresh_from_db()
+        values = participant.organization_values
+        value = values.get(player_no=1, field__code="org1")
+        self.assertEqual(value.original_value, "")
+        self.assertEqual(value.current_value, "当日所属")
+        self.assertEqual(participant.effective_player1_organization, "当日所属")
+        self.assertFalse(values.filter(field__code="org2").exists())
+        value = values.get(player_no=2, field__code="org1")
+        self.assertEqual(value.original_value, "")
+        self.assertEqual(value.current_value, "")
+
+    def test_day_player_change_rejects_short_name_without_name(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001", player1_name="登録選手",
+        )
+        url = reverse("edit_day_player_change", args=[self.tournament.code, self.category.pk, participant.pk])
+        for player_no in (1, 2):
+            for blank_name in ("", "   ", "　"):
+                with self.subTest(player_no=player_no, blank_name=blank_name):
+                    field = f"current_player{player_no}_short_name"
+                    response = self.client.post(url, {
+                        f"current_player{player_no}_name": blank_name, field: "当日略称",
+                        f"current_player{player_no}_org1": "保存されない所属",
+                    })
+                    self.assertEqual(response.status_code, 200)
+                    self.assertFormError(response.context["form"], field,
+                                         "略称だけを直すときは、参加者編集で行ってください。")
+                    participant.refresh_from_db()
+                    self.assertFalse(participant.has_day_player_change)
+                    for number in (1, 2):
+                        self.assertIsNone(getattr(participant, f"current_player{number}_name"))
+                        self.assertIsNone(getattr(participant, f"current_player{number}_short_name"))
+                    self.assertFalse(participant.organization_values.exists())
+
+    def test_day_player_change_accepts_names_and_short_names(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001", player1_name="登録選手",
+        )
+        url = reverse("edit_day_player_change", args=[self.tournament.code, self.category.pk, participant.pk])
+        response = self.client.post(url, {
+            "current_player1_name": "当日選手1", "current_player1_short_name": "当日1",
+            "current_player2_name": "当日選手2", "current_player2_short_name": "当日2",
+        })
+        self.assertEqual(response.status_code, 302)
+        participant.refresh_from_db()
+        self.assertTrue(participant.has_day_player_change)
+        self.assertEqual(participant.display_name, "当日選手1・当日選手2")
+        self.assertEqual(participant.short_name, "当日1・当日2")
+
+    def test_day_player_change_treats_whitespace_short_names_as_empty(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001", player1_name="登録選手",
+        )
+        response = self.client.post(
+            reverse("edit_day_player_change", args=[self.tournament.code, self.category.pk, participant.pk]),
+            {"current_player1_name": "   ", "current_player1_short_name": "　",
+             "current_player2_name": "　", "current_player2_short_name": "   "},
+        )
+        self.assertEqual(response.status_code, 302)
+        participant.refresh_from_db()
+        self.assertFalse(participant.has_day_player_change)
+        for field in ("current_player1_name", "current_player1_short_name",
+                      "current_player2_name", "current_player2_short_name"):
+            self.assertIsNone(getattr(participant, field))
+
+    def test_day_change_notice_only_on_changed_participant_edit(self):
+        notice = "この参加者には当日の選手変更があります。ここで直すのは登録した名簿の値で、当日の変更はそのまま残ります。当日の変更を解除するときは、選手変更の画面の解除ボタンを使ってください。"
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001", player1_name="登録選手",
+        )
+        url = reverse("edit_participant", args=[self.tournament.code, self.category.pk, participant.pk])
+        self.assertNotContains(self.client.get(url), notice)
+        participant.has_day_player_change = True
+        participant.current_player1_name = "当日選手"
+        participant.save()
+        self.assertContains(self.client.get(url), notice)
+        self.assertNotContains(self.client.get(reverse("add_participant", args=[
+            self.tournament.code, self.category.pk,
+        ])), notice)
 
     def test_edit_participant_get_shows_player_organization_initials(self):
         participant = Participant.objects.create(

@@ -61,6 +61,26 @@ class TournamentDayAdditionTests(TestCase):
         return {model.__name__: list(model.objects.order_by("pk").values()) for model in
                 (Stage, Participant, TournamentEntry, TournamentMatch, Schedule, AdvancementSource)}
 
+    def test_addition_form_creates_participant_without_day_changes(self):
+        from .views.tournament_day_addition import AdditionForm
+
+        bracket = self.bracket()
+        target = service.default_target(bracket)
+        form = AdditionForm(
+            {"player1_name": "追加選手", "target": target.pk},
+            stage=self.stage, bracket=bracket,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        participant = form.save(commit=False)
+        participant.entry_code = "NEW"
+        participant.save()
+        participant.refresh_from_db()
+        self.assertEqual(participant.original_player1_name, "追加選手")
+        self.assertFalse(participant.has_day_player_change)
+        for field in ("current_player1_name", "current_player1_short_name",
+                      "current_player2_name", "current_player2_short_name"):
+            self.assertIsNone(getattr(participant, field))
+
     def test_automatic_default_and_standard_shape(self):
         for count in (5, 12, 50):
             with self.subTest(count=count):

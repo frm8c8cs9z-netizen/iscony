@@ -118,6 +118,10 @@ class DayAdditionTests(TestCase):
         self.assertEqual(entry.participant.organization, "所属A")
         self.assertEqual(entry.participant.organization_values.filter(original_value="所属B").count(), 1)
         self.assertEqual(entry.participant.original_player1_short_name, "追加")
+        self.assertFalse(entry.participant.has_day_player_change)
+        for field in ("current_player1_name", "current_player1_short_name",
+                      "current_player2_name", "current_player2_short_name"):
+            self.assertIsNone(getattr(entry.participant, field))
         self.assertEqual([Group.objects.get(pk=g.pk).planned_slot_count for g in self.groups], [3, 4, 3])
         after = self.snapshot()
         for model, rows in before.items():

@@ -438,11 +438,6 @@ class ParticipantForm(forms.ModelForm):
         participant = super().save(commit=False)
         participant.original_player1_name = participant.player1_name
         participant.original_player2_name = participant.player2_name
-        participant.current_player1_name = None
-        participant.current_player1_short_name = None
-        participant.current_player2_name = None
-        participant.current_player2_short_name = None
-        participant.has_day_player_change = False
 
         if commit:
             participant.save()
@@ -516,6 +511,21 @@ class DayPlayerChangeForm(forms.ModelForm):
                     required=False,
                     initial=initials.get(player_key, {}).get(code, ""),
                 )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        for player_no in (1, 2):
+            name_field = f"current_player{player_no}_name"
+            short_name_field = f"current_player{player_no}_short_name"
+            if (
+                (cleaned_data.get(short_name_field) or "").strip()
+                and not (cleaned_data.get(name_field) or "").strip()
+            ):
+                self.add_error(
+                    short_name_field,
+                    "略称だけを直すときは、参加者編集で行ってください。",
+                )
+        return cleaned_data
 
     def organization_values(self):
         result = {"player1": {}, "player2": {}}

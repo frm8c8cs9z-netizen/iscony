@@ -818,7 +818,6 @@ def edit_participant(request, code, category_id, participant_id):
                 participant,
                 form.organization_values(),
             )
-            participant.organization_values.update(current_value=None)
             messages.success(
                 request,
                 f"{participant.entry_code} を更新しました。",
