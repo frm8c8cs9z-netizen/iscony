@@ -26551,6 +26551,65 @@ class ParticipantManagementTests(TestCase):
         self.assertContains(response, "選手1 当日の氏名")
         self.assertContains(response, "選手2 当日の氏名")
 
+    def test_day_player_change_effective_short_names(self):
+        cases = [
+            ({}, ("山田", "鈴木")),
+            ({"has_day_player_change": True}, ("山田", "鈴木")),
+            ({"has_day_player_change": True,
+              "current_player1_name": "佐藤 一郎"}, ("佐藤", "鈴木")),
+            ({"has_day_player_change": True,
+              "current_player1_name": "佐藤 一郎",
+              "current_player1_short_name": "サトウ"}, ("サトウ", "鈴木")),
+            ({"has_day_player_change": True,
+              "current_player2_name": "佐藤 一郎"}, ("山田", "佐藤")),
+            ({"has_day_player_change": True,
+              "current_player2_name": "佐藤 一郎",
+              "current_player2_short_name": "サトウ"}, ("山田", "サトウ")),
+            ({"has_day_player_change": True,
+              "current_player1_name": "佐藤 一郎",
+              "current_player1_short_name": ""}, ("佐藤 一郎", "鈴木")),
+            ({"has_day_player_change": True,
+              "current_player2_name": "佐藤 一郎",
+              "current_player2_short_name": ""}, ("山田", "佐藤 一郎")),
+        ]
+        for changes, expected in cases:
+            with self.subTest(changes=changes):
+                participant = Participant(
+                    player1_name="山田 太郎", original_player1_short_name="山田",
+                    player2_name="鈴木 次郎", original_player2_short_name="鈴木",
+                    **changes,
+                )
+                self.assertEqual(participant.effective_player1_short_name, expected[0])
+                self.assertEqual(participant.effective_player2_short_name, expected[1])
+
+                participant.has_day_player_change = False
+                participant.current_player1_name = None
+                participant.current_player1_short_name = None
+                participant.current_player2_name = None
+                participant.current_player2_short_name = None
+                self.assertEqual(participant.effective_player1_short_name, "山田")
+                self.assertEqual(participant.effective_player2_short_name, "鈴木")
+
+    def test_day_player_change_post_uses_new_name_for_blank_short_name(self):
+        participant = Participant.objects.create(
+            category=self.category, entry_code="E001",
+            player1_name="山田 太郎", original_player1_short_name="山田",
+            player2_name="鈴木 次郎", original_player2_short_name="鈴木",
+        )
+        response = self.client.post(
+            reverse("edit_day_player_change", args=[
+                self.tournament.code, self.category.pk, participant.pk,
+            ]),
+            {"current_player1_name": "佐藤 一郎", "current_player1_short_name": "",
+             "current_player2_name": "", "current_player2_short_name": ""},
+        )
+        self.assertEqual(response.status_code, 302)
+        participant.refresh_from_db()
+        self.assertTrue(participant.has_day_player_change)
+        self.assertIsNone(participant.current_player1_short_name)
+        self.assertEqual(participant.effective_player1_short_name, "佐藤")
+        self.assertEqual(participant.effective_player2_short_name, "鈴木")
+
     def test_day_player_change_save_normalizes_blank_fields_to_none(self):
         participant = Participant.objects.create(
             category=self.category,

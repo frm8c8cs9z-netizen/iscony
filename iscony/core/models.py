@@ -773,6 +773,12 @@ class Participant(models.Model):
                 or self.effective_player1_name
             )
 
+        if (
+            self.has_day_player_change
+            and self.current_player1_name is not None
+        ):
+            return self._fallback_short_name(self.effective_player1_name)
+
         return (
             self.original_player1_short_name
             or self._fallback_short_name(self.effective_player1_name)
@@ -788,6 +794,12 @@ class Participant(models.Model):
                 self.current_player2_short_name
                 or self.effective_player2_name
             )
+
+        if (
+            self.has_day_player_change
+            and self.current_player2_name is not None
+        ):
+            return self._fallback_short_name(self.effective_player2_name)
 
         return (
             self.original_player2_short_name
