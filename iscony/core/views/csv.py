@@ -67,6 +67,8 @@ STAGE_SLOT_REQUIRED_COLUMNS = {
 }
 
 STAGE_REIMPORT_SESSION_KEY = "stage_reimport_pending"
+PARTICIPANT_REIMPORT_SESSION_KEY = "participant_reimport_pending"
+PARTICIPANT_REIMPORT_MAX_AGE = 30 * 60
 SCHEDULE_REIMPORT_SESSION_KEY = "schedule_reimport_pending"
 SCHEDULE_REIMPORT_MAX_AGE = 30 * 60
 
@@ -1017,7 +1019,47 @@ class _ParticipantImportBlocked(ValidationError):
     """名簿の置換を拒否し、カテゴリ作成もロールバックする。"""
 
 
+def _participant_reimport_warnings(participants):
+    """置換で外れる枠をStage単位（Stageなしは組単位）にまとめる。"""
+    counts = {}
+    for model, relation in ((LeagueEntry, "group"), (TournamentEntry, "bracket")):
+        entries = model.objects.filter(participant__in=participants).select_related(
+            f"{relation}__stage__category", f"{relation}__category",
+        ).order_by("pk")
+        for entry in entries:
+            container = getattr(entry, relation)
+            stage = container.stage
+            key = ("stage", stage.pk) if stage else (relation, container.pk)
+            label = (
+                f"{stage.category.name} {stage.name}" if stage
+                else f"{container.category.name} {container.name}"
+            )
+            if key not in counts:
+                counts[key] = [label, 0]
+            counts[key][1] += 1
+    warnings = [f"{label}：{count}枠" for label, count in counts.values()]
+    referee_count = Schedule.objects.filter(referee_participant__in=participants).count()
+    if referee_count:
+        warnings.append(f"審判の直接指定：{referee_count}件")
+    return warnings
+
+
 def import_participants(request, tournament_code):
+    # 確認送信は、検証・ガード・保存のどの経路で終了しても一時データを破棄する。
+    confirm_token = request.POST.get("reimport_confirm_token", "")
+    if request.GET.get("discard_participant_reimport") == "1":
+        _clear_stage_reimport_upload(request, PARTICIPANT_REIMPORT_SESSION_KEY)
+        return redirect("import_participants", tournament_code=tournament_code)
+    if request.method == "POST" and not confirm_token:
+        _clear_stage_reimport_upload(request, PARTICIPANT_REIMPORT_SESSION_KEY)
+    try:
+        return _import_participants(request, tournament_code)
+    finally:
+        if confirm_token:
+            _clear_stage_reimport_upload(request, PARTICIPANT_REIMPORT_SESSION_KEY)
+
+
+def _import_participants(request, tournament_code):
     """
     参加者CSVを取り込む。
 
@@ -1040,10 +1082,27 @@ def import_participants(request, tournament_code):
 
         if form.is_valid():
 
-            csv_file = request.FILES["file"]
+            confirm_token = form.cleaned_data.get("reimport_confirm_token", "")
+            csv_path = ""
+            if confirm_token:
+                pending = request.session.get(PARTICIPANT_REIMPORT_SESSION_KEY, {})
+                csv_path = _stage_reimport_temp_path(
+                    request, confirm_token, PARTICIPANT_REIMPORT_SESSION_KEY,
+                )
+                if (not csv_path or pending.get("tournament_id") != tournament.id
+                        or time.time() - pending.get("created_at", 0) > PARTICIPANT_REIMPORT_MAX_AGE):
+                    return render(request, "core/import_participants.html", {
+                        "tournament": tournament, "form": CSVUploadForm(),
+                        "errors": ["再取込用の一時データが見つかりません。"],
+                    })
 
             try:
-                reader, rows = _read_csv_rows(csv_file, "participants")
+                if confirm_token:
+                    with open(csv_path, "rb") as csv_file:
+                        reader, rows = _read_csv_rows(csv_file, "participants")
+                else:
+                    csv_file = request.FILES["file"]
+                    reader, rows = _read_csv_rows(csv_file, "participants")
             except (ValueError, UnicodeError, csv.Error) as exc:
                 return render(request, "core/import_participants.html", {
                     "tournament": tournament, "form": form, "errors": [str(exc)],
@@ -1126,13 +1185,6 @@ def import_participants(request, tournament_code):
                 )
             try:
                 with transaction.atomic():
-                    # 参加者CSVはカテゴリ作成の入口として扱う。
-                    for category_name in category_names:
-                        Category.objects.get_or_create(
-                            tournament=tournament,
-                            name=category_name
-                        )
-
                     categories = Category.objects.filter(
                         tournament=tournament,
                         name__in=category_names
@@ -1155,10 +1207,32 @@ def import_participants(request, tournament_code):
                         )
                     if any(stage_has_results(stage) for stage in stages):
                         guard_errors.append(
-                            "結果が入力されたStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。名簿の修正は参加者名簿の画面で行ってください。"
+                            "結果が入力されたStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。名簿の修正は参加者名簿の画面で行ってください。取り込み直す場合は、先に結果を削除してください。"
                         )
                     if guard_errors:
                         raise _ParticipantImportBlocked(guard_errors)
+
+                    if not confirm_token:
+                        warnings = _participant_reimport_warnings(participants)
+                        if warnings:
+                            csv_file.seek(0)
+                            token = _store_stage_reimport_upload(
+                                request, csv_file, PARTICIPANT_REIMPORT_SESSION_KEY,
+                            )
+                            pending = request.session[PARTICIPANT_REIMPORT_SESSION_KEY]
+                            pending.update(tournament_id=tournament.id, created_at=time.time())
+                            request.session.modified = True
+                            return render(request, "core/import_participants.html", {
+                                "tournament": tournament, "form": form,
+                                "warnings": warnings, "warning_token": token,
+                            })
+
+                    # 参加者CSVはカテゴリ作成の入口として扱う。
+                    for category_name in category_names:
+                        Category.objects.get_or_create(
+                            tournament=tournament,
+                            name=category_name
+                        )
 
                     # 取込対象カテゴリの参加者名簿をCSV内容で置き換える。
                     participants.delete()

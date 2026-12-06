@@ -13987,6 +13987,8 @@ class ImportParticipantsCsvTests(TestCase):
 
         self.assertTemplateUsed(response, "core/import_participants.html")
         self.assertEqual(response.context["errors"], expected_errors)
+        self.assertNotIn("warning_token", response.context)
+        self.assertNotIn("participant_reimport_pending", self.client.session)
         for error in expected_errors:
             self.assertContains(response, error)
         for model in models:
@@ -14005,6 +14007,7 @@ class ImportParticipantsCsvTests(TestCase):
     results_guard_error = (
         "結果が入力されたStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。"
         "名簿の修正は参加者名簿の画面で行ってください。"
+        "取り込み直す場合は、先に結果を削除してください。"
     )
     confirmed_guard_error = (
         "確定したStageに割り付けた参加者がいるため、名簿を置き換えるCSV取込はできません。"
@@ -14057,7 +14060,24 @@ class ImportParticipantsCsvTests(TestCase):
                         stage, entries, match, expected_errors,
                     )
 
-    def test_unconfirmed_without_results_replaces_roster_and_checks_stage_once(self):
+    def _pending_upload(self):
+        pending = self.client.session["participant_reimport_pending"]
+        self.addCleanup(lambda: os.path.exists(pending["path"]) and os.unlink(pending["path"]))
+        return pending
+
+    def _confirm_upload(self, token):
+        return self.client.post(
+            reverse("import_participants", kwargs={"tournament_code": self.tournament.code}),
+            {"reimport_confirm_token": token},
+        )
+
+    def _roster_state(self):
+        return {
+            model: list(model.objects.order_by("pk").values())
+            for model in (Category, Participant, LeagueEntry, TournamentEntry, Schedule)
+        }
+
+    def test_unconfirmed_without_results_confirms_then_replaces_roster(self):
         from unittest.mock import patch
         from .services.operations import stage_has_results
 
@@ -14065,10 +14085,23 @@ class ImportParticipantsCsvTests(TestCase):
             with self.subTest(stage_type=stage_type):
                 stage, entries, match = self._create_assigned_match(stage_type)
                 original_ids = [entry.participant_id for entry in entries]
+                before = self._roster_state()
                 with patch("core.views.csv.stage_has_results", wraps=stage_has_results) as check:
                     response = self._post_csv(self._replacement_csv(stage.category.name))
-                self.assertEqual(response.status_code, 302)
+                self.assertEqual(response.status_code, 200)
+                self.assertContains(response, f"{stage.category.name} {stage.name}：2枠")
+                self.assertContains(response, "この取込で、次の枠の割り当てが外れます。")
+                self.assertEqual(self._roster_state(), before)
                 check.assert_called_once_with(stage)
+                pending = self._pending_upload()
+                self.assertEqual(response.context["warning_token"], pending["token"])
+                self.assertTrue(os.path.exists(pending["path"]))
+                with patch("core.views.csv.stage_has_results", wraps=stage_has_results) as check:
+                    response = self._confirm_upload(pending["token"])
+                check.assert_called_once_with(stage)
+                self.assertEqual(response.status_code, 302)
+                self.assertFalse(os.path.exists(pending["path"]))
+                self.assertNotIn("participant_reimport_pending", self.client.session)
                 self.assertFalse(Participant.objects.filter(pk__in=original_ids).exists())
                 participant = Participant.objects.get(category=stage.category)
                 self.assertEqual((participant.entry_code, participant.player1_name), ("NEW", "新選手1"))
@@ -14078,6 +14111,139 @@ class ImportParticipantsCsvTests(TestCase):
                 match.refresh_from_db()
                 self.assertIsNone(match.pair1_games)
                 self.assertIsNone(match.pair2_games)
+
+    def test_invalid_expired_and_missing_upload_tokens_preserve_roster(self):
+        from .views.csv import PARTICIPANT_REIMPORT_MAX_AGE
+        import time
+
+        stage, entries, match = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        for failure in ("invalid", "expired", "missing", "wrong_tournament"):
+            with self.subTest(failure=failure):
+                self._post_csv(self._replacement_csv(stage.category.name))
+                pending = self._pending_upload()
+                token = pending["token"]
+                if failure == "invalid":
+                    token = "invalid-token"
+                elif failure == "missing":
+                    os.unlink(pending["path"])
+                else:
+                    session = self.client.session
+                    if failure == "expired":
+                        session["participant_reimport_pending"]["created_at"] = (
+                            time.time() - PARTICIPANT_REIMPORT_MAX_AGE - 1
+                        )
+                    else:
+                        session["participant_reimport_pending"]["tournament_id"] = -1
+                    session.save()
+                before = self._roster_state()
+                response = self._confirm_upload(token)
+                self.assertContains(response, "再取込用の一時データが見つかりません。")
+                self.assertEqual(self._roster_state(), before)
+                self.assertFalse(os.path.exists(pending["path"]))
+                self.assertNotIn("participant_reimport_pending", self.client.session)
+        response = self._confirm_upload("no-session")
+        self.assertContains(response, "再取込用の一時データが見つかりません。")
+
+    def test_results_or_confirmation_added_after_warning_block_replacement(self):
+        from django.utils import timezone
+
+        for stage_type in (Stage.TYPE_LEAGUE, Stage.TYPE_TOURNAMENT):
+            stage, entries, match = self._create_assigned_match(stage_type)
+            for guard in ("results", "confirmed"):
+                with self.subTest(stage_type=stage_type, guard=guard):
+                    self._post_csv(self._replacement_csv(stage.category.name))
+                    pending = self._pending_upload()
+                    if guard == "results":
+                        match.pair1_games = 1
+                        match.save()
+                        error = self.results_guard_error
+                    else:
+                        stage.draw_confirmed_at = timezone.now()
+                        stage.save()
+                        error = self.confirmed_guard_error
+                    before = self._roster_state()
+                    response = self._confirm_upload(pending["token"])
+                    self.assertEqual(response.context["errors"], [error])
+                    self.assertEqual(self._roster_state(), before)
+                    self.assertNotIn("warning_token", response.context)
+                    self.assertFalse(os.path.exists(pending["path"]))
+                    self.assertNotIn("participant_reimport_pending", self.client.session)
+                    match.pair1_games = None
+                    match.save()
+                    stage.draw_confirmed_at = None
+                    stage.save()
+
+    def test_warning_lists_each_stage_and_containers_without_stage(self):
+        league, league_entries, _ = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        tournament, tournament_entries, _ = self._create_assigned_match(Stage.TYPE_TOURNAMENT)
+        group = Group.objects.create(category=league.category, name="Stageなしリーグ")
+        LeagueEntry.objects.create(
+            category=league.category, group=group, pair_code="X",
+            participant=league_entries[0].participant,
+        )
+        bracket = TournamentBracket.objects.create(category=tournament.category, name="Stageなし本戦")
+        TournamentEntry.objects.create(
+            bracket=bracket, pair_code="X", display_order=1,
+            participant=tournament_entries[0].participant,
+        )
+        content = self._replacement_csv(league.category.name) + f"{tournament.category.name},T,選手1,選手2\n"
+        before = self._roster_state()
+        response = self._post_csv(content)
+        self._pending_upload()
+        for label in (f"{league.category.name} {league.name}：2枠",
+                      f"{tournament.category.name} {tournament.name}：2枠",
+                      f"{league.category.name} {group.name}：1枠",
+                      f"{tournament.category.name} {bracket.name}：1枠"):
+            self.assertContains(response, label)
+        self.assertEqual(self._roster_state(), before)
+
+    def test_direct_referee_assignment_warning_and_cleanup(self):
+        stage, entries, match = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        block = ScheduleBlock.objects.create(tournament=self.tournament, name="本日程")
+        court = Court.objects.create(tournament=self.tournament, name="1")
+        schedule = Schedule.objects.create(
+            schedule_block=block, court=court, order=1, round_robin_match=match,
+            referee_participant=entries[0].participant,
+        )
+        before = self._roster_state()
+        response = self._post_csv(self._replacement_csv(stage.category.name))
+        self.assertContains(response, "審判の直接指定：1件")
+        self.assertEqual(self._roster_state(), before)
+        pending = self._pending_upload()
+        response = self._confirm_upload(pending["token"])
+        self.assertEqual(response.status_code, 302)
+        schedule.refresh_from_db()
+        self.assertIsNone(schedule.referee_participant_id)
+
+    def test_cancel_removes_pending_upload_without_changing_roster(self):
+        stage, _, _ = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        before = self._roster_state()
+        self._post_csv(self._replacement_csv(stage.category.name))
+        pending = self._pending_upload()
+        response = self.client.get(
+            reverse("import_participants", kwargs={"tournament_code": self.tournament.code}),
+            {"discard_participant_reimport": "1"},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(os.path.exists(pending["path"]))
+        self.assertNotIn("participant_reimport_pending", self.client.session)
+        self.assertEqual(self._roster_state(), before)
+
+    def test_confirmation_revalidates_saved_csv_and_cleans_up_on_error(self):
+        stage, _, _ = self._create_assigned_match(Stage.TYPE_LEAGUE)
+        for content, error in (
+            ("category,entry_code\n", "CSVに必要な列がありません"),
+            ("category,entry_code,player1_name,player2_name\n,NEW,A,B\n", "が空です"),
+        ):
+            self._post_csv(self._replacement_csv(stage.category.name))
+            pending = self._pending_upload()
+            Path(pending["path"]).write_text(content)
+            before = self._roster_state()
+            response = self._confirm_upload(pending["token"])
+            self.assertContains(response, error)
+            self.assertEqual(self._roster_state(), before)
+            self.assertFalse(os.path.exists(pending["path"]))
+            self.assertNotIn("participant_reimport_pending", self.client.session)
 
     def test_results_without_assigned_participants_do_not_block_replacement(self):
         for stage_type in (Stage.TYPE_LEAGUE, Stage.TYPE_TOURNAMENT):

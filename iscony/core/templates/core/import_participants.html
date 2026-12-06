@@ -21,6 +21,7 @@
 
     <p>
         CSVに含まれるカテゴリの参加者名簿を、CSVの内容で置き換えます。
+        組み合わせを作った後に取り込み直すと、枠の割り当てが外れます（取り込む前に確認を表示します）。組み合わせを作った後の誤字の修正は、参加者名簿の画面で行ってください。
         CSVに含まれないカテゴリの参加者は変更しません。
         大会に存在しないカテゴリ名は自動的に作成します。
         組み合わせ確定または結果入力済みのStageに割り付けた参加者がいるカテゴリは、取り込めません。
@@ -74,6 +75,25 @@
     </ul>
 {% endif %}
 
+{% if warning_token %}
+    <div class="reimport-warning-overlay">
+        <div class="reimport-warning-panel">
+            <h3>参加者CSVを取り込み直しますか</h3>
+            <p>この取込で、次の枠の割り当てが外れます。取込後、組み合わせを作り直す必要があります。</p>
+            <ul>
+                {% for warning in warnings %}
+                    <li>{{ warning }}</li>
+                {% endfor %}
+            </ul>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="reimport_confirm_token" value="{{ warning_token }}">
+                <button type="submit">取り込む</button>
+                <a href="?discard_participant_reimport=1" style="margin-left: 12px;">やめる</a>
+            </form>
+        </div>
+    </div>
+{% else %}
 <form method="post" enctype="multipart/form-data">
 
     {% csrf_token %}
@@ -85,5 +105,6 @@
     </button>
 
 </form>
+{% endif %}
 
 {% endblock %}
