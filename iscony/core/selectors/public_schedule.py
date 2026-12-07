@@ -32,7 +32,7 @@ def annotate_public_schedule(block_tables):
                 if schedule.is_ghost or schedule.public_result_entered:
                     continue
                 pending = pending_by_court.get(schedule.court_id, 0)
-                schedule.public_progress = ("now", "next")[pending] if pending < 2 else ""
+                schedule.public_progress = ("now", "next", "after_next")[pending] if pending < 3 else ""
                 schedule.public_ahead = pending
                 pending_by_court[schedule.court_id] = pending + 1
                 block_table["public_has_current"] = True

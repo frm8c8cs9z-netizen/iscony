@@ -158,6 +158,44 @@
         margin-top: 6px;
     }
 
+    #public-schedule-courts-panel { min-width: 0; max-width: 100%; }
+    #public-schedule-courts-panel[hidden] { display: none; }
+    .public-courts-layout { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .public-courts-layout button {
+        font: inherit; min-height: 44px; padding: 8px 16px;
+        border: 1px solid #b8c7dc; border-radius: 4px; background: #fff; color: #1565c0;
+        cursor: pointer;
+    }
+    .public-courts-layout button[aria-pressed="true"] { background: #1565c0; color: #fff; }
+    .public-courts-block { min-width: 0; margin-bottom: 16px; }
+    .public-courts-block > summary { padding: 12px 0; font-weight: bold; cursor: pointer; }
+    .public-courts-cards {
+        display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+        gap: 12px; min-width: 0;
+    }
+    #public-schedule-courts-panel[data-layout="scroll"] .public-courts-cards {
+        grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 240px;
+        overflow-x: auto; padding-bottom: 8px;
+    }
+    .public-courts-card {
+        min-width: 0; border: 1px solid #d8e0ea; border-radius: 4px;
+        padding: 12px; overflow-wrap: anywhere;
+    }
+    .public-courts-card h3 { margin: 0; color: #1565c0; font-size: 1.2rem; }
+    .public-courts-match { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e6eaf0; }
+    .public-courts-match-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: bold; }
+    .public-courts-card .public-progress-badge {
+        display: inline-block; margin: 0; padding: 2px 8px; border-radius: 4px;
+        background: #1565c0; color: #fff;
+    }
+    .public-courts-card .public-progress-badge-next { background: #e6f1ff; color: #15579c; }
+    .public-courts-card .public-progress-badge-after_next { background: #f0f2f5; color: #596579; }
+    .public-courts-pairs { margin-top: 6px; line-height: 1.4; }
+    .public-courts-pair, .public-courts-vs { display: block; }
+    .public-courts-vs { color: #667085; font-size: 0.75rem; }
+    .public-courts-context { margin-top: 4px; color: #667085; font-size: 0.8rem; }
+    .public-courts-finished { color: #667085; }
+
     @media (max-width: 640px) {
         .public-schedule-nav a {
             flex: 1 1 100%;
@@ -218,7 +256,15 @@
 <div id="public-schedule-tabs" role="group" aria-label="表示の切り替え" hidden>
     <button type="button" data-public-tab="map" aria-pressed="true">マップ</button>
     <button type="button" data-public-tab="detail" aria-pressed="false">詳細</button>
+    <button type="button" data-public-tab="courts" aria-pressed="false">コート別</button>
 </div>
+<section id="public-schedule-courts-panel" hidden aria-label="コート別">
+    <div class="public-courts-layout" role="group" aria-label="コートの並べ方">
+        <button type="button" data-courts-layout="wrap" aria-pressed="true">折り返す</button>
+        <button type="button" data-courts-layout="scroll" aria-pressed="false">横に並べる</button>
+    </div>
+    <div id="public-schedule-courts-blocks"></div>
+</section>
 <section id="public-schedule-map" hidden aria-label="全日程のマップ">
     <div class="public-map-search">
         <label for="public-map-number">番号で探す</label>

@@ -16,13 +16,14 @@ class PublicScheduleProgressTests(SimpleTestCase):
         return {"table": [{"order": s.order, "cells": [s]} for s in schedules]}
 
     def test_skip_scores_finished_and_ghosts_and_ignore_called_started(self):
-        rows = [self.row(i) for i in range(1, 7)]
+        rows = [self.row(i) for i in range(1, 8)]
         rows[0].finished = True
         rows[1].match_has_score = True
         rows[2].is_ghost = True
         rows[3].called = rows[3].started = True
         annotate_public_schedule([self.block(list(reversed(rows)))])
-        self.assertEqual([s.public_progress for s in rows], ["", "", "", "now", "next", ""])
+        self.assertEqual([s.public_progress for s in rows], ["", "", "", "now", "next", "after_next", ""])
+        self.assertEqual([s.public_ahead for s in rows], [None, None, None, 0, 1, 2, 3])
         self.assertTrue(rows[0].public_result_entered)
         self.assertTrue(rows[1].public_result_entered)
 
@@ -50,6 +51,18 @@ class PublicScheduleProgressTests(SimpleTestCase):
         self.assertEqual([s.public_progress for s in (a1, b1, later1)], ["now"] * 3)
         self.assertEqual([s.public_progress for s in (a2, b2, later2)], ["next"] * 3)
 
+    def test_three_pending_matches_per_court_and_block(self):
+        blocks = [self.block([self.row(order, court=court)
+                             for order in reversed(range(1, 5)) for court in (1, 2)])
+                  for _ in range(2)]
+        annotate_public_schedule(blocks)
+        for block in blocks:
+            for court in (1, 2):
+                rows = sorted((row["cells"][0] for row in block["table"]
+                               if row["cells"][0].court_id == court), key=lambda row: row.order)
+                self.assertEqual([s.public_progress for s in rows], ["now", "next", "after_next", ""])
+                self.assertEqual([s.public_ahead for s in rows], [0, 1, 2, 3])
+
 
 @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
 class PublicScheduleMobileTests(TestCase):
@@ -71,6 +84,86 @@ class PublicScheduleMobileTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user(username="mobile-operator"))
         self.assertNotContains(self.client.get(self.urls["schedule"]), 'name="viewport"')
         self.assertNotContains(self.client.get(self.urls["overview"]), 'name="viewport"')
+
+    def test_courts_container_and_third_progress_in_html(self):
+        self._add_pairs_and_matches(2)
+        response = self.client.get(self.urls["public_schedule"])
+        for marker in ('data-public-tab="courts"', 'id="public-schedule-courts-panel"',
+                       'data-courts-layout="wrap"', 'data-courts-layout="scroll"',
+                       'data-progress="after_next"'):
+            self.assertContains(response, marker)
+
+    def test_playwright_courts_layout_and_mobile_progress(self):
+        import re
+        from pathlib import Path
+        from django.conf import settings
+        from playwright.sync_api import sync_playwright
+        from .models import Court, Schedule, ScheduleBlock
+        self._add_pairs_and_matches(2)
+        finished_match = Schedule.objects.filter(court=self.court).first().round_robin_match
+        for index in range(6):
+            court = Court.objects.create(tournament=self.tournament, name=f"終了{index}")
+            Schedule.objects.create(schedule_block=self.block, court=court, order=1,
+                                    round_robin_match=finished_match, finished=True)
+        ScheduleBlock.objects.create(tournament=self.tournament, name="午後", display_order=2)
+        html = re.sub(r'<script[^>]*src=[^>]*></script>', '',
+                      self.client.get(self.urls["public_schedule"]).content.decode())
+        root = Path(settings.BASE_DIR) / "core/static/core"
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page(viewport={"width": 1200, "height": 900})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.route("http://schedule.test/**", lambda route: route.fulfill(body=html, content_type="text/html"))
+
+            def load():
+                page.goto("http://schedule.test/")
+                page.add_style_tag(path=str(root / "public_schedule_mobile.css"))
+                page.add_style_tag(path=str(root / "public_schedule_map.css"))
+                page.add_script_tag(path=str(root / "js/public_schedule_mobile.js"))
+
+            load()
+            page.locator('[data-public-tab="courts"]').click()
+            panel = page.locator("#public-schedule-courts-panel")
+            self.assertTrue(panel.is_visible())
+            self.assertEqual(panel.locator("details[open]").count(), 1)
+            self.assertEqual(panel.locator(".public-progress-badge").all_text_contents(), ["今", "次", "次の次"])
+            self.assertEqual(panel.locator(".public-courts-pair").count(), 6)
+            self.assertEqual(panel.locator("a").count(), 0)
+            self.assertEqual(panel.locator(".public-courts-finished").count(), 6)
+            cards = panel.locator(".public-courts-cards").first
+            self.assertGreater(len(cards.evaluate("e => getComputedStyle(e).gridTemplateColumns").split()), 1)
+            for note in ("map", "detail"):
+                self.assertFalse(page.locator(f"#public-schedule-note-{note}").is_visible())
+            page.locator('[data-courts-layout="scroll"]').click()
+            self.assertEqual(panel.get_attribute("data-layout"), "scroll")
+            self.assertEqual(page.locator('[data-courts-layout="scroll"]').get_attribute("aria-pressed"), "true")
+            self.assertGreater(cards.evaluate("e => e.scrollWidth"), cards.evaluate("e => e.clientWidth"))
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            load()
+            self.assertTrue(panel.is_visible())
+            self.assertEqual(panel.get_attribute("data-layout"), "scroll")
+            page.set_viewport_size({"width": 390, "height": 844})
+            self.assertFalse(panel.is_visible())
+            self.assertFalse(page.locator("#public-schedule-tabs").is_visible())
+            page.locator("[data-court-target]").first.click()
+            self.assertEqual(page.locator("#public-schedule-matches .public-progress-badge").all_text_contents(), ["今", "次"])
+            self.assertEqual(page.locator('#public-schedule-matches [data-progress="after_next"]').count(), 0)
+            page.locator("#public-schedule-show-table").click()
+            page.locator('[data-public-tab="courts"]').click()
+            self.assertTrue(panel.is_visible())
+            self.assertFalse(page.locator("#public-schedule-zoom").is_visible())
+            page.add_init_script("""Storage.prototype.getItem = () => { throw new Error('blocked'); };
+                Storage.prototype.setItem = () => { throw new Error('blocked'); };""")
+            page.set_viewport_size({"width": 1200, "height": 900})
+            load()
+            self.assertTrue(page.locator("#public-schedule-map").is_visible())
+            page.locator('[data-public-tab="courts"]').click()
+            self.assertEqual(panel.get_attribute("data-layout"), "wrap")
+            page.locator('[data-courts-layout="scroll"]').click()
+            self.assertEqual(panel.get_attribute("data-layout"), "scroll")
+            page.locator('[data-courts-layout="wrap"]').click()
+            self.assertEqual(panel.get_attribute("data-layout"), "wrap")
+            self.assertEqual(errors, [])
 
     def test_playwright_mobile_switching(self):
         import re

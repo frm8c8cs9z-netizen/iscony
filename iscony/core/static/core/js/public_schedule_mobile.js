@@ -12,10 +12,14 @@
     try { mode = localStorage.getItem(key) === "table" ? "table" : "mobile"; } catch (_) { mode = "mobile"; }
     const tabKey = "public-schedule-tab";
     let tab = "map";
-    try { tab = localStorage.getItem(tabKey) === "detail" ? "detail" : "map"; } catch (_) { /* Default map. */ }
+    try {
+        const saved = localStorage.getItem(tabKey);
+        tab = ["detail", "courts"].includes(saved) ? saved : "map";
+    } catch (_) { /* Default map. */ }
     const tabs = byId("public-schedule-tabs");
     const mapPanel = byId("public-schedule-map");
     const detailPanel = byId("public-schedule-tables");
+    const courtsPanel = byId("public-schedule-courts-panel");
     const mapNote = byId("public-schedule-note-map");
     const detailNote = byId("public-schedule-note-detail");
     function renderTab() {
@@ -23,9 +27,10 @@
         tabs.hidden = mobile;
         mapPanel.hidden = mobile || tab !== "map";
         detailPanel.hidden = mobile || tab !== "detail";
+        courtsPanel.hidden = mobile || tab !== "courts";
         if (mapNote && detailNote) {
             mapNote.hidden = mapPanel.hidden;
-            detailNote.hidden = !mapPanel.hidden;
+            detailNote.hidden = tab === "courts" || !mapPanel.hidden;
         }
         tabs.querySelectorAll("button").forEach(button =>
             button.setAttribute("aria-pressed", String(button.dataset.publicTab === tab)));
@@ -49,7 +54,7 @@
         const saved = Number(localStorage.getItem(zoomKey));
         if (Number.isFinite(saved) && saved > 0) zoom = saved;
     } catch (_) { zoom = 1; }
-    const zoomActive = () => zoomSupported && media.matches && mode === "table" && zoomTables.length > 0;
+    const zoomActive = () => tab !== "courts" && zoomSupported && media.matches && mode === "table" && zoomTables.length > 0;
     const visibleZoomTables = () => zoomTables.filter(({wrapper}) => wrapper.getClientRects().length > 0);
     function fitZoom() {
         // 表幅はzoomを除いた値。全日程区分が同じ倍率で収まるよう最も広い表に合わせる。
@@ -137,8 +142,8 @@
     };
     const courtName = (court) => `${court.name}コート`;
     const progressBadge = (status) => element("span",
-        `public-progress-badge${status === "next" ? " public-progress-badge-next" : ""}`,
-        status === "now" ? "今" : "次");
+        `public-progress-badge${status === "now" ? "" : ` public-progress-badge-${status}`}`,
+        {now: "今", next: "次", after_next: "次の次"}[status]);
     const score = (cell) => [...cell.querySelectorAll(".schedule-pair-line strong, .schedule-score-line strong")]
         .map(cleanText).join(" - ");
     const blocks = [...document.querySelectorAll("[data-schedule-block]")].map((section) => ({
@@ -149,6 +154,55 @@
             cells: [...section.querySelectorAll("tbody td[data-court-id]")].filter((cell) => cell.dataset.courtId === header.dataset.courtId),
         })),
     }));
+    const courtsLayoutKey = "public-schedule-courts-layout";
+    let courtsLayout = "wrap";
+    try { courtsLayout = localStorage.getItem(courtsLayoutKey) === "scroll" ? "scroll" : "wrap"; }
+    catch (_) { /* Default wrap. */ }
+    function renderCourtsLayout() {
+        courtsPanel.dataset.layout = courtsLayout;
+        courtsPanel.querySelectorAll("[data-courts-layout]").forEach(button =>
+            button.setAttribute("aria-pressed", String(button.dataset.courtsLayout === courtsLayout)));
+    }
+    courtsPanel.querySelectorAll("[data-courts-layout]").forEach(button => {
+        button.addEventListener("click", () => {
+            courtsLayout = button.dataset.courtsLayout;
+            try { localStorage.setItem(courtsLayoutKey, courtsLayout); }
+            catch (_) { /* In-page switching still works. */ }
+            renderCourtsLayout();
+        });
+    });
+    renderCourtsLayout();
+    blocks.forEach(block => {
+        const details = element("details", "public-courts-block");
+        details.open = block.initialOpen;
+        details.appendChild(element("summary", "", block.name));
+        const cards = element("div", "public-courts-cards");
+        block.courts.forEach(court => {
+            const card = element("article", "public-courts-card");
+            card.appendChild(element("h3", "", courtName(court)));
+            const current = court.cells.find(cell => cell.dataset.progress === "now");
+            if (!current) card.appendChild(element("p", "public-courts-finished", "全試合終了"));
+            else ["now", "next", "after_next"].forEach(status => {
+                const cell = court.cells.find(cell => cell.dataset.progress === status);
+                if (!cell) return;
+                const match = element("div", "public-courts-match");
+                const heading = element("div", "public-courts-match-heading");
+                heading.append(progressBadge(status), document.createTextNode(`第${cell.dataset.order}試合`));
+                const pairs = element("div", "public-courts-pairs");
+                cell.querySelectorAll(".schedule-pair-main").forEach((pair, index) => {
+                    if (index) pairs.appendChild(element("span", "public-courts-vs", "vs"));
+                    pairs.appendChild(element("span", "public-courts-pair",
+                        cleanText(pair.querySelector(".schedule-entry-name") || pair)));
+                });
+                match.append(heading, pairs,
+                    element("div", "public-courts-context", textList(cell, ".schedule-context")));
+                card.appendChild(match);
+            });
+            cards.appendChild(card);
+        });
+        details.appendChild(cards);
+        byId("public-schedule-courts-blocks").appendChild(details);
+    });
     const searchPanel = byId("public-schedule-search");
     const searchResults = byId("public-schedule-search-results");
     const queryInput = byId("public-schedule-query");
@@ -380,11 +434,11 @@
             const completed = cell.dataset.resultEntered === "true" && !cell.querySelector("[data-ghost]");
             const item = document.createElement(completed ? "details" : "article");
             item.className = "public-mobile-match";
-            item.dataset.progress = cell.dataset.progress;
+            item.dataset.progress = ["now", "next"].includes(cell.dataset.progress) ? cell.dataset.progress : "";
             const label = document.createElement(completed ? "summary" : "div");
             label.textContent = `第${cell.dataset.order}試合` + (completed ? ` ${score(cell)} ${textList(cell, ".schedule-context")}` : "");
-            if (cell.dataset.progress) {
-                label.appendChild(progressBadge(cell.dataset.progress));
+            if (item.dataset.progress) {
+                label.appendChild(progressBadge(item.dataset.progress));
             }
             item.appendChild(label);
             const nodes = [...cell.childNodes];
