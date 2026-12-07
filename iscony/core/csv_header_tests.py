@@ -166,6 +166,7 @@ class JapaneseCsvHeaderTests(TestCase):
 
     def test_output_column_order_matches_between_languages(self):
         expected = {
+            "participants": "category entry_code player1_name player2_name player1_short_name player2_short_name org1 org2 player1_org1 player1_org2 player2_org1 player2_org2".split(),
             "stage_slots": "category stage_code stage stage_type group bracket slot_label display_order entry_code source_type source_stage_code source_stage source_group source_rank source_bracket source_match source_result match_games start_round".split(),
             "schedule": "schedule_block court order category stage_code stage group slot1_code slot2_code meeting_number bracket match_code match_label match_games umpire_entry_code".split(),
         }
@@ -184,7 +185,7 @@ class JapaneseCsvHeaderTests(TestCase):
 
     def test_templates_languages(self):
         expected_ja = {
-            "participants": "カテゴリ,番号,選手1,選手2,所属1,所属2,選手1所属1,選手1所属2,選手2所属1,選手2所属2",
+            "participants": "カテゴリ,番号,選手1,選手2,選手1略称,選手2略称,所属1,所属2,選手1所属1,選手1所属2,選手2所属1,選手2所属2",
             "stage_slots": "カテゴリ名,ステージコード,ステージ名,形式,リーグ名,トーナメント名,枠名,表示順,番号,進出元の種類,進出元ステージコード,進出元ステージ名,進出元リーグ名,進出元順位,進出元トーナメント名,進出元マッチコード,進出元マッチの勝敗,ゲーム数,開始回戦",
             "schedule": "日程区分,コート,順番,カテゴリ名,ステージコード,ステージ名,リーグ名,枠1,枠2,何回目,トーナメント名,マッチコード,試合名,ゲーム数,審判番号",
         }

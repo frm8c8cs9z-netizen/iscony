@@ -17,6 +17,8 @@ CSV_HEADERS = {
         Header('entry_code', '番号', ('参加者コード', 'エントリー番号')),
         Header('player1_name', '選手1', ()),
         Header('player2_name', '選手2', ()),
+        Header('player1_short_name', '選手1略称', ()),
+        Header('player2_short_name', '選手2略称', ()),
         Header('org1', '所属1', ('organization1',)),
         Header('org2', '所属2', ('organization2',)),
         Header('player1_org1', '選手1所属1', ()),

@@ -13923,6 +13923,60 @@ class ImportParticipantsCsvTests(TestCase):
             )
         }
 
+    def test_short_names_import_in_both_header_languages(self):
+        for headers in (
+            "category,entry_code,player1_name,player2_name,player1_short_name,player2_short_name",
+            "カテゴリ,番号,選手1,選手2,選手1略称,選手2略称",
+        ):
+            with self.subTest(headers=headers):
+                response = self._post_csv(
+                    headers + "\n男子,1, 山田 太郎 , 鈴木 次郎 , ヤマ , スズ \n"
+                )
+                self.assertEqual(response.status_code, 302)
+                participant = Participant.objects.get(category__tournament=self.tournament)
+                self.assertEqual(participant.original_player1_short_name, "ヤマ")
+                self.assertEqual(participant.original_player2_short_name, "スズ")
+                self.assertEqual(participant.effective_player1_short_name, "ヤマ")
+                self.assertEqual(participant.effective_player2_short_name, "スズ")
+
+    def test_missing_or_blank_short_names_use_name_fallback(self):
+        for extra_headers, extra_values in (
+            ("", ""),
+            (",player1_short_name,player2_short_name", ",,"),
+            (",player1_short_name,player2_short_name", ",   ,　"),
+        ):
+            with self.subTest(extra_headers=extra_headers, extra_values=extra_values):
+                response = self._post_csv(
+                    "category,entry_code,player1_name,player2_name" + extra_headers + "\n"
+                    "男子,1,山田 太郎,鈴木 次郎" + extra_values + "\n"
+                )
+                self.assertEqual(response.status_code, 302)
+                participant = Participant.objects.get(category__tournament=self.tournament)
+                self.assertEqual(participant.original_player1_short_name, "")
+                self.assertEqual(participant.original_player2_short_name, "")
+                self.assertEqual(participant.effective_player1_short_name, "山田")
+                self.assertEqual(participant.effective_player2_short_name, "鈴木")
+
+    def test_player2_short_name_without_name_preserves_roster(self):
+        self.assertEqual(self._post_csv(
+            "category,entry_code,player1_name,player2_name\n男子,OLD,元の選手,元の相方\n"
+        ).status_code, 302)
+        before = list(Participant.objects.order_by("pk").values())
+        for headers, name_column, short_column in (
+            ("category,entry_code,player1_name,player2_name,player2_short_name",
+             "player2_name", "player2_short_name"),
+            ("カテゴリ,番号,選手1,選手2,選手2略称", "選手2", "選手2略称"),
+        ):
+            with self.subTest(headers=headers):
+                response = self._post_csv(
+                    headers + "\n男子,NEW1,新選手,新相方,相方\n男子,NEW2,新選手, 　, 略称 \n"
+                )
+                error = f"3行目: {name_column}が空なのに{short_column}が入っています。"
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.context["errors"], [error])
+                self.assertContains(response, error)
+                self.assertEqual(list(Participant.objects.order_by("pk").values()), before)
+
     def _create_assigned_match(self, stage_type):
         category = Category.objects.create(
             tournament=self.tournament, name=stage_type,
@@ -16974,6 +17028,10 @@ class CsvFormatDownloadTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         header = content.strip().splitlines()[0].split(",")
+        self.assertEqual(
+            header[header.index("player2_name") + 1:header.index("player2_name") + 3],
+            ["player1_short_name", "player2_short_name"],
+        )
         self.assertIn("org1", header)
         self.assertIn("org2", header)
         self.assertNotIn("organization", header)

@@ -1147,6 +1147,11 @@ def _import_participants(request, tournament_code):
             for row_number, row in enumerate(rows, start=2):
                 category_name = row["category"].strip()
 
+                if not row["player2_name"].strip() and (row.get("player2_short_name") or "").strip():
+                    errors.append(
+                        f"{row_number}行目: {column('player2_name')}が空なのに{column('player2_short_name')}が入っています。"
+                    )
+
                 if not category_name:
                     errors.append(
                         f"{row_number}行目: {column('category')}が空です。"
@@ -1273,6 +1278,8 @@ def _import_participants(request, tournament_code):
                             player2_name=player2_name,
                             original_player1_name=player1_name,
                             original_player2_name=player2_name,
+                            original_player1_short_name=(row.get("player1_short_name") or "").strip(),
+                            original_player2_short_name=(row.get("player2_short_name") or "").strip(),
                             current_player1_name=None,
                             current_player1_short_name=None,
                             current_player2_name=None,
