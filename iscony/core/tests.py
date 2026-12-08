@@ -39199,6 +39199,69 @@ class LeaguePlayerRowsDisplayTests(TestCase):
                 self.assertContains(response, 'core/js/round_robin_rows.js')
                 self.assertContains(response, f'data-rr-stage="{self.stage.pk}"')
 
+    def test_empty_score_columns_match_entered_results_on_all_screens(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("Playwright is not installed")
+        other = self._pair(self.groups[0], "A2", "他の選手", "相方")
+        match = RoundRobinMatch.objects.create(group=self.groups[0], pair1=self.pair, pair2=other)
+        court = Court.objects.create(tournament=self.tournament, name="1")
+        block = ScheduleBlock.objects.create(tournament=self.tournament, name="本日程")
+        Schedule.objects.create(court=court, schedule_block=block, order=1, round_robin_match=match)
+        screens = (
+            ("category_stage_overview", [self.category.pk]),
+            ("category_detail", [self.category.pk]),
+            ("public_category_results_id_token", [self.tournament.public_token, self.category.pk]),
+            ("league_stage_print", [self.category.pk, self.stage.pk]),
+        )
+        documents = {}
+        for filled in (False, True):
+            if filled:
+                match.pair1_games, match.pair2_games = 5, 3
+                match.save()
+            for screen, args in screens:
+                response = self.client.get(reverse(screen, args=args))
+                self.assertEqual(response.status_code, 200)
+                documents[filled, screen] = re.sub(r'<script[^>]*src=[^>]*></script>', '', response.content.decode())
+        scripts = Path(settings.BASE_DIR) / "core/static/core/js"
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch()
+            except Exception as exc:
+                self.skipTest(f"Chromium is unavailable: {exc}")
+            with browser:
+                page = browser.new_page(viewport={"width": 1600, "height": 1200})
+                widths = {}
+                for (filled, screen), html in documents.items():
+                    with self.subTest(filled=filled, screen=screen):
+                        page.set_content(html)
+                        page.add_script_tag(path=str(scripts / "round_robin_rows.js"))
+                        if screen == "league_stage_print":
+                            page.add_script_tag(path=str(scripts / "stage_print.js"))
+                            # Compare chip widths independently of paper-fit font sizing.
+                            page.evaluate("document.querySelectorAll('.league-print-group').forEach(g => g.style.fontSize = '12px')")
+                        page.evaluate("document.fonts.ready")
+                        metrics = page.evaluate("""() => {
+                            const root = document.querySelector('#print-pages') || document;
+                            const cells = () => [...root.querySelectorAll('.rr-score-col:not(.self-cell)')]
+                                .filter(c => c.getBoundingClientRect().width);
+                            const snapshot = () => cells().map(c => [c.getBoundingClientRect().width, c.parentElement.getBoundingClientRect().height]);
+                            window.isconyAlignRoundRobinTables(root);
+                            const before = snapshot();
+                            window.isconyAlignRoundRobinTables(root);
+                            window.isconyAlignRoundRobinTables(root);
+                            return {before, after: snapshot(), leftovers: document.querySelectorAll('[data-rr-score-measure]').length,
+                                chips: root.querySelectorAll('.score-chip').length};
+                        }""")
+                        self.assertTrue(metrics["before"])
+                        self.assertEqual(metrics["before"], metrics["after"])
+                        self.assertEqual(metrics["leftovers"], 0)
+                        self.assertEqual(metrics["chips"] > 0, filled)
+                        widths[filled, screen] = [cell[0] for cell in metrics["after"]]
+                for screen, _ in screens:
+                    self.assertEqual(widths[False, screen], widths[True, screen], screen)
+
     def test_browser_alignment_all_modes_and_repeated_measurement(self):
         try:
             from playwright.sync_api import sync_playwright

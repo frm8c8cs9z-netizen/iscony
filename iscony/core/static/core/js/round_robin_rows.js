@@ -152,6 +152,8 @@
     window.isconyAlignRoundRobinTables = function (root = document) {
         const tables = Array.from(root.querySelectorAll(".round-robin-table"));
         if (root.matches && root.matches(".round-robin-table")) tables.unshift(root);
+        // Clean up even if an earlier alignment was interrupted or a table is hidden.
+        tables.forEach(table => table.querySelectorAll("[data-rr-score-measure]").forEach(span => span.remove()));
         const stages = new Map();
         tables.forEach(table => {
             const box = table.getBoundingClientRect();
@@ -206,6 +208,35 @@
                 });
             });
             stageTables.forEach(table => {
+                Array.from(table.rows).slice(1).forEach(row => Array.from(row.cells).forEach(cell => {
+                    if (kind(cell) !== "score" || cell.classList.contains("self-cell") ||
+                        cell.querySelector(".score-chip")) return;
+                    const span = document.createElement("span");
+                    span.className = "score-chip";
+                    span.dataset.rrScoreMeasure = "1";
+                    // Templates display the winner's game count, not a score pair
+                    // or a circled numeral. Use the same chip CSS, including print.
+                    span.textContent = "5";
+                    // A separate line avoids adding the existing blank/losing score
+                    // to the measured width. Removed before measuring row heights.
+                    Object.assign(span.style, {visibility: "hidden", display: "flex", width: "max-content"});
+                    const link = cell.querySelector(".score-link, .public-schedule-link");
+                    if (link) {
+                        // Public result links carry padding and bold text of their
+                        // own. Measure inside an empty copy to include those styles.
+                        const wrapper = link.cloneNode(false);
+                        wrapper.removeAttribute("id");
+                        wrapper.removeAttribute("href");
+                        wrapper.dataset.rrScoreMeasure = "1";
+                        wrapper.style.visibility = "hidden";
+                        wrapper.append(span);
+                        cell.append(wrapper);
+                    } else {
+                        cell.append(span);
+                    }
+                }));
+            });
+            stageTables.forEach(table => {
                 Array.from(table.rows).forEach(row => Array.from(row.cells).forEach(cell => {
                     const type = kind(cell);
                     let width = cell.getBoundingClientRect().width / cell.colSpan;
@@ -235,6 +266,9 @@
                         });
                     }
                 }));
+            });
+            stageTables.forEach(table => {
+                table.querySelectorAll("[data-rr-score-measure]").forEach(span => span.remove());
             });
             stageTables.forEach(table => {
                 table.querySelectorAll(".rr-player-organization").forEach(fitOrganization);
