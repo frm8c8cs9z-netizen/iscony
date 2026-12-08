@@ -15,7 +15,7 @@ from django.contrib.messages import get_messages
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import DatabaseError, IntegrityError, connection
+from django.db import DatabaseError, IntegrityError, connection, transaction
 from django.db.models import Q
 from django.db.models.signals import post_save
 from django.template import Context, Template
@@ -17017,7 +17017,7 @@ class CsvFormatDownloadTests(TestCase):
         self.assertIn("group", header)
         self.assertNotIn("pair1", header)
         self.assertNotIn("pair2", header)
-        self.assertIn("meeting_number", header)
+        self.assertNotIn("meeting_number", header)
 
     def test_participants_format_includes_organization_columns(self):
         response = self._download(
@@ -17768,6 +17768,7 @@ class TournamentCloneTests(TestCase):
         self.tournament = Tournament.objects.create(
             name="複製元大会",
             code="CLONESRC",
+            default_match_games=5,
         )
         self.category = Category.objects.create(
             tournament=self.tournament,
@@ -17967,6 +17968,7 @@ class TournamentCloneTests(TestCase):
 
         self.assertEqual(clone.name, "複製先大会")
         self.assertEqual(clone.code, "CLONEDST")
+        self.assertEqual(clone.default_match_games, 5)
         self.assertEqual(
             Category.objects.filter(tournament=clone).count(),
             1,
@@ -27611,6 +27613,7 @@ class TournamentSettingsTests(TestCase):
                 kwargs={"code": tournament.code},
             ),
             {
+                "default_match_games": "7",
                 "default_league_entry_display_mode": (
                     Tournament.ENTRY_DISPLAY_NAME_ORG_2LINE
                 ),
@@ -27740,6 +27743,7 @@ class TournamentSettingsTests(TestCase):
                 kwargs={"code": tournament.code},
             ),
             {
+                "default_match_games": "7",
                 "default_league_entry_display_mode": (
                     Tournament.ENTRY_DISPLAY_NAME_ORG_2LINE
                 ),
@@ -27816,6 +27820,7 @@ class TournamentSettingsTests(TestCase):
                 kwargs={"code": tournament.code},
             ),
             {
+                "default_match_games": "7",
                 "score_sheet_template": str(template.id),
                 "default_league_entry_display_mode": (
                     Tournament.ENTRY_DISPLAY_SHORT_ORG_2LINE
@@ -28921,7 +28926,7 @@ class StarScoringModeTests(TestCase):
                     if category == self.star_category:
                         self.assertContains(response, help_text)
                         self.assertEqual(response.context["slot_form"]["match_games"].value(),
-                                         None if url_name == "add_stage" else 3)
+                                         3)
                     else:
                         self.assertNotContains(response, help_text)
                         self.assertEqual(field.help_text, "")
@@ -39161,6 +39166,7 @@ class LeaguePlayerRowsDisplayTests(TestCase):
         self.assertIn('value="player_rows"', tournament)
         form_class = response.context["form"].__class__
         form = form_class(data={
+            "default_match_games": "7",
             "default_league_entry_display_mode": "player_rows",
             "default_tournament_entry_display_mode": "name_org_2line",
         }, instance=self.tournament)
@@ -40995,6 +41001,7 @@ from .draw_confirmation_tests import DrawConfirmationTests, ConfirmedDayAddition
 from .tournament_day_addition_tests import TournamentDayAdditionTests  # noqa: E402,F401
 
 from .csv_header_tests import JapaneseCsvHeaderTests  # noqa: E402,F401
+from .default_match_games_tests import DefaultMatchGamesTests  # noqa: E402,F401
 
 from .leg_number_tests import LegNumberTests  # noqa: F401,E402
 from .score_sheet_preprint_tests import ScoreSheetPreprintTests  # noqa: F401,E402

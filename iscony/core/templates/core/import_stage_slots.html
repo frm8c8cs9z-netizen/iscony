@@ -47,6 +47,8 @@
         進出元ステージコード(source_stage_code)を指定すると、進出元Stageも名称に依存せず参照できます。
     </p>
 
+    <p>ゲーム数は大会の設定(基本ゲーム数)と進行表CSVの「ゲーム数」で指定します。</p>
+
     <table>
         <tr>
             <th>列名</th>
@@ -79,10 +81,6 @@
         <tr>
             <td>進出元ステージコード(source_stage_code) / 進出元ステージ名(source_stage) / 進出元トーナメント名(source_bracket) / 進出元マッチコード(source_match) / 進出元マッチの勝敗(source_result)</td>
             <td>TRで使用します。進出元マッチの勝敗(source_result)は win または lose です。同じステージ内にM1が複数ある場合は進出元トーナメント名(source_bracket)が必要です。</td>
-        </tr>
-        <tr>
-            <td>ゲーム数(match_games)</td>
-            <td>任意。このStageの試合のゲーム数です。空欄時は7です。</td>
         </tr>
         <tr>
             <td>開始回戦(start_round)（任意・Tのみ）</td>

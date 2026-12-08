@@ -15,6 +15,7 @@ import time
 from itertools import combinations
 
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
+from ..services.match_defaults import default_match_games
 from ..services.operations import stage_has_results
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -238,7 +239,10 @@ def download_csv_format(request, tournament_code, format_type):
     response.write("\ufeff")
 
     writer = csv.writer(response)
-    writer.writerow(output_headers(format_type, request.GET.get("headers", "ja")))
+    writer.writerow(output_headers(
+        format_type, request.GET.get("headers", "ja"),
+        template=request.GET.get("columns") != "full",
+    ))
 
     return response
 
@@ -388,27 +392,6 @@ def export_stage_slots(request, tournament_code):
     writer.writerow(output_headers("stage_slots", request.GET.get("headers", "ja")))
 
     rows = []
-    group_match_games = {}
-
-    for group_id, match_games in RoundRobinMatch.objects.filter(
-        group__category__tournament=tournament,
-    ).order_by("id").values_list(
-        "group_id",
-        "match_games",
-    ):
-        group_match_games.setdefault(group_id, match_games)
-
-    bracket_match_games = {}
-
-    for bracket_id, match_games in TournamentMatch.objects.filter(
-        bracket__category__tournament=tournament,
-        match_code__startswith="M",
-    ).order_by("id").values_list(
-        "bracket_id",
-        "match_games",
-    ):
-        bracket_match_games.setdefault(bracket_id, match_games)
-
     league_entries = LeagueEntry.objects.filter(
         category__tournament=tournament,
         group__stage__isnull=False,
@@ -425,7 +408,6 @@ def export_stage_slots(request, tournament_code):
 
     for entry in league_entries:
         stage = entry.group.stage
-        match_games = group_match_games.get(entry.group_id, 7)
         row = {
             "category": entry.category.name,
             "stage_code": stage.code,
@@ -437,7 +419,6 @@ def export_stage_slots(request, tournament_code):
             "display_order": entry.display_order,
             "entry_code": entry.participant.entry_code if entry.participant else "",
             **_stage_slot_source_columns(entry),
-            "match_games": match_games,
             "start_round": "",
         }
         rows.append((
@@ -468,7 +449,6 @@ def export_stage_slots(request, tournament_code):
     for entry in tournament_entries:
         category = entry.bracket.category
         stage = entry.bracket.stage
-        match_games = bracket_match_games.get(entry.bracket_id, 7)
         row = {
             "category": category.name,
             "stage_code": stage.code,
@@ -480,7 +460,6 @@ def export_stage_slots(request, tournament_code):
             "display_order": entry.display_order,
             "entry_code": entry.participant.entry_code if entry.participant else "",
             **_stage_slot_source_columns(entry),
-            "match_games": match_games,
             "start_round": entry.start_round if entry.start_round is not None else "",
         }
         rows.append((
@@ -1422,6 +1401,14 @@ def import_stage_slots(request, tournament_code):
 
             for row_number, row in enumerate(rows, start=2):
 
+                if _cell(row, "match_games"):
+                    errors.append(
+                        f"{row_number}行目: {column('match_games')}はStage枠CSVでは指定できません。"
+                        "試合ごとのゲーム数は進行表CSVで指定してください"
+                        "(基本のゲーム数は大会の設定で変えられます)。"
+                    )
+                    continue
+
                 category_name = _cell(row, "category")
                 stage_code = _cell(row, "stage_code")
                 stage_name = _cell(row, "stage")
@@ -1494,16 +1481,6 @@ def import_stage_slots(request, tournament_code):
                 )
 
                 if display_order is None:
-                    continue
-
-                match_games = _parse_positive_int(
-                    _cell(row, "match_games") or "7",
-                    row_number,
-                    column("match_games"),
-                    errors,
-                )
-
-                if match_games is None:
                     continue
 
                 if entry_code and source_type:
@@ -1713,7 +1690,6 @@ def import_stage_slots(request, tournament_code):
                     "source_rank": source_rank,
                     "source_match": source_match,
                     "source_result": source_result,
-                    "match_games": match_games,
                     "start_round": start_round,
                     "row_number": row_number,
                 })
@@ -2182,6 +2158,7 @@ def import_stage_slots(request, tournament_code):
                                 group=group,
                                 pair1=pair1,
                                 pair2=pair2,
+                                match_games=default_match_games(group.category),
                             )
 
                     for bracket_id, entries in entries_by_bracket.items():
@@ -2194,20 +2171,10 @@ def import_stage_slots(request, tournament_code):
                                 entry.pair_code,
                             )
                         )
-                        match_games = next(
-                            row["match_games"]
-                            for row in validated_rows
-                            if (
-                                row["stage_type"] == Stage.TYPE_TOURNAMENT
-                                and row["category"].id == bracket.category_id
-                                and row["stage_name"] == bracket.stage.name
-                                and row["bracket_name"] == bracket.name
-                            )
-                        )
                         _create_tournament_matches_for_bracket(
                             bracket,
                             entries,
-                            match_games=match_games,
+                            match_games=default_match_games(bracket.category),
                         )
 
                     stage_source_stage_ids = {}
@@ -2953,8 +2920,12 @@ def import_schedule(request, tournament_code):
                     )
 
                     if row["stage_type"] == Stage.TYPE_LEAGUE:
-                        match.match_games = row["match_games"]
-                        match.save()
+                        if row["match_games_supplied"]:
+                            match.match_games = row["match_games"]
+                            match.save()
+                        elif not match.match_key:
+                            # 旧データの試合キー補完だけは維持する。
+                            match.save(update_fields=["match_key"])
 
                         schedule = Schedule.objects.create(
                             schedule_block=schedule_block,

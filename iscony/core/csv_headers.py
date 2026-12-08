@@ -9,6 +9,7 @@ class Header:
     ja: str
     aliases: tuple = ()
     output: bool = True
+    template: bool = True
 
 
 CSV_HEADERS = {
@@ -54,7 +55,7 @@ CSV_HEADERS = {
         Header('source_bracket', '進出元トーナメント名', ('進出元トーナメント表',)),
         Header('source_match', '進出元マッチコード', ('進出元試合',)),
         Header('source_result', '進出元マッチの勝敗', ('進出元の勝敗',)),
-        Header('match_games', 'ゲーム数', ()),
+        Header('match_games', 'ゲーム数', (), output=False),
         Header('start_round', '開始回戦', ()),
     ),
     "schedule": (
@@ -67,7 +68,7 @@ CSV_HEADERS = {
         Header('group', 'リーグ名', ('グループ',)),
         Header('slot1_code', '枠1', ('pair1',)),
         Header('slot2_code', '枠2', ('pair2',)),
-        Header('meeting_number', '何回目', ()),
+        Header('meeting_number', '対戦回', ('何回目',), template=False),
         Header('bracket', 'トーナメント名', ('トーナメント表',)),
         Header('match_code', 'マッチコード', ()),
         Header('match_label', '試合名', ()),
@@ -82,8 +83,9 @@ def normalize_header(value):
     return "".join(unicodedata.normalize("NFKC", value).split()).casefold()
 
 
-def output_headers(kind, language="en"):
-    return [h.key if language == "en" else h.ja for h in CSV_HEADERS[kind] if h.output]
+def output_headers(kind, language="en", template=False):
+    return [h.key if language == "en" else h.ja for h in CSV_HEADERS[kind]
+            if h.output and (not template or h.template)]
 
 
 def header_label(kind, key):

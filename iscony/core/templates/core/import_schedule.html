@@ -19,6 +19,8 @@
         CSVフォーマットをダウンロード
     </a>
     <small><a href="{% url 'download_csv_format' tournament.code 'schedule' %}?headers=en">英語の見出しで出力</a></small>
+    <a href="{% url 'download_csv_format' tournament.code 'schedule' %}?columns=full">全列版(対戦回あり)</a>
+    <small><a href="{% url 'download_csv_format' tournament.code 'schedule' %}?columns=full&headers=en">全列版(対戦回あり・英語の見出し)</a></small>
     （UTF-8 BOM付き。取込はUTF-8・Shift_JIS対応）
     ／ <a href="{% url 'export_schedule' tournament.code %}">進行表CSVを書き出す</a>
     <small><a href="{% url 'export_schedule' tournament.code %}?headers=en">英語の見出しで出力</a></small>
@@ -75,8 +77,8 @@
             <td>リーグ行では必須。対戦するもう一方の枠名です。2枠は同じリーグに所属している必要があります。</td>
         </tr>
         <tr>
-            <td>何回目(meeting_number)</td>
-            <td>任意。同じ2枠による何回目の対戦かを指定します。空欄時は1です。追加対戦は2以上を指定します。</td>
+            <td>対戦回(meeting_number)</td>
+            <td>任意。全列版のフォーマットにのみ含まれます。同じ2枠による2回目以降の対戦を指定するときに使います。空欄なら1です。</td>
         </tr>
         <tr>
             <td>トーナメント名(bracket)</td>

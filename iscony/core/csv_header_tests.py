@@ -48,14 +48,14 @@ class JapaneseCsvHeaderTests(TestCase):
         keys = output_headers("stage_slots") if keys is None else keys
         values = [
             dict(category="男子", stage_code="L1", stage="予選", stage_type="L", group="A",
-                 slot_label="1", display_order=1, entry_code="1", match_games=5),
+                 slot_label="1", display_order=1, entry_code="1", match_games=""),
             dict(category="男子", stage_code="L1", stage="予選", stage_type="L", group="A",
-                 slot_label="2", display_order=2, entry_code="2", match_games=5),
+                 slot_label="2", display_order=2, entry_code="2", match_games=""),
             dict(category="男子", stage_code="T1", stage="決勝", stage_type="T", bracket="本戦",
                  slot_label="1", display_order=1, source_type="LR", source_stage="予選",
-                 source_stage_code="L1", source_group="A", source_rank=1, match_games=7),
+                 source_stage_code="L1", source_group="A", source_rank=1, match_games=""),
             dict(category="男子", stage_code="T1", stage="決勝", stage_type="T", bracket="本戦",
-                 slot_label="2", display_order=2, entry_code="3", match_games=7),
+                 slot_label="2", display_order=2, entry_code="3", match_games=""),
         ]
         return self.upload("stage_slots", self.headers("stage_slots", keys, mode),
                            [[v.get(k, "") for k in keys] for v in values], encoding)
@@ -167,7 +167,7 @@ class JapaneseCsvHeaderTests(TestCase):
     def test_output_column_order_matches_between_languages(self):
         expected = {
             "participants": "category entry_code player1_name player2_name player1_short_name player2_short_name org1 org2 player1_org1 player1_org2 player2_org1 player2_org2".split(),
-            "stage_slots": "category stage_code stage stage_type group bracket slot_label display_order entry_code source_type source_stage_code source_stage source_group source_rank source_bracket source_match source_result match_games start_round".split(),
+            "stage_slots": "category stage_code stage stage_type group bracket slot_label display_order entry_code source_type source_stage_code source_stage source_group source_rank source_bracket source_match source_result start_round".split(),
             "schedule": "schedule_block court order category stage_code stage group slot1_code slot2_code meeting_number bracket match_code match_label match_games umpire_entry_code".split(),
         }
         for kind, keys in expected.items():
@@ -177,26 +177,69 @@ class JapaneseCsvHeaderTests(TestCase):
         self.assertEqual(CSV_HEADERS["schedule"][-1].key, "stage_type")
         self.assertFalse(CSV_HEADERS["schedule"][-1].output)
 
-    def assert_export_headers(self, response, kind, language):
+    def assert_export_headers(self, response, kind, language, template=False):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.content.startswith(b"\xef\xbb\xbf"))
         headers = next(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
-        self.assertEqual(headers, output_headers(kind, language))
+        self.assertEqual(headers, output_headers(kind, language, template=template))
 
     def test_templates_languages(self):
         expected_ja = {
             "participants": "カテゴリ,番号,選手1,選手2,選手1略称,選手2略称,所属1,所属2,選手1所属1,選手1所属2,選手2所属1,選手2所属2",
-            "stage_slots": "カテゴリ名,ステージコード,ステージ名,形式,リーグ名,トーナメント名,枠名,表示順,番号,進出元の種類,進出元ステージコード,進出元ステージ名,進出元リーグ名,進出元順位,進出元トーナメント名,進出元マッチコード,進出元マッチの勝敗,ゲーム数,開始回戦",
-            "schedule": "日程区分,コート,順番,カテゴリ名,ステージコード,ステージ名,リーグ名,枠1,枠2,何回目,トーナメント名,マッチコード,試合名,ゲーム数,審判番号",
+            "stage_slots": "カテゴリ名,ステージコード,ステージ名,形式,リーグ名,トーナメント名,枠名,表示順,番号,進出元の種類,進出元ステージコード,進出元ステージ名,進出元リーグ名,進出元順位,進出元トーナメント名,進出元マッチコード,進出元マッチの勝敗,開始回戦",
+            "schedule": "日程区分,コート,順番,カテゴリ名,ステージコード,ステージ名,リーグ名,枠1,枠2,トーナメント名,マッチコード,試合名,ゲーム数,審判番号",
         }
         for kind in CSV_HEADERS:
             for language in ("ja", "en"):
                 with self.subTest(kind=kind, language=language):
                     response = self.client.get(reverse("download_csv_format", args=[self.tournament.code, kind]),
                                                {} if language == "ja" else {"headers": "en"})
-                    self.assert_export_headers(response, kind, language)
+                    self.assert_export_headers(response, kind, language, template=True)
+                    names = next(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+                    self.assertNotIn("meeting_number", names)
+                    self.assertNotIn("対戦回", names)
                     if language == "ja":
                         self.assertEqual(response.content.decode("utf-8-sig").strip(), expected_ja[kind])
+
+    def test_full_templates_languages_and_column_position(self):
+        for kind in CSV_HEADERS:
+            for language in ("ja", "en"):
+                with self.subTest(kind=kind, language=language):
+                    response = self.client.get(
+                        reverse("download_csv_format", args=[self.tournament.code, kind]),
+                        {"columns": "full", "headers": language},
+                    )
+                    self.assert_export_headers(response, kind, language)
+                    names = next(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+                    if kind == "schedule":
+                        self.assertEqual(names[8:11], ["枠2", "対戦回", "トーナメント名"]
+                                         if language == "ja" else ["slot2_code", "meeting_number", "bracket"])
+                    else:
+                        ordinary = self.client.get(
+                            reverse("download_csv_format", args=[self.tournament.code, kind]),
+                            {"headers": language},
+                        )
+                        self.assertEqual(response.content, ordinary.content)
+
+    def test_schedule_meeting_number_optional_and_aliases_import(self):
+        self.participants()
+        self.slots()
+        for meeting_header in (None, "何回目", "対戦回", "meeting_number"):
+            with self.subTest(meeting_header=meeting_header):
+                names = ["category", "stage_code", "group", "court", "order", "slot1_code", "slot2_code"]
+                row = ["男子", "L1", "A", "中央", 1, "1", "2"]
+                if meeting_header is not None:
+                    names.append(meeting_header)
+                    row.append(1)
+                response = self.upload("schedule", names, [row])
+                self.assertEqual(response.status_code, 302)
+                self.assertEqual(Schedule.objects.count(), 1)
+                self.assertEqual(Schedule.objects.get().round_robin_match.meeting_number, 1)
+        for language, label in (("ja", "対戦回"), ("en", "meeting_number")):
+            response = self.client.get(reverse("export_schedule", args=[self.tournament.code]),
+                                       {"headers": language})
+            names = next(csv.reader(io.StringIO(response.content.decode("utf-8-sig"))))
+            self.assertEqual(names[9], label)
 
     def test_duplicates_rejected_without_writes(self):
         self.participants()
@@ -278,5 +321,9 @@ class JapaneseCsvHeaderTests(TestCase):
             self.assertContains(response, "英語の見出しで出力")
             self.assertContains(response, header_label(kind, "category") + "(category)")
             self.assertContains(response, "?headers=en")
+        response = self.client.get(reverse("import_schedule", args=[self.tournament.code]))
+        self.assertContains(response, "?columns=full")
+        self.assertContains(response, "?columns=full&headers=en")
+        self.assertContains(response, "対戦回(meeting_number)")
         response = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
         self.assertContains(response, "英語の見出しで出力")

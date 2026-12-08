@@ -5,6 +5,7 @@ import secrets
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from ..services.match_defaults import default_match_games as _default_match_games
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
@@ -69,12 +70,6 @@ def _target_stage(source):
         return source.target_tournament_entry.bracket.stage
 
     return None
-
-
-def _default_match_games(category):
-    if category and category.scoring_mode == Category.SCORING_MODE_STAR:
-        return 3
-    return 7
 
 
 def _current_stage_slot_values(stage):
@@ -1167,6 +1162,7 @@ def add_stage(request, code, category_id):
         slot_form = StageSlotSetupForm(
             initial={
                 "pair_count": initial_pair_count,
+                "match_games": _default_match_games(category),
                 "advancement_mode": StageSlotSetupForm.ADVANCEMENT_MODE_DIRECT,
             },
             category=category,

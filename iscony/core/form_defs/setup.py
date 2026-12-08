@@ -541,6 +541,12 @@ class DayPlayerChangeForm(forms.ModelForm):
 
 class TournamentSettingsForm(forms.ModelForm):
 
+    def clean_default_match_games(self):
+        games = self.cleaned_data["default_match_games"]
+        if games < 3 or games > 9 or games % 2 == 0:
+            raise forms.ValidationError("基本ゲーム数は3〜9の奇数で入力してください。")
+        return games
+
     def clean_organization_display_mode(self):
         return (self.cleaned_data.get("organization_display_mode")
                 or self.instance.organization_display_mode
@@ -551,6 +557,7 @@ class TournamentSettingsForm(forms.ModelForm):
         model = Tournament
 
         fields = [
+            "default_match_games",
             "score_sheet_template",
             "score_sheet_print_match_code",
             "organization_display_mode",
@@ -590,6 +597,11 @@ class TournamentSettingsForm(forms.ModelForm):
         }
 
         help_texts = {
+            "default_match_games": (
+                "新しく作る試合のゲーム数です。作成済みの試合は変わりません。"
+                "試合ごとに変えるときは進行表CSVの「ゲーム数」で指定します。"
+                "団体戦(星取方式)のカテゴリには使いません。"
+            ),
             "score_sheet_template": (
                 "スコアシートPDFに使うテンプレートです。未選択の場合は標準テンプレートを使います。"
             ),

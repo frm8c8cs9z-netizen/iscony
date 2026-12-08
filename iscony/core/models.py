@@ -66,6 +66,8 @@ class ScoreSheetTemplate(models.Model):
 # =========================================================
 class Tournament(models.Model):
 
+    default_match_games = models.PositiveSmallIntegerField("基本ゲーム数", default=7)
+
     ORGANIZATION_FORMAL = "formal"
     ORGANIZATION_ABBREVIATION = "abbreviation"
     organization_display_mode = models.CharField(

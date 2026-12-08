@@ -5,6 +5,7 @@ from django.db.models import Max, Q
 from django.utils import timezone
 
 from ..models import AdvancementSource, Schedule, Category, Group, LeagueEntry, Participant, RoundRobinMatch, Stage, TournamentEntry
+from .match_defaults import default_match_games
 from .operations import stage_has_results
 from .participants import save_participant_organization_values
 from .backups import create_tournament_backup
@@ -91,7 +92,7 @@ def add(stage, forms, expected):
         raise ValidationError("番号またはグループの枠数が変わりました。もう一度確認してください。")
     order = Participant.objects.filter(category=stage.category).aggregate(value=Max("display_order"))["value"]
     order = order if order is not None else 0
-    games = RoundRobinMatch.objects.filter(group__stage=stage).order_by("pk").values_list("match_games", flat=True).first() or 7
+    games = RoundRobinMatch.objects.filter(group__stage=stage).order_by("pk").values_list("match_games", flat=True).first() or default_match_games(stage.category)
     create_tournament_backup(
         stage.category.tournament,
         label=f"当日追加前自動: {stage.category.name} / {stage.name}"[:TournamentBackup._meta.get_field("label").max_length],
@@ -166,7 +167,7 @@ def move(stage, entry_id, group_id):
     if source_count is None:
         source_count = source.leagueentry_set.count()
     others = list(destination.leagueentry_set.order_by("display_order", "pk"))
-    games = RoundRobinMatch.objects.filter(group__stage=stage).order_by("pk").values_list("match_games", flat=True).first() or 7
+    games = RoundRobinMatch.objects.filter(group__stage=stage).order_by("pk").values_list("match_games", flat=True).first() or default_match_games(stage.category)
     create_tournament_backup(
         stage.category.tournament,
         label=f"当日追加前自動: {stage.category.name} / {stage.name}"[:TournamentBackup._meta.get_field("label").max_length],
