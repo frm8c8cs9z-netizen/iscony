@@ -505,6 +505,29 @@ def clone_tournament_without_results(source, *, name, code):
         ).order_by("schedule_block_id", "court_id", "order", "id"):
             key = (old.schedule_block_id, old.court_id)
             schedule_orders[key] = schedule_orders.get(key, 0) + 1
+            referee = {"referee_note": old.referee_note}
+            if old.referee_participant_id:
+                referee["referee_participant"] = participant_map.get(
+                    old.referee_participant_id
+                )
+            elif old.referee_source_type:
+                source_refs = {
+                    "referee_source_stage": stage_map.get(old.referee_source_stage_id),
+                    "referee_source_group": group_map.get(old.referee_source_group_id),
+                    "referee_source_match": tournament_match_map.get(old.referee_source_match_id),
+                }
+                # 参照先の一部だけを複製して、不完全な進出元指定を残さない。
+                missing_reference = any(
+                    getattr(old, f"{field}_id") is not None and value is None
+                    for field, value in source_refs.items()
+                )
+                if not missing_reference:
+                    referee.update(
+                        source_refs,
+                        referee_source_type=old.referee_source_type,
+                        referee_source_rank=old.referee_source_rank,
+                        referee_source_result=old.referee_source_result,
+                    )
             Schedule.objects.create(
                 schedule_block=schedule_block_map[old.schedule_block_id],
                 court=court_map[old.court_id],
@@ -518,6 +541,7 @@ def clone_tournament_without_results(source, *, name, code):
                 called=False,
                 started=False,
                 finished=False,
+                **referee,
             )
 
     return clone

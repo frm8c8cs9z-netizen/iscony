@@ -17943,6 +17943,132 @@ class TournamentCloneTests(TestCase):
             original_finished=True,
         )
 
+    def clone_referee_schedule(self, **referee):
+        for field, value in referee.items():
+            setattr(self.schedule, field, value)
+        self.schedule.full_clean()
+        self.schedule.save()
+        clone = clone_tournament_without_results(
+            self.tournament,
+            name="審判複製大会",
+            code="REFCOPY",
+        )
+        schedule = Schedule.objects.get(court__tournament=clone)
+        schedule.full_clean()
+        self.assertEqual(schedule.referee_note, self.schedule.referee_note)
+        return schedule
+
+    def assert_referee_assignment_empty(self, schedule):
+        self.assertIsNone(schedule.referee_participant)
+        self.assertEqual(schedule.referee_source_type, "")
+        self.assertIsNone(schedule.referee_source_stage)
+        self.assertIsNone(schedule.referee_source_group)
+        self.assertIsNone(schedule.referee_source_rank)
+        self.assertIsNone(schedule.referee_source_match)
+        self.assertEqual(schedule.referee_source_result, "")
+
+    def test_clone_copies_participant_referee_and_note(self):
+        schedule = self.clone_referee_schedule(
+            referee_participant=self.participant2,
+            referee_note="運営指定の審判",
+        )
+        expected = Participant.objects.get(
+            category__tournament=schedule.court.tournament,
+            entry_code=self.participant2.entry_code,
+        )
+        self.assertEqual(schedule.referee_participant, expected)
+        self.assertNotEqual(schedule.referee_participant_id, self.participant2.pk)
+        self.assertEqual(schedule.referee_source_type, "")
+
+    def test_clone_copies_league_rank_referee(self):
+        schedule = self.clone_referee_schedule(
+            referee_source_type=AdvancementSource.SOURCE_LEAGUE_RANK,
+            referee_source_stage=self.stage,
+            referee_source_group=self.group,
+            referee_source_rank=2,
+            referee_note="予選2位が担当",
+        )
+        clone = schedule.court.tournament
+        self.assertEqual(schedule.referee_source_type, AdvancementSource.SOURCE_LEAGUE_RANK)
+        self.assertEqual(schedule.referee_source_stage, Stage.objects.get(
+            category__tournament=clone, name=self.stage.name,
+        ))
+        self.assertEqual(schedule.referee_source_group, Group.objects.get(
+            category__tournament=clone, name=self.group.name,
+        ))
+        self.assertNotEqual(schedule.referee_source_stage_id, self.stage.pk)
+        self.assertNotEqual(schedule.referee_source_group_id, self.group.pk)
+        self.assertEqual(schedule.referee_source_rank, 2)
+        self.assertIsNone(schedule.referee_participant)
+
+    def test_clone_copies_tournament_result_referee(self):
+        for result in (AdvancementSource.RESULT_WINNER, AdvancementSource.RESULT_LOSER):
+            with self.subTest(result=result):
+                # 各勝敗の指定を独立した複製で検証する。
+                with transaction.atomic():
+                    schedule = self.clone_referee_schedule(
+                        referee_source_type=AdvancementSource.SOURCE_TOURNAMENT_RESULT,
+                        referee_source_stage=self.next_stage,
+                        referee_source_match=self.tournament_match,
+                        referee_source_result=result,
+                        referee_note="本戦の勝敗で指定",
+                    )
+                    clone = schedule.court.tournament
+                    self.assertEqual(schedule.referee_source_type, AdvancementSource.SOURCE_TOURNAMENT_RESULT)
+                    self.assertEqual(schedule.referee_source_stage, Stage.objects.get(
+                        category__tournament=clone, name=self.next_stage.name,
+                    ))
+                    self.assertEqual(schedule.referee_source_match, TournamentMatch.objects.get(
+                        bracket__category__tournament=clone,
+                        match_code=self.tournament_match.match_code,
+                    ))
+                    self.assertNotEqual(schedule.referee_source_stage_id, self.next_stage.pk)
+                    self.assertNotEqual(schedule.referee_source_match_id, self.tournament_match.pk)
+                    self.assertEqual(schedule.referee_source_result, result)
+                    self.assertIsNone(schedule.referee_participant)
+                    transaction.set_rollback(True)
+
+    def test_clone_copies_referee_note_without_assignment(self):
+        schedule = self.clone_referee_schedule(referee_note="本部で調整")
+        self.assert_referee_assignment_empty(schedule)
+
+    def test_clone_clears_unmapped_referee_participant(self):
+        other = Tournament.objects.create(name="対象外大会", code="REFOTHER")
+        category = Category.objects.create(tournament=other, name="対象外")
+        participant = Participant.objects.create(category=category, entry_code="OUT")
+        schedule = self.clone_referee_schedule(
+            referee_participant=participant,
+            referee_note="対象外の参加者",
+        )
+        self.assert_referee_assignment_empty(schedule)
+
+    def test_clone_clears_entire_source_when_any_referee_fk_is_unmapped(self):
+        other = Tournament.objects.create(name="対象外大会", code="REFOTHER")
+        category = Category.objects.create(tournament=other, name="対象外")
+        stage = Stage.objects.create(category=category, name="対象外Stage", stage_type=Stage.TYPE_LEAGUE)
+        group = Group.objects.create(category=category, stage=stage, name="対象外リーグ")
+        bracket = TournamentBracket.objects.create(category=category, name="対象外本戦")
+        match = TournamentMatch.objects.create(bracket=bracket, round_number=1, match_number=1)
+        cases = [
+            {"referee_source_type": AdvancementSource.SOURCE_LEAGUE_RANK,
+             "referee_source_stage": stage, "referee_source_group": self.group,
+             "referee_source_rank": 1},
+            {"referee_source_type": AdvancementSource.SOURCE_LEAGUE_RANK,
+             "referee_source_stage": self.stage, "referee_source_group": group,
+             "referee_source_rank": 1},
+            {"referee_source_type": AdvancementSource.SOURCE_TOURNAMENT_RESULT,
+             "referee_source_stage": self.next_stage, "referee_source_match": match,
+             "referee_source_result": AdvancementSource.RESULT_LOSER},
+        ]
+        for referee in cases:
+            with self.subTest(referee=referee), transaction.atomic():
+                self.schedule.refresh_from_db()
+                schedule = self.clone_referee_schedule(
+                    **referee, referee_note="参照先が複製対象外",
+                )
+                self.assert_referee_assignment_empty(schedule)
+                transaction.set_rollback(True)
+
     def test_clone_tournament_without_results_resets_operational_state(self):
         seed_next_match = TournamentMatch.objects.create(
             bracket=self.bracket,
