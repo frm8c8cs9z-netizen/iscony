@@ -1,3 +1,4 @@
+@import url("schedule_map_layout.css");
 * { box-sizing: border-box; }
 body { margin: 20px; font-family: sans-serif; color: #222; }
 .map-controls { display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin-bottom:20px; }
@@ -81,13 +82,13 @@ h1 { font-size:22px; margin:0 0 8px; } h2 { font-size:18px; margin:0 0 8px; }
 
 .map-print-body { position:relative; height:100%; overflow:hidden; }
 .map-print-body .map-print-sheet { position:absolute; top:0; left:0; }
-/* A single SVG per cell keeps scaled print hatching inexpensive to render. */
+/* Repeat the SVG tile over variable-width cells and wrapped rows. */
 .map-print-pages .map-finished {
   background-image:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2258%22%20height%3D%2226%22%3E%3Cpath%20fill%3D%22white%22%20fill-opacity%3D%22.55%22%20d%3D%22M0%200h58v26H0z%22%2F%3E%3Cpath%20d%3D%22M-26.0000%20-1l28%2028%20M-17.5147%20-1l28%2028%20M-9.0294%20-1l28%2028%20M-0.5441%20-1l28%2028%20M7.9412%20-1l28%2028%20M16.4265%20-1l28%2028%20M24.9118%20-1l28%2028%20M33.3971%20-1l28%2028%20M41.8824%20-1l28%2028%20M50.3677%20-1l28%2028%20M58.8530%20-1l28%2028%20M67.3383%20-1l28%2028%22%20stroke%3D%22black%22%20stroke-opacity%3D%22.28%22%20stroke-width%3D%221%22%2F%3E%3C%2Fsvg%3E");
-  background-size:58px 26px; background-repeat:no-repeat;
+  background-size:58px 26px; background-repeat:repeat;
 }
 
-/* Moved cells retain the compact fixed-height map geometry on screen and paper. */
+/* Movement markers stay inside their map cells. */
 .progress-map td {position:relative;}
 .progress-map .map-ghost {line-height:1.05;overflow:hidden;}
 .map-ghost-content {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;}

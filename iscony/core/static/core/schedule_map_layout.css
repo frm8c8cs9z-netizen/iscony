@@ -1,0 +1,17 @@
+/* The explicit table width and colgroup keep courts equal even with long labels. */
+:root { --map-col-width:72px; }
+:is(#map-content,#scheduleMapPanel,#public-schedule-map,.map-print-pages) .progress-map.progress-map { width:calc(var(--map-court-count) * var(--map-col-width) + var(--map-fixed-width) + 1px); table-layout:fixed; font-size:12.5px; }
+.progress-map .map-court-col { width:var(--map-col-width); }
+.progress-map .map-fixed-col { width:34px; }
+:is(#map-content,#scheduleMapPanel,#public-schedule-map,.map-print-pages) .progress-map.progress-map th,:is(#map-content,#scheduleMapPanel,#public-schedule-map,.map-print-pages) .progress-map.progress-map td { box-sizing:border-box; width:auto; min-width:0; height:26px; padding:3px; white-space:normal; overflow-wrap:anywhere; line-height:1.2; }
+.progress-map .map-label-content { display:block; }
+.progress-map .map-label-moved { padding-right:8px; }
+.progress-map .map-label { display:block; font-size:12.5px; white-space:normal; overflow-wrap:anywhere; line-height:1.2; }
+:is(#map-content,#scheduleMapPanel,#public-schedule-map,.map-print-pages) .progress-map.progress-map .map-ghost-content { position:static; overflow:visible; }
+:is(#map-content,#scheduleMapPanel,#public-schedule-map,.map-print-pages) .progress-map.progress-map .map-ghost-destination { width:auto; max-width:100%; white-space:normal; overflow-wrap:anywhere; overflow:visible; text-overflow:clip; }
+#public-schedule-map { --map-col-width:58px; }
+.map-width-control { display:inline-flex; align-items:center; gap:6px; font-size:13px; }
+.map-width-control output { min-width:42px; }
+#map-print-result { margin:8px 0 14px; font-size:14px; color:#123; }
+#map-print-result.warn { color:#b71c1c; }
+@media print { #map-print-result { display:none; } }

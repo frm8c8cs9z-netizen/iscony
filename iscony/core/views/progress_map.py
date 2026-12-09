@@ -165,7 +165,7 @@ def build_schedule_map_context(request, tournament, *, block_tables=None, intera
                 elif schedule.tournament_match_id:
                     match = schedule.tournament_match
                     category = match.bracket.category
-                    schedule.map_label = match.match_code or match.match_label
+                    schedule.map_label = match.match_label or match.match_code
                 else:
                     continue
                 schedule.map_color = colors[category.pk]

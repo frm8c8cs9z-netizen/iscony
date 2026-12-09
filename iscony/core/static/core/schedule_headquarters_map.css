@@ -1,3 +1,4 @@
+@import url("schedule_map_layout.css");
 #scheduleMapPanel .map-summary { font-size:15px; } #scheduleMapPanel .map-update { margin-left:24px; color:#555; font-size:13px; }
 #scheduleMapPanel .map-legend { display:flex; flex-wrap:wrap; gap:10px 20px; margin:14px 0; font-size:13px; }
 #scheduleMapPanel .map-legend span { display:inline-flex; gap:6px; align-items:center; }
@@ -40,7 +41,7 @@
 #scheduleMapPanel td {scroll-margin-top:160px;}
 @media (prefers-reduced-motion:reduce) {#scheduleMapPanel .map-highlight {animation:none;outline:3px solid #ff9800;}}
 
-/* Moved cells retain the compact fixed-height map geometry on screen and paper. */
+/* Movement markers stay inside their map cells. */
 .progress-map td {position:relative;}
 .progress-map .map-ghost {line-height:1.05;overflow:hidden;}
 .map-ghost-content {position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:hidden;}

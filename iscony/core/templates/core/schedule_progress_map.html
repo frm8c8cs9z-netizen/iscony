@@ -3,6 +3,7 @@
 <title>{% if environment_label %}[{{ environment_label }}] {% endif %}{{ tournament.name }} 進行状況マップ</title>
 <link rel="stylesheet" href="{% static 'core/schedule_progress_map.css' %}">
 <style id="map-page-size">@page { size: A3 landscape; margin: 8mm; }</style>
+<script src="{% static 'core/js/schedule_map_width.js' %}" defer></script>
 <script src="{% static 'core/js/schedule_progress_map.js' %}" defer></script></head>
 <body>{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}<nav class="map-controls">
 <a href="{% url 'schedule_view' tournament.code %}">進行表へ</a>
@@ -10,7 +11,10 @@
 {% if view_mode == 'block' %}<form method="get"><input type="hidden" name="view" value="block"><label>日程 <select name="block" onchange="this.form.submit()">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label><noscript><button>表示</button></noscript></form>{% endif %}
 <label>用紙 <select id="map-paper"><option>A3</option><option>A4</option></select></label>
 <label>向き <select id="map-orientation"><option value="landscape">横</option><option value="portrait">縦</option></select></label>
-<label>印刷方法 <select id="map-print-mode"><option value="fit" selected>1枚に収める</option><option value="large">大きく印刷(複数枚)</option></select></label>
+<label>印刷方法 <select id="map-print-mode"><option value="fit" selected>1枚に収める</option><option value="large">複数ページ</option></select></label>
+<label class="map-width-control">列の幅 <input id="map-col-width" type="range" min="58" max="140" step="2" value="72" data-tournament-id="{{ tournament.pk }}"><output for="map-col-width" id="map-col-width-value">72px</output></label>
+<label>文字の最小サイズ <select id="map-min-font"><option value="8">8</option><option value="9">9</option><option value="10" selected>10</option><option value="11">11</option><option value="12.5">12.5</option></select>px</label>
 <button id="map-print" type="button">印刷</button><small>印刷画面で「ヘッダーとフッター」をオフにしてください</small><span>30秒ごとに自動更新</span></nav>
+<p id="map-print-result" role="status" aria-live="polite"></p>
 <main id="map-content">{% include 'core/_schedule_progress_map_content.html' %}</main>
 </body></html>

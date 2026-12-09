@@ -52,6 +52,7 @@
 </p>
 
 <section id="scheduleMapPanel">
+<label class="map-width-control">列の幅 <input id="map-col-width" type="range" min="58" max="140" step="2" value="72" data-tournament-id="{{ tournament.pk }}"><output for="map-col-width" id="map-col-width-value">72px</output></label>
 <div class="schedule-map-controls" role="group" aria-label="マップの日程">
 <button type="button" data-map-view="all" aria-pressed="true">全日程</button>
 <button type="button" data-map-view="block" aria-pressed="false">日程ごと</button>
@@ -196,6 +197,7 @@
 <p id="scheduleMapDialogReason"></p>
 <div class="schedule-referee-dialog-actions"><button type="button" id="scheduleMapCancel">やめる</button><button type="button" id="scheduleMapProceed">進む</button></div>
 </dialog>
+<script src="{% static 'core/js/schedule_map_width.js' %}"></script>
 <script src="{% static 'core/js/schedule_headquarters_map.js' %}"></script>
 <script>
     function setupScheduleRefereeMode() {

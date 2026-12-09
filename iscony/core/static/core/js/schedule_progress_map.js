@@ -3,6 +3,13 @@
   const paper = document.getElementById('map-paper');
   const printMode = document.getElementById('map-print-mode');
   const orientation = document.getElementById('map-orientation');
+  const colWidth = document.getElementById('map-col-width');
+  const minFont = document.getElementById('map-min-font');
+  const result = document.getElementById('map-print-result');
+  try {
+    const saved = localStorage.getItem('scheduleMapMinFont');
+    if (['8', '9', '10', '11', '12.5'].includes(saved)) minFont.value = saved;
+  } catch (_) { /* optional */ }
   let refreshing = false;
   let printing = false;
   function fitDays(root) {
@@ -11,7 +18,7 @@
       const text = cell.querySelector('.map-day-text');
       if (!text) return;
       text.style.fontSize = '';
-      const available = Number(cell.rowSpan) * 26 - 8;
+      const available = cell.offsetHeight - 8;
       if (text.offsetHeight > available) {
         cell.classList.add('map-day-horizontal');
         let size = 9;
@@ -23,7 +30,7 @@
     });
   }
   fitDays(content);
-  function preparePrint() {
+  function preparePrint(preview = false) {
     document.querySelector('.map-print-pages')?.remove();
     document.body.classList.remove('map-printing-all');
     const source = content.querySelector('.progress-map');
@@ -38,15 +45,31 @@
     const single = printMode.value === 'fit';
     const pages = document.createElement('div');
     pages.className = 'map-print-pages';
-    // Measure the actual print DOM offscreen with the same fixed row geometry.
+    // Measure the actual print DOM offscreen with the same wrapping and column geometry.
     pages.style.cssText = 'display:block;position:absolute;left:-100000px;top:0';
     document.body.append(pages);
     const measure = source.cloneNode(true);
     measure.classList.add('map-print-table');
     pages.append(measure);
+    const wantedWidth = Number(colWidth.value);
+    const minimum = Number(minFont.value);
+    let chosenWidth = wantedWidth;
+    const scaleAt = () => Math.min(3, width / measure.getBoundingClientRect().width,
+      single ? (height - 1) / measure.getBoundingClientRect().height : Infinity);
+    const measureAt = () => {
+      pages.style.setProperty('--map-col-width', `${chosenWidth}px`);
+      fitDays(measure);
+      return scaleAt();
+    };
+    let scale = measureAt();
+    while (12.5 * scale < minimum - 1e-6 && chosenWidth > 58) {
+      chosenWidth -= 2;
+      scale = measureAt();
+    }
     const tableWidth = measure.getBoundingClientRect().width;
+    const font = 12.5 * scale;
+    const canUsePages = 12.5 * Math.min(3, width / tableWidth) >= minimum - 1e-6;
     measure.remove();
-    let scale = width / tableWidth;
     let sheet, table;
     function newPage() {
       const page = document.createElement('section');
@@ -66,7 +89,7 @@
       page.append(body); pages.append(page);
       table = source.cloneNode(false);
       table.classList.add('map-print-table');
-      table.append(source.tHead.cloneNode(true));
+      table.append(source.querySelector('colgroup').cloneNode(true), source.tHead.cloneNode(true));
       sheet.append(table);
     }
     function normalize(body) {
@@ -91,9 +114,6 @@
     if (single) {
       Array.from(source.tBodies).forEach(body => table.append(body.cloneNode(true)));
       fitDays(table);
-      const tableHeight = table.getBoundingClientRect().height / scale;
-      scale = Math.min(3, width / tableWidth, (height - 1) / tableHeight);
-      sheet.style.transform = `scale(${scale})`;
     } else Array.from(source.tBodies).forEach(original => {
       const label = original.querySelector('.map-band-label');
       let body;
@@ -124,14 +144,37 @@
     allPages.forEach((page, index) => {
       page.querySelector('.map-print-number').textContent = `${index + 1}/${allPages.length}`;
     });
-    pages.removeAttribute('style');
-    document.body.classList.add('map-printing-all');
+    const warning = font < minimum - 1e-6;
+    let message;
+    if (warning) {
+      message = single && canUsePages
+        ? `1枚に収めると、文字は約 ${font.toFixed(1)}px になり、最小サイズ（${minimum}px）を下回ります。「複数ページ」にすると ${minimum}px 以上で印刷できます。`
+        : `列を58pxまで狭めても、文字は約 ${font.toFixed(1)}px になり、最小サイズ（${minimum}px）を下回ります。A3 にするか、横向きにすると大きくなります。`;
+    } else {
+      message = `印刷時の文字：約 ${font.toFixed(1)}px（列の幅 ${chosenWidth}px${chosenWidth < wantedWidth ? `。文字の最小サイズを守るため、${wantedWidth}px から自動で狭めました` : ''}）`;
+    }
+    result.textContent = `${message}・${allPages.length}ページ`;
+    result.classList.toggle('warn', warning);
+    result.dataset.font = font;
+    result.dataset.colWidth = chosenWidth;
+    result.dataset.pages = allPages.length;
+    if (preview) {
+      pages.remove();
+    } else {
+      pages.style.cssText = `--map-col-width:${chosenWidth}px`;
+      document.body.classList.add('map-printing-all');
+    }
   }
   const pageSize = () => {
     document.getElementById('map-page-size').textContent = `@page { size: ${paper.value} ${orientation.value}; margin: 8mm; }`;
   };
-  paper.addEventListener('change', pageSize);
-  orientation.addEventListener('change', pageSize);
+  const updatePreview = () => { if (!printing) { fitDays(content); pageSize(); preparePrint(true); } };
+  [paper, orientation, printMode, minFont].forEach(input => input.addEventListener('change', updatePreview));
+  minFont.addEventListener('change', () => {
+    try { localStorage.setItem('scheduleMapMinFont', minFont.value); } catch (_) { /* optional */ }
+  });
+  colWidth.addEventListener('mapwidthchange', updatePreview);
+  updatePreview();
   window.addEventListener('beforeprint', () => {
     printing = true;
     pageSize();
@@ -161,6 +204,7 @@
       const x = window.scrollX, y = window.scrollY;
       content.replaceChildren(next.content);
       fitDays(content);
+      updatePreview();
       const replacement = content.querySelector('.map-scroll');
       replacement.scrollLeft = left; replacement.scrollTop = top;
       window.scrollTo(x, y);

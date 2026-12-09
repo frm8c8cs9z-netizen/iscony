@@ -182,7 +182,7 @@ class ProgressMapTests(TestCase):
         final_stage = Stage.objects.create(category=cls.category, name="決勝", stage_type="tournament")
         bracket = TournamentBracket.objects.create(category=cls.category, stage=final_stage, name="本戦")
         final_entries = [TournamentEntry.objects.create(bracket=bracket, participant=e.participant, pair_code=f"T{i}", display_order=i) for i, e in enumerate(entries, 1)]
-        final = TournamentMatch.objects.create(bracket=bracket, round_number=1, match_number=1, match_code="MAP-FINAL", pair1=final_entries[0], pair2=final_entries[1])
+        final = TournamentMatch.objects.create(bracket=bracket, round_number=1, match_number=1, match_code="MAP-FINAL", match_label="女子A①", pair1=final_entries[0], pair2=final_entries[1])
         Schedule.objects.create(court=cls.c2, schedule_block=cls.first, order=1, tournament_match=final, finished=True)
         cls.pending = TournamentMatch.objects.create(bracket=bracket, round_number=2, match_number=2, match_code="MAP-PENDING")
         Schedule.objects.create(court=cls.c2, schedule_block=cls.first, order=3, tournament_match=cls.pending)
@@ -190,6 +190,143 @@ class ProgressMapTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.user)
+
+    def map_urls(self):
+        self.tournament.is_public = True
+        self.tournament.save(update_fields=["is_public"])
+        return [self.url, reverse("schedule_view", args=[self.tournament.code]),
+                reverse("public_schedule_view_token", args=[self.tournament.public_token])]
+
+    @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
+    def test_label_priority_and_wrapping_in_all_maps(self):
+        for label, code in [("女子A⑫", "CODE"),
+                            ("男子Bブロック準決勝①", "CODE"),
+                            ("長" * 50, "CODE"), ("2-3", "CODE"), ("", "T12")]:
+            self.pending.match_label, self.pending.match_code = label, code
+            self.pending.save(update_fields=["match_label", "match_code"])
+            for url in self.map_urls():
+                with self.subTest(label=label, url=url):
+                    response = self.client.get(url)
+                    self.assertContains(response,
+                        f'class="map-label" title="{label or code}">{label or code}</span>')
+                    self.assertContains(response,
+                        'class="map-label" title="女子A①">女子A①</span>')
+                    self.assertNotContains(response, "--map-label-size")
+                    self.assertNotContains(response, "--map-label-units")
+                    self.assertNotContains(response, "✓")
+
+    @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
+    def test_short_league_label_in_all_maps(self):
+        match = self.current.round_robin_match
+        for entry, code in [(match.pair1, "22"), (match.pair2, "24")]:
+            entry.participant.entry_code = code
+            entry.participant.save(update_fields=["entry_code"])
+        for url in self.map_urls():
+            with self.subTest(url=url):
+                self.assertContains(self.client.get(url),
+                                    'class="map-label" title="22-24">22-24</span>')
+
+    def test_map_width_and_print_controls(self):
+        urls = self.map_urls()
+        for index, url in enumerate(urls):
+            response = self.client.get(url)
+            if index < 2:
+                self.assertContains(response, 'id="map-col-width"')
+                self.assertContains(response, f'data-tournament-id="{self.tournament.pk}"')
+                self.assertContains(response, 'min="58" max="140" step="2" value="72"')
+            else:
+                self.assertNotContains(response, 'id="map-col-width"')
+            if index == 0:
+                self.assertContains(response, 'id="map-min-font"')
+                self.assertContains(response, 'id="map-print-result"')
+            else:
+                self.assertNotContains(response, 'id="map-min-font"')
+
+    def test_shared_layout_has_no_label_shrinking(self):
+        from pathlib import Path
+        root = Path(__file__).parent / "static/core"
+        for name in ("schedule_progress_map", "schedule_headquarters_map", "public_schedule_map", "schedule_map_layout"):
+            css = (root / f"{name}.css").read_text()
+            for marker in ("--map-label-units", "container-type", "cqi"):
+                self.assertNotIn(marker, css)
+        css = (root / "schedule_map_layout.css").read_text()
+        self.assertIn("overflow-wrap:anywhere", css)
+        self.assertIn("font-size:12.5px", css)
+
+    def test_browser_wrapping_storage_and_print_width(self):
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import sync_playwright
+
+        self.pending.match_label = "男子Bブロック準決勝①"
+        self.pending.save(update_fields=["match_label"])
+        html = self.client.get(self.url, {"view": "block", "block": self.first.pk}).content.decode()
+        static = Path(__file__).parent / "static"
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            page = browser.new_page()
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+
+            def serve(route):
+                path = urlsplit(route.request.url).path
+                if path.startswith("/static/"):
+                    route.fulfill(path=str(static / path.removeprefix("/static/")))
+                else:
+                    route.fulfill(body=html, content_type="text/html")
+
+            page.route("**/*", serve)
+            page.goto("http://map.test/")
+
+            def width(value):
+                page.locator("#map-col-width").evaluate(
+                    "(e,v)=>{e.value=v;e.dispatchEvent(new Event('input'));}", value)
+
+            heights = []
+            for value in (58, 140):
+                width(value)
+                cells = page.locator("#map-content thead [data-court-name]")
+                for actual in cells.evaluate_all("ns=>ns.map(e=>e.getBoundingClientRect().width)"):
+                    self.assertAlmostEqual(actual, value, delta=0.1)
+                label = page.locator('#map-content .map-label[title="男子Bブロック準決勝①"]')
+                heights.append(label.evaluate("e=>e.closest('tr').offsetHeight"))
+                self.assertEqual(label.evaluate("e=>getComputedStyle(e).fontSize"), "12.5px")
+            self.assertGreater(heights[0], heights[1])
+            page.reload()
+            self.assertEqual(page.locator("#map-col-width").input_value(), "140")
+            # Exercise width pressure without adding any database fixtures.
+            page.evaluate("""() => {
+                const t=document.querySelector('#map-content table');
+                t.style.setProperty('--map-court-count',16);
+                const cols=t.querySelector('colgroup');
+                for(let i=2;i<16;i++) cols.append(cols.lastElementChild.cloneNode(true));
+                for(const row of t.rows) {
+                    if(row.classList.contains('map-band-label')) {row.cells[0].colSpan=17;continue;}
+                    for(let i=2;i<16;i++) row.append(row.lastElementChild.cloneNode(true));
+                }
+            }""")
+            width(120)
+            page.select_option("#map-paper", "A4")
+            page.select_option("#map-orientation", "portrait")
+            page.select_option("#map-print-mode", "large")
+            result = page.locator("#map-print-result")
+            self.assertLess(int(result.get_attribute("data-col-width")), 120)
+            self.assertLess(float(result.get_attribute("data-font")), 10)
+            self.assertIn("warn", result.get_attribute("class"))
+            page.select_option("#map-orientation", "landscape")
+            self.assertGreaterEqual(float(result.get_attribute("data-font")), 10)
+            self.assertNotIn("warn", result.get_attribute("class"))
+            page.emulate_media(media="print")
+            page.evaluate("window.dispatchEvent(new Event('beforeprint'))")
+            bounds = page.locator(".map-print-page").evaluate_all("""ps=>ps.map(p=>{
+                const t=p.querySelector('table').getBoundingClientRect(), b=p.querySelector('.map-print-body').getBoundingClientRect();
+                return [t.right-b.right,t.bottom-b.bottom];
+            })""")
+            self.assertTrue(bounds)
+            for x, y in bounds:
+                self.assertLess(x, 1)
+                self.assertLess(y, 1)
+            self.assertEqual(page.locator("#map-col-width").input_value(), "120")
+            self.assertEqual(errors, [])
 
     def test_print_header_and_default_fit_controls_in_both_modes(self):
         from pathlib import Path
@@ -204,14 +341,14 @@ class ProgressMapTests(TestCase):
                     self.assertIn(f'<span class="map-print-{cls}">{value}</span>', header)
                 self.assertIn('class="map-print-legend"', header)
                 self.assertIn('一般男子', header)
-                self.assertIn('>✓</i>終了', header)
+                self.assertIn('></i>終了', header)
                 self.assertIn('<i style="background-color:', header)
                 self.assertIn('class="map-print-time"', header)
                 self.assertIn('class="map-print-number"', header)
                 if mode == 'block':
                     self.assertContains(response, 'class="map-band-label map-block-print-label"', count=1)
                 self.assertContains(response, '<option value="fit" selected>1枚に収める</option>', html=True)
-                self.assertContains(response, '<option value="large">大きく印刷(複数枚)</option>', html=True)
+                self.assertContains(response, '<option value="large">複数ページ</option>', html=True)
                 self.assertRegex(html, r'<nav class="map-controls">[\s\S]*id="map-print-mode"[\s\S]*ヘッダーとフッター[\s\S]*</nav>')
         css = (Path(__file__).parent / "static/core/schedule_progress_map.css").read_text()
         self.assertIn(".map-print-header { display:none; }", css)
@@ -232,8 +369,8 @@ class ProgressMapTests(TestCase):
         self.assertEqual(response.context["selected"]["courts"], [self.c1, self.c2])
         self.assertEqual(response.context["total"], 2)
         self.assertEqual(response.context["finished"], 1)
-        self.assertContains(response, "MAP-FINAL")
-        self.assertContains(response, "✓ ")
+        self.assertContains(response, "女子A①")
+        self.assertNotContains(response, "✓")
         self.assertContains(response, 'class="map-ghost-badge">移動済')
         self.assertContains(response, "--category-color:#f8c8c8")
         self.assertNotContains(response, 'data-order="4"')
@@ -242,14 +379,14 @@ class ProgressMapTests(TestCase):
     def test_day_switch_league_label_and_finished_update(self):
         response = self.client.get(self.url, {"view": "block", "block": self.second.pk})
         self.assertContains(response, "P1-P2")
-        self.assertNotContains(response, "MAP-FINAL")
+        self.assertNotContains(response, "女子A①")
         self.assertEqual(response.context["selected"]["courts"], [self.c2])
         self.assertEqual(response.context["total"], 1)
         self.assertEqual(response.context["finished"], 0)
         self.current.finished = True
         self.current.save(update_fields=["finished"])
         response = self.client.get(self.url, {"view": "block", "block": self.second.pk, "fragment": "1"})
-        self.assertContains(response, "✓ P1-P2")
+        self.assertContains(response, "P1-P2")
         self.assertEqual(response.context["finished"], 1)
         self.assertContains(response, 'class="map-summary"')
         self.assertContains(response, 'class="progress-map"')
@@ -270,7 +407,8 @@ class ProgressMapTests(TestCase):
         self.category.save()
         self.assertContains(self.client.get(self.url, {"view": "block", "block": self.first.pk}), f"--category-color:{color.color}")
         self.pending.match_code = ""
-        self.pending.save(update_fields=["match_code"])
+        self.pending.match_label = "2-3"
+        self.pending.save(update_fields=["match_code", "match_label"])
         self.assertContains(self.client.get(self.url, {"view": "block", "block": self.first.pk}), self.pending.match_label)
         self.assertEqual(self.client.get(reverse("schedule_progress_map", args=[foreign.code])).status_code, 200)
 

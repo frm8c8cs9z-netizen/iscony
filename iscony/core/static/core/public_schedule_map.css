@@ -1,3 +1,4 @@
+@import url("schedule_map_layout.css");
 /* Public-only presentation: headquarters and print-map assets stay unchanged. */
 #public-schedule-map[hidden], #public-schedule-tabs[hidden], #public-schedule-tables[hidden] { display:none; }
 #public-schedule-tabs { display:flex; gap:0; margin:0 0 16px; }

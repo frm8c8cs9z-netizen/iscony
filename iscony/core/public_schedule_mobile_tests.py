@@ -74,6 +74,10 @@ class PublicScheduleMobileTests(TestCase):
     def test_viewport_and_mobile_materials_only_on_public_schedule(self):
         response = self.client.get(self.urls["public_schedule"])
         self.assertContains(response, '<meta name="viewport" content="width=device-width, initial-scale=1">', count=1)
+        self.assertNotContains(response, "--map-label-units:")
+        self.assertNotContains(response, 'id="map-col-width"')
+        self.assertNotContains(response, "✓")
+        self.assertNotContains(response, "--map-label-size:")
         for marker in ('id="public-schedule-overview"', 'id="public-schedule-court"',
                        'id="public-schedule-show-table"', 'id="public-schedule-show-mobile"',
                        'id="public-schedule-zoom-out"', 'id="public-schedule-zoom-in"',
@@ -143,9 +147,11 @@ class PublicScheduleMobileTests(TestCase):
             self.assertTrue(panel.is_visible())
             self.assertEqual(panel.get_attribute("data-layout"), "scroll")
             page.set_viewport_size({"width": 390, "height": 844})
+            panel.wait_for(state="hidden")
             self.assertFalse(panel.is_visible())
             self.assertFalse(page.locator("#public-schedule-tabs").is_visible())
             page.locator("[data-court-target]").first.click()
+            page.locator("#public-schedule-matches .public-progress-badge").first.wait_for(state="visible")
             self.assertEqual(page.locator("#public-schedule-matches .public-progress-badge").all_text_contents(), ["今", "次"])
             self.assertEqual(page.locator('#public-schedule-matches [data-progress="after_next"]').count(), 0)
             page.locator("#public-schedule-show-table").click()
