@@ -123,3 +123,23 @@
 | `docs/design_team_competition.md`, `docs/design_unified_input_ui.md`, `docs/manual_tournament_setup_flow.md`, `TODO.md` | 17 |
 | `docs/review_followups.md`, `docs/view_helper_refactor_plan.md` | 03, improvements |
 | `docs/worklog.md` | 参照のみ（作業ログ） |
+
+## 更新の記録
+
+仕様書を直したときは、ここに1行追記します（新しいものを上）。仕様書に関係しない変更でも、モデル・URL・画面・業務ロジックに触れたときは「仕様書の変更なし」と残します。
+
+- 2026-12-09 `aec80d2` docs/spec/ を git に登録。この日に直した次の内容も、このコミットにまとめて入っている → 下の各行
+  - 進行マップの表記（ラベル優先）・「✓」をやめた・折り返し・列の幅のスライダー・印刷の文字の最小サイズ（`a5dc5c9` の分） → 01章 1.2節「想定する規模と端末」（スマホ・タブレットへの対応状況）、03章 3.6節「ファイルごとのテスト」（`test_schedule_progress_map.py` 30件、合計 1,407件）
+  - 03章 3.6節の `PublicScheduleMapTests` の行番号（以前から食い違っていたもの）を直した → 03章 3.6節
+  - 一般向けのお知らせ（`5dc8cc4` の分） → 02章 2.2節 Tournament の `public_notice` の行
+  - 環境の表示（`e6d5eec` の分） → 03章 3.4節「iscony 独自の設定」の `ISCONY_ENVIRONMENT_LABEL` / `ISCONY_ENVIRONMENT_COLOR` の行、3.5節「環境ごとの設定（local_settings）」の説明
+  - 進行表 CSV の見出し「対戦回」 → 02章 2.3節 RoundRobinMatch の `meeting_number` の行
+  - `settings.py` と `tests.py` を指す行番号の直し、コード変更に合わせた各章の行番号の振り直し → 02章・03章・04章（直した箇所の一覧は内容不明）
+- 2026-12-09 `a5dc5c9` 進行マップ: トーナメントの表記をマッチラベル優先に、「✓」をやめて斜線だけに、長い表記は折り返し、本部に列の幅のスライダー、印刷に文字の最小サイズ → 01章 1.2節、03章 3.6節（仕様書の変更は `aec80d2` に入っている）、9章（未作成）・12章（未作成）・13章（未作成）
+- 2026-12-09 `5dc8cc4` 大会ごとの一般向けのお知らせ（`Tournament.public_notice`、マイグレーション 0078） → 02章 2.2節 Tournament（仕様書の変更は `aec80d2` に入っている）、12章（未作成）
+- 2026-12-09 `e6d5eec` 環境の名前を設定したときの帯・枠・タブ名の表示（`ISCONY_ENVIRONMENT_LABEL` / `_COLOR`） → 03章 3.4節・3.5節（仕様書の変更は `aec80d2` に入っている）
+- 2026-12-08 `d069da3` 大会の複製で、進行表の審判の指定も写す → 仕様書の変更なし（15章（未作成）に書く内容）
+- 2026-12-08 `7c2839a` リーグの得点の空欄の列を、入力済みの列と同じ幅にする（表示だけ） → 仕様書の変更なし
+- 2026-12-08 `a129d09` 大会の基本ゲーム数（`Tournament.default_match_games`、マイグレーション 0077）と、進行表 CSV のひな形の整理（見出し「対戦回」、通常 / 全列のひな形） → 02章 2.2節 Tournament の `default_match_games`、2.3節 RoundRobinMatch の `match_games`・`meeting_number`、14章（未作成）
+- 2026-12-07 `4c600ff` 参加者 CSV の「選手1略称」「選手2略称」の列 → 04章 4.7節「CSV の取り込み直しで、枠の割り当てが外れる」の「今の動き」、14章（未作成）
+- 2026-12-07 `475dfe6` 公開進行表の「コート別」タブ → 01章 1.2節「想定する規模と端末」、12章（未作成）
