@@ -266,6 +266,7 @@ def _compatible_schema_version(saved, current):
         "0075_tournament_feedback_form_url",
         "0076_alter_participant_player2_name",
         "0077_tournament_default_match_games",
+        "0078_tournament_public_notice",
     ]
     return saved == current or (
         saved in compatible and current in compatible

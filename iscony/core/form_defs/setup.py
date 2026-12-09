@@ -541,6 +541,9 @@ class DayPlayerChangeForm(forms.ModelForm):
 
 class TournamentSettingsForm(forms.ModelForm):
 
+    def clean_public_notice(self):
+        return self.cleaned_data["public_notice"].strip()
+
     def clean_default_match_games(self):
         games = self.cleaned_data["default_match_games"]
         if games < 3 or games > 9 or games % 2 == 0:
@@ -558,6 +561,7 @@ class TournamentSettingsForm(forms.ModelForm):
 
         fields = [
             "default_match_games",
+            "public_notice",
             "score_sheet_template",
             "score_sheet_print_match_code",
             "organization_display_mode",
@@ -597,6 +601,7 @@ class TournamentSettingsForm(forms.ModelForm):
         }
 
         help_texts = {
+            "public_notice": "空欄なら表示しません。公開トップ・公開進行表・公開の結果画面に表示されます。",
             "default_match_games": (
                 "新しく作る試合のゲーム数です。作成済みの試合は変わりません。"
                 "試合ごとに変えるときは進行表CSVの「ゲーム数」で指定します。"
@@ -657,6 +662,11 @@ class TournamentSettingsForm(forms.ModelForm):
         }
 
         widgets = {
+            "public_notice": forms.Textarea(attrs={
+                "rows": 4,
+                "placeholder": "例: テスト運用中のシステムです。結果が実際と異なることがあります。必ず張り出しでご確認ください。",
+                "style": "box-sizing: border-box; width: 100%; max-width: 680px;",
+            }),
             "default_tournament_score_color": forms.HiddenInput(),
         }
 

@@ -41802,3 +41802,4 @@ class PublicLeagueLayoutTests(TestCase):
 
 
 from .environment_badge_tests import EnvironmentBadgeSettingsTests, EnvironmentBadgeTests  # noqa: E402,F401
+from .public_notice_tests import PublicNoticeTests  # noqa: E402,F401

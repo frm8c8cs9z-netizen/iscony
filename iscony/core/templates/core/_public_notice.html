@@ -1,0 +1,17 @@
+{% if tournament.public_notice %}<style>
+    .public-notice {
+        box-sizing: border-box;
+        max-width: 100%;
+        margin: 12px 0;
+        padding: 12px 14px;
+        border-left: 4px solid #b71c1c;
+        border-radius: 4px;
+        color: #b71c1c;
+        background: #fdecea;
+        font-size: 0.9em;
+        font-weight: bold;
+        line-height: 1.6;
+        overflow-wrap: anywhere;
+    }
+</style>
+<div class="public-notice">{{ tournament.public_notice|linebreaksbr }}</div>{% endif %}

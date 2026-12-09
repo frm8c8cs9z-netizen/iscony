@@ -133,6 +133,7 @@ def clone_tournament_without_results(source, *, name, code):
             code=code,
             start_date=source.start_date,
             default_match_games=source.default_match_games,
+            public_notice=source.public_notice,
             is_public=source.is_public,
             organization_display_mode=source.organization_display_mode,
             score_sheet_template=source.score_sheet_template,
