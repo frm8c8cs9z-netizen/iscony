@@ -40447,7 +40447,8 @@ class LocalSettingsTests(SimpleTestCase):
                     "print(json.dumps({name: getattr(config, name, None) for name in "
                     "['__package__', 'DEBUG', 'SECRET_KEY', 'ALLOWED_HOSTS', "
                     "'DATABASES', 'STATIC_ROOT', 'ISCONY_LOGIN_REQUIRED', 'LOGIN_URL', "
-                    "'LOGIN_REDIRECT_URL', 'LOGOUT_REDIRECT_URL']}))",
+                    "'LOGIN_REDIRECT_URL', 'LOGOUT_REDIRECT_URL', "
+                    "'ISCONY_ENVIRONMENT_LABEL', 'ISCONY_ENVIRONMENT_COLOR']}))",
                     command,
                 ],
                 cwd=directory, capture_output=True, text=True, timeout=30,
@@ -40475,6 +40476,8 @@ class LocalSettingsTests(SimpleTestCase):
                 self.assertEqual(config["LOGIN_URL"], "login")
                 self.assertEqual(config["LOGIN_REDIRECT_URL"], "tournament_list")
                 self.assertEqual(config["LOGOUT_REDIRECT_URL"], "login")
+                self.assertEqual(config["ISCONY_ENVIRONMENT_LABEL"], "")
+                self.assertEqual(config["ISCONY_ENVIRONMENT_COLOR"], "#c0392b")
 
     def test_local_settings_overrides_defaults_at_end(self):
         overrides = {
@@ -40491,6 +40494,8 @@ class LocalSettingsTests(SimpleTestCase):
             "LOGIN_URL": "production_login",
             "LOGIN_REDIRECT_URL": "production_home",
             "LOGOUT_REDIRECT_URL": "production_logout",
+            "ISCONY_ENVIRONMENT_LABEL": "検証環境",
+            "ISCONY_ENVIRONMENT_COLOR": "#2e7d32",
         }
         source = "\n".join(f"{name} = {value!r}" for name, value in overrides.items())
         result = self.load_isolated_settings(source)
@@ -41794,3 +41799,6 @@ class PublicLeagueLayoutTests(TestCase):
         for text in ('<meta name="viewport"', 'public-bracket-zoom', 'public-league-panel', 'data-league-zoom', 'data-zoom=', 'public_bracket_zoom.js'):
             self.assertNotContains(response, text)
         self.assertRegex(response.content.decode(), r'</table>\s*</div>\s*<div class="table-wrapper">')
+
+
+from .environment_badge_tests import EnvironmentBadgeSettingsTests, EnvironmentBadgeTests  # noqa: E402,F401

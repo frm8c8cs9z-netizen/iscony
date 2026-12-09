@@ -13,6 +13,13 @@ DEBUG = False
 # 本番でアクセスするドメイン名に置き換える（スキームやパスは含めない）。
 ALLOWED_HOSTS = ["example.com"]
 
+# 検証系ではラベルを設定する。未設定・空文字なら帯・枠・印刷ラベルは出ない。
+# ISCONY_ENVIRONMENT_LABEL = "検証環境"
+# ISCONY_ENVIRONMENT_COLOR = "#c0392b"
+# 開発環境で使う例:
+# ISCONY_ENVIRONMENT_LABEL = "開発環境"
+# ISCONY_ENVIRONMENT_COLOR = "#2e7d32"
+
 # 本番用PostgreSQLの接続情報に置き換える。
 # NAME: DB名、USER: 接続ユーザー、PASSWORD: パスワード、HOST: 接続先、PORT: ポート番号。
 DATABASES = {

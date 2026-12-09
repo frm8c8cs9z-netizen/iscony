@@ -7,7 +7,7 @@
 {% load core_extras %}
 
     <title>
-        {% block title %}
+        {% if environment_label %}[{{ environment_label }}] {% endif %}{% block title %}
         iscony
         {% endblock %}
     </title>
@@ -2331,7 +2331,7 @@
 </style>
 
 </head>
-<body>
+<body>{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}
 
 <div class="site-chrome">
     <h1 class="site-brand">
@@ -2411,7 +2411,7 @@
     const stickyChrome = document.querySelector(".site-chrome-sticky");
     function updateStickyChromeHeight() {
         document.documentElement.style.setProperty(
-            "--site-chrome-sticky-height", stickyChrome.offsetHeight + "px"
+            "--site-chrome-sticky-height", stickyChrome.offsetHeight{% if environment_label %} + 30{% endif %} + "px"
         );
     }
     updateStickyChromeHeight();

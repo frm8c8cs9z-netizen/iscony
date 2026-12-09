@@ -1,0 +1,39 @@
+<style id="iscony-environment-style">
+    #iscony-environment-space { height: 30px; }
+    #iscony-environment-banner {
+        position: fixed; inset: 0 0 auto; height: 30px;
+        box-sizing: border-box; padding: 0 8px;
+        background: {{ environment_color }}; color: white;
+        font: bold 16px/30px sans-serif; text-align: center;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        z-index: 2147483647; pointer-events: none;
+    }
+    #iscony-environment-space::after {
+        content: ""; position: fixed; inset: 0;
+        border: 6px solid {{ environment_color }}; pointer-events: none;
+        z-index: 2147483647;
+    }
+    @media screen {
+        html body .site-chrome-sticky,
+        html body .public-schedule-nav:not(.bottom) { top: 30px; }
+        html body .page-heading.is-sticky { top: calc(var(--site-chrome-sticky-height) + 8px); }
+        html body .reimport-warning-overlay { top: 30px; }
+        html body dialog { box-sizing: border-box; max-height: calc(100vh - 70px); }
+        html body dialog::backdrop { clip-path: inset(30px 0 0); }
+    }
+    @media print {
+        #iscony-environment-space { display: none !important; }
+        /* A page margin box repeats without taking space from the document.
+           Leave each screen's @page size/margins untouched (Stage/map: 8mm).
+           Chromium clips fixed elements placed above the page content area. */
+        @page {
+            @top-center {
+                content: "{{ environment_print_label }}";
+                color: {{ environment_color }}; font: bold 8pt/1 sans-serif;
+                white-space: nowrap; overflow: hidden; vertical-align: middle;
+                print-color-adjust: exact; -webkit-print-color-adjust: exact;
+            }
+        }
+    }
+</style>
+<div id="iscony-environment-space"><div id="iscony-environment-banner">{{ environment_label }}</div></div>

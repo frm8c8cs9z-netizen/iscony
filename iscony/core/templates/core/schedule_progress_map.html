@@ -1,10 +1,10 @@
 {% load static %}<!doctype html>
 <html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{ tournament.name }} 進行状況マップ</title>
+<title>{% if environment_label %}[{{ environment_label }}] {% endif %}{{ tournament.name }} 進行状況マップ</title>
 <link rel="stylesheet" href="{% static 'core/schedule_progress_map.css' %}">
 <style id="map-page-size">@page { size: A3 landscape; margin: 8mm; }</style>
 <script src="{% static 'core/js/schedule_progress_map.js' %}" defer></script></head>
-<body><nav class="map-controls">
+<body>{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}<nav class="map-controls">
 <a href="{% url 'schedule_view' tournament.code %}">進行表へ</a>
 <div class="map-modes"><a href="?view=all" {% if view_mode == 'all' %}aria-current="page"{% endif %}>全日程</a><a href="?view=block{% if selected.block %}&amp;block={{ selected.block.pk }}{% endif %}" {% if view_mode == 'block' %}aria-current="page"{% endif %}>日程ごと</a></div>
 {% if view_mode == 'block' %}<form method="get"><input type="hidden" name="view" value="block"><label>日程 <select name="block" onchange="this.form.submit()">{% for block in blocks %}<option value="{{ block.pk }}" {% if selected.block.pk == block.pk %}selected{% endif %}>{{ block.name }}</option>{% endfor %}</select></label><noscript><button>表示</button></noscript></form>{% endif %}

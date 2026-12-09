@@ -65,6 +65,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.environment_badge',
             ],
         },
     },
@@ -144,6 +145,10 @@ ISCONY_LOGIN_REQUIRED = sys.argv[1:2] != ["test"]
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "tournament_list"
 LOGOUT_REDIRECT_URL = "login"
+
+# 空なら本番と同じ表示。環境ごとの local_settings.py で上書きする。
+ISCONY_ENVIRONMENT_LABEL = ""
+ISCONY_ENVIRONMENT_COLOR = "#c0392b"
 
 # 本番などの環境ごとの設定(Gitで管理しない)。iscony/config/local_settings.py があれば読み込んで上書きする。
 # 書き方は local_settings.example.py を参照。
