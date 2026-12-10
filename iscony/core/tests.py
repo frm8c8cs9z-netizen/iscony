@@ -28007,6 +28007,23 @@ class TournamentSettingsTests(TestCase):
             template,
         )
 
+    def test_tournament_settings_page_shows_japanese_score_color_label(self):
+        tournament = Tournament.objects.create(
+            name="スコア色ラベル表示テスト",
+            code="SCORECOLORLABEL",
+        )
+
+        response = self.client.get(
+            reverse(
+                "tournament_settings",
+                kwargs={"code": tournament.code},
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "得失ゲーム数の色")
+        self.assertNotContains(response, "Default tournament score color")
+
     def test_tournament_settings_page_groups_display_settings(self):
         tournament = Tournament.objects.create(
             name="大会設定表示テスト",

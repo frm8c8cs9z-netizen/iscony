@@ -598,6 +598,7 @@ class TournamentSettingsForm(forms.ModelForm):
             "default_tournament_score_anchor_clearance": "得失ゲーム数のクリアランス",
             "default_tournament_match_code_clearance": "マッチコードのクリアランス",
             "default_tournament_match_code_font_size": "マッチコードのフォントサイズ",
+            "default_tournament_score_color": "得失ゲーム数の色",
         }
 
         help_texts = {
