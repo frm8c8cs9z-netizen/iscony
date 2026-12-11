@@ -45,7 +45,7 @@
             <td>{{ row.stage.display_order }}</td>
             <td>
                 {{ row.stage.name }}
-                {% include "core/_draw_confirmation.html" with stage=row.stage %}
+                {% include "core/_draw_confirmation.html" with stage=row.stage has_day_changes=row.has_day_changes %}
                 {% if row.stage.code %}
                     <span class="subtle-text">({{ row.stage.code }})</span>
                 {% endif %}

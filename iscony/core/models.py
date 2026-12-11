@@ -3275,3 +3275,59 @@ class TournamentBackup(models.Model):
 
     def __str__(self):
         return f"{self.tournament_name} - {self.label}"
+
+
+class DayChangeRecord(models.Model):
+    stage = models.ForeignKey(Stage, on_delete=models.CASCADE, related_name="day_changes")
+    action = models.CharField(max_length=10, choices=[
+        ("add", "追加"), ("cancel", "取り消し"), ("move", "移動"), ("swap", "入れ替え"),
+    ])
+    created_at = models.DateTimeField(auto_now_add=True)
+    summary = models.TextField()
+
+
+class DayChangeEntry(models.Model):
+    """操作対象。複数追加・入れ替えも、対象ごとの文字を保存する。"""
+    record = models.ForeignKey(DayChangeRecord, on_delete=models.CASCADE, related_name="entries")
+    entry = models.ForeignKey(LeagueEntry, null=True, on_delete=models.SET_NULL)
+    pair_code = models.CharField(max_length=20)
+    pair_name = models.CharField(max_length=1000)
+    from_group = models.ForeignKey(Group, null=True, on_delete=models.SET_NULL, related_name="+")
+    to_group = models.ForeignKey(Group, null=True, on_delete=models.SET_NULL, related_name="+")
+    from_group_name = models.CharField(max_length=1000, blank=True)
+    to_group_name = models.CharField(max_length=1000, blank=True)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "pk"]
+
+
+class DayChangeDiscardedMatch(models.Model):
+    record = models.ForeignKey(DayChangeRecord, on_delete=models.CASCADE, related_name="discarded_matches")
+    schedule_block_name = models.CharField(max_length=1000, blank=True)
+    court_name = models.CharField(max_length=1000, blank=True)
+    order = models.IntegerField(null=True, blank=True)
+    match_key = models.CharField(max_length=20, blank=True)
+    pair1_code = models.CharField(max_length=20)
+    pair1_name = models.CharField(max_length=1000)
+    pair2_code = models.CharField(max_length=20)
+    pair2_name = models.CharField(max_length=1000)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "pk"]
+
+
+class DayChangeNewMatch(models.Model):
+    record = models.ForeignKey(DayChangeRecord, on_delete=models.CASCADE, related_name="new_matches")
+    round_robin_match = models.ForeignKey(RoundRobinMatch, null=True, on_delete=models.SET_NULL)
+    match_key = models.CharField(max_length=20, blank=True)
+    pair1_code = models.CharField(max_length=20)
+    pair1_name = models.CharField(max_length=1000)
+    pair2_code = models.CharField(max_length=20)
+    pair2_name = models.CharField(max_length=1000)
+    filled_by_retirement = models.BooleanField(default=False)
+    display_order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["display_order", "pk"]

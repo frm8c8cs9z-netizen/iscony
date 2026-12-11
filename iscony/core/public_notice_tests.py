@@ -112,7 +112,7 @@ class PublicNoticeTests(TestCase):
     def test_backup_download_import_restore_retains_notice(self):
         self.save_notice(self.notice)
         backup = backups.create_tournament_backup(self.tournament, label="お知らせ")
-        self.assertEqual(backup.schema_version, "0078_tournament_public_notice")
+        self.assertEqual(backup.schema_version, backups.current_schema_version())
         fields = next(item["fields"] for item in backup.payload if item["model"] == "core.tournament")
         self.assertEqual(fields["public_notice"], self.notice)
         imported = self.download_and_import(backup)

@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from ..services.match_defaults import default_match_games as _default_match_games
+from ..services.day_addition import stage_has_day_changes
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required
@@ -708,6 +709,7 @@ def category_stage_management(request, code, category_id):
         "name",
     )
 
+    changed_stage_ids = set(category.stage_set.filter(day_changes__isnull=False).values_list("pk", flat=True))
     stage_rows = []
     for stage in stages:
         group_count = Group.objects.filter(stage=stage).count()
@@ -720,6 +722,7 @@ def category_stage_management(request, code, category_id):
         stage_rows.append({
             "stage": stage,
             "group_count": group_count,
+            "has_day_changes": stage.pk in changed_stage_ids,
             "brackets": brackets,
             "bracket_count": len(brackets),
         })
@@ -742,7 +745,9 @@ def set_stage_draw_confirmation(request, code, category_id, stage_id):
         return HttpResponseNotAllowed(["POST"])
     stage = get_object_or_404(Stage.objects.select_for_update(), pk=stage_id,
                               category_id=category_id, category__tournament__code=code)
-    if stage.advancement_source_stage_id:
+    if request.POST.get("action") == "release" and stage_has_day_changes(stage):
+        messages.error(request, "当日の変更をしたStageは、組み合わせの確定を解除できません。")
+    elif stage.advancement_source_stage_id:
         messages.error(request, "進出元のあるStageの組み合わせは確定できません。")
     elif request.POST.get("action") in {"confirm", "release"}:
         stage.draw_confirmed_at = timezone.now() if request.POST["action"] == "confirm" else None
@@ -1389,6 +1394,7 @@ def _confirmed_stage_edit(request, stage):
         "tournament": stage.category.tournament, "category": stage.category,
         "stage": stage, "form": form, "slot_form": slot_form,
         "stage_type_locked": True, "draw_confirmed": True,
+        "has_day_changes": stage_has_day_changes(stage),
         "draw_confirmed_reason": DRAW_CONFIRMED_REASON,
         "selected_group_count": slot_form["group_count"].value(),
         "page_title": "Stage編集", "submit_label": "更新",
@@ -1872,6 +1878,7 @@ def edit_stage(request, code, category_id, stage_id):
         )
 
     context = {
+        "has_day_changes": stage_has_day_changes(stage),
         "tournament": tournament,
         "category": category,
         "form": form,

@@ -160,7 +160,8 @@ class DayAdditionTests(TestCase):
         tournament = Stage.objects.create(category=self.category, name="決勝", stage_type="tournament")
         RoundRobinMatch.objects.filter(group__stage=self.stage).update(pair1_games=0)
         select = self.client.get(reverse("day_addition_stage_select", args=[self.tournament.code, self.category.pk]))
-        for stage in (self.stage, later, tournament):
+        self.assertContains(select, self.url())
+        for stage in (later, tournament):
             with self.subTest(stage=stage):
                 self.assertNotContains(select, self.url(stage=stage))
                 before = self.snapshot()
@@ -211,11 +212,11 @@ class DayAdditionTests(TestCase):
         entries, _ = self.add()
         self.assertEqual(entries[0].pair_code, "10")
 
-    def test_cancel_rejects_scored_stage_and_non_day_entry(self):
+    def test_cancel_rejects_scored_group_and_non_day_entry(self):
         entry = self.groups[0].leagueentry_set.first()
         self.assertEqual(self.client.post(self.url(), {"action": "cancel", "entry_id": entry.pk}).status_code, 400)
         entries, _ = self.add()
-        RoundRobinMatch.objects.filter(group=self.groups[0]).update(completed=True)
+        RoundRobinMatch.objects.filter(group=self.groups[1]).update(completed=True)
         before = self.snapshot()
         self.assertEqual(self.client.post(self.url(), {"action": "cancel", "entry_id": entries[0].pk}).status_code, 400)
         self.assertEqual(self.snapshot(), before)
@@ -342,9 +343,9 @@ class DayAdditionTests(TestCase):
         before = self.snapshot()
         entry_before = LeagueEntry.objects.values().get(pk=entry.pk)
         page = self.client.get(self.url())
-        self.assertContains(page, "グループを移す")
+        self.assertContains(page, "移す先")
         self.assertEqual(list(page.context["groups"]), self.groups)
-        response = self.client.post(self.url(), {"action": "move", "entry_id": entry.pk, "group_id": self.groups[0].pk}, follow=True)
+        response = self.execute_change({"action": "move", "entry_id": entry.pk, "group_id": self.groups[0].pk})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "移した先の試合の日程は未配置です。")
         entry.refresh_from_db()
@@ -398,11 +399,14 @@ class DayAdditionTests(TestCase):
                 self.assertEqual(self.move_snapshot(), before)
         self.assertEqual(self.client.post(self.url(), {"action": "move", "entry_id": "bad", "group_id": "bad"}).status_code, 400)
         self.assertEqual(self.move_snapshot(), before)
-        RoundRobinMatch.objects.filter(group=self.groups[2]).update(pair1_games=0)
+        RoundRobinMatch.objects.filter(group=self.groups[0]).update(pair1_games=0)
         before = self.move_snapshot()
         with self.assertRaises(ValidationError):
             service.move(self.stage, entry.pk, self.groups[0].pk)
-        self.assertEqual(self.client.post(self.url(), {"action": "move", "entry_id": entry.pk, "group_id": self.groups[0].pk}).status_code, 400)
+        page = self.client.post(self.url(), {"action": "move", "entry_id": entry.pk, "group_id": self.groups[0].pk})
+        self.assertEqual(page.status_code, 200)
+        self.assertTrue(page.context["plan"]["blocking_reasons"])
+        self.assertNotContains(page, '>実行する</button>')
         self.assertEqual(self.move_snapshot(), before)
 
     def test_move_null_counts_and_game_default_and_rollback(self):
@@ -435,7 +439,7 @@ class DayAdditionTests(TestCase):
 
 
     def rank_reference(self, group, rank=4, kind="league"):
-        later = Stage.objects.create(category=self.category, name=f"後続{kind}",
+        later = Stage.objects.create(category=self.category, name=f"後続{kind}{Stage.objects.count()}",
             stage_type="tournament" if kind == "tournament" else "league",
             advancement_source_stage=self.stage)
         if kind == "tournament":
@@ -472,21 +476,20 @@ class DayAdditionTests(TestCase):
         page = self.client.get(self.url())
         row = list(page.context["additions"])[0]
         for text in (row.move_rank_warning, row.cancel_rank_warning):
-            self.assertIn("Bグループは3組になります", text)
-            self.assertIn("Bグループ4位", text)
+            self.assertIn("Bグループの出場できる組は3組になります", text)
+            self.assertIn("『Bグループ4位』を使っていますが、この順位には出場できる組が入りません。", text)
             self.assertIn("後続league", text)
             self.assertIn("後続tournament", text)
             self.assertIn("進行表の審判の指定", text)
         self.assertContains(page, 'data-rank-warning="この組を移すと、')
         self.assertContains(page, 'data-rank-warning="この組を取り消すと、')
-        response = self.client.post(self.url(), {"action": action, "entry_id": entry.pk,
-            "group_id": self.groups[0].pk}, follow=True)
+        response = self.execute_or_cancel(action, entry.pk)
         self.assertEqual(response.status_code, 200)
         notices = list(response.context["messages"])
         self.assertEqual([m.level for m in notices], [SUCCESS, WARNING, WARNING, WARNING])
         for message, (_, url) in zip(notices[1:], sources_and_urls + [(referee, referee_url)]):
-            self.assertIn("Bグループは3組になりました", str(message))
-            self.assertIn("Bグループ4位", str(message))
+            self.assertIn("Bグループの出場できる組は3組になりました", str(message))
+            self.assertIn("『Bグループ4位』を使っていますが、この順位には出場できる組が入りません。", str(message))
             self.assertIn(f'href="{url}"', str(message))
             self.assertContains(response, f'href="{url}"')
             self.assertEqual(self.client.get(url).status_code, 200)
@@ -514,20 +517,19 @@ class DayAdditionTests(TestCase):
         if with_references:
             # 元グループの残る順位と、増える移動先の範囲外順位は注意対象外。
             self.rank_reference(self.groups[1], rank=3)
-            self.rank_reference(self.groups[0], rank=5, kind="tournament")
+            self.rank_reference(self.groups[0], rank=4, kind="tournament")
             self.referee_reference(self.groups[1], rank=3)
             Schedule.objects.filter(pk=Schedule.objects.order_by("pk").last().pk).update(
                 referee_source_type="league_rank", referee_source_stage=self.stage,
-                referee_source_group=self.groups[0], referee_source_rank=5)
+                referee_source_group=self.groups[0], referee_source_rank=4)
         page = self.client.get(self.url())
         row = list(page.context["additions"])[0]
         self.assertEqual((row.move_rank_warning, row.cancel_rank_warning), ("", ""))
-        response = self.client.post(self.url(), {"action": action, "entry_id": entries[0].pk,
-            "group_id": self.groups[0].pk}, follow=True)
+        response = self.execute_or_cancel(action, entries[0].pk)
         self.assertEqual(response.status_code, 200)
         self.assertEqual([m.level for m in response.context["messages"]], [SUCCESS])
 
-    def test_move_ignores_retained_rank_and_destination_references(self):
+    def test_move_ignores_references_within_active_count(self):
         self.check_no_rank_warning("move")
 
     def test_cancel_ignores_retained_rank_and_other_group_references(self):
@@ -555,3 +557,449 @@ class DayAdditionTests(TestCase):
         response = self.client.post(self.url(), {"action": "cancel", "entry_id": entries[0].pk}, follow=True)
         self.assertNotContains(response, '<script>alert("x")</script>')
         self.assertContains(response, '&lt;script&gt;')
+
+    def test_original_entry_move_uses_new_keys_and_captures_deleted_schedule(self):
+        self.confirm_draw()
+        from .models import DayChangeRecord, GroupRanking
+        from .match_keys import match_key_sequence
+        entry = self.groups[2].leagueentry_set.last()
+        old_matches = list(service.entry_matches([entry]))
+        old_keys = {m.match_key for m in old_matches}
+        maximum = max(match_key_sequence(m.match_key) for m in RoundRobinMatch.objects.all())
+        expected = service.discarded_rows(old_matches)
+        before = self.move_snapshot()
+        plan = service.move_preview(self.stage, entry.pk, self.groups[0].pk)
+        self.assertEqual(self.move_snapshot(), before)
+        self.assertEqual((plan['discarded_match_count'], plan['new_match_count']), (2, 3))
+        self.assertEqual(plan['discarded_matches'], expected)
+        self.assertEqual([(r['before'], r['after']) for r in plan['groups']], [(3, 2), (3, 4)])
+        moved = service.move(self.stage, entry.pk, self.groups[0].pk)
+        self.assertEqual(moved.pair_code, entry.pair_code)
+        self.assertFalse(moved.added_on_day)
+        self.assertEqual(DayChangeRecord.objects.count(), 1)
+        record = moved.day_change_record
+        self.assertEqual(record.action, 'move')
+        self.assertEqual(list(record.discarded_matches.values(*expected[0].keys())), expected)
+        self.assertTrue(all(row['schedule_block_name'] == '午前' and row['court_name'] == '1' and row['order'] is not None for row in expected))
+        new_matches = list(service.entry_matches([moved]))
+        self.assertTrue(all(match_key_sequence(m.match_key) > maximum for m in new_matches))
+        self.assertTrue(old_keys.isdisjoint(m.match_key for m in new_matches))
+        self.assertEqual(record.new_matches.count(), 3)
+        self.assertFalse(Schedule.objects.filter(round_robin_match__in=new_matches).exists())
+        self.assertFalse(GroupRanking.objects.filter(group=self.groups[2], pair=moved).exists())
+        text = record.summary
+        entry.participant.player1_name = '変更後'
+        entry.participant.save()
+        self.groups[2].name = '変更後'
+        self.groups[2].save()
+        record.refresh_from_db()
+        self.assertEqual(record.summary, text)
+        self.assertNotIn('変更後', record.entries.first().pair_name)
+        self.assertEqual(record.entries.first().from_group_name, 'C')
+        service.move(self.stage, moved.pk, self.groups[1].pk)
+        self.assertFalse(record.new_matches.exclude(round_robin_match=None).exists())
+        self.assertTrue(all(row.match_key for row in record.new_matches.all()))
+
+    def test_retired_incoming_loses_even_against_retired_opponent(self):
+        self.confirm_draw()
+        from .services.operations import retire_league_entry
+        entry = self.groups[0].leagueentry_set.first()
+        opponent = self.groups[1].leagueentry_set.first()
+        retire_league_entry(entry)
+        retire_league_entry(opponent)
+        moved = service.move(self.stage, entry.pk, self.groups[1].pk)
+        for match in service.entry_matches([moved]):
+            self.assertEqual(match.result_type, RoundRobinMatch.RESULT_RETIREMENT)
+            self.assertTrue(match.completed)
+            self.assertEqual(match.loser().pk, entry.pk)
+            self.assertEqual((match.pair1_games, match.pair2_games), (match.winning_games(), 0))
+        self.assertTrue(all(row.filled_by_retirement for row in moved.day_change_record.new_matches.all()))
+
+    def test_active_incoming_beats_retired_opponent_only(self):
+        self.confirm_draw()
+        from .services.operations import retire_league_entry
+        entry = self.groups[0].leagueentry_set.first()
+        opponent = self.groups[1].leagueentry_set.first()
+        retire_league_entry(opponent)
+        moved = service.move(self.stage, entry.pk, self.groups[1].pk)
+        matches = list(service.entry_matches([moved]))
+        self.assertEqual(sum(m.completed for m in matches), 1)
+        match = next(m for m in matches if m.completed)
+        self.assertEqual(match.loser().pk, opponent.pk)
+        self.assertEqual((match.pair1_games, match.pair2_games), (0, match.winning_games()))
+
+    def test_rankings_recomputed_in_both_groups_and_single_entry_ranked_first(self):
+        self.confirm_draw()
+        from .models import GroupRanking
+        from .services.operations import retire_league_entry
+        a = list(self.groups[0].leagueentry_set.all())
+        b = list(self.groups[1].leagueentry_set.all())
+        service.move(self.stage, a[0].pk, self.groups[2].pk)
+        retire_league_entry(b[0])
+        retire_league_entry(b[1])
+        service.move(self.stage, a[1].pk, self.groups[1].pk)
+        self.assertEqual(GroupRanking.objects.get(group=self.groups[0], pair=a[2]).rank, 1)
+        # Bは未消化試合があるため、既存の確定順位も外れる。
+        self.assertIsNone(GroupRanking.objects.get(group=self.groups[1], pair=b[2]).rank)
+
+    def test_warnings_use_active_counts_in_both_groups_and_referees(self):
+        self.confirm_draw()
+        from .services.operations import retire_league_entry
+        a = list(self.groups[0].leagueentry_set.all())
+        retire_league_entry(a[0]); retire_league_entry(a[1])
+        self.rank_reference(self.groups[0], rank=1)
+        self.rank_reference(self.groups[0], rank=2, kind='tournament')
+        self.referee_reference(self.groups[0], rank=1)
+        plan = service.move_preview(self.stage, a[2].pk, self.groups[1].pk)
+        impact = plan['warnings'][0]
+        self.assertEqual(impact['after'], 0)
+        self.assertEqual(sorted(ref['rank'] for ref in impact['references']), [1, 1, 2])
+        moved = service.move(self.stage, a[2].pk, self.groups[1].pk)
+        self.assertEqual(moved.day_change_warnings, plan['warnings'])
+        # リタイアした組が入る先の、出場できる組数を超える参照も警告。
+        self.rank_reference(self.groups[2], rank=4)
+        destination_plan = service.move_preview(self.stage, a[0].pk, self.groups[2].pk)
+        self.assertTrue(any(w['group_name'] == 'C' and w['after'] == 3 for w in destination_plan['warnings']))
+
+    def test_other_group_results_allow_add_cancel_and_move(self):
+        RoundRobinMatch.objects.filter(group=self.groups[2]).update(pair1_games=0)
+        entries, _ = self.add()
+        service.cancel(self.stage, entries[0].pk)
+        entry = self.groups[0].leagueentry_set.first()
+        service.move(self.stage, entry.pk, self.groups[1].pk)
+
+    def test_real_results_block_source_destination_and_recheck_after_preview(self):
+        self.confirm_draw()
+        entry = self.groups[0].leagueentry_set.first()
+        for group in self.groups[:2]:
+            for field in ('completed', 'pair1_games', 'pair2_games'):
+                with self.subTest(group=group, field=field):
+                    match = RoundRobinMatch.objects.filter(group=group).first()
+                    setattr(match, field, True if field == 'completed' else 0)
+                    match.save()
+                    plan = service.move_preview(self.stage, entry.pk, self.groups[1].pk)
+                    self.assertIn(group.name, plan['blocking_reasons'][0])
+                    with self.assertRaisesMessage(ValidationError, group.name):
+                        service.move(self.stage, entry.pk, self.groups[1].pk)
+                    setattr(match, field, False if field == 'completed' else None)
+                    match.save()
+        data = self.confirm()
+        RoundRobinMatch.objects.filter(group=self.groups[1]).update(pair2_games=0)
+        self.assertEqual(self.client.post(self.url(), data).status_code, 400)
+
+    def test_retirement_only_results_allow_add_and_cancel(self):
+        from .services.operations import retire_league_entry
+        retire_league_entry(self.groups[1].leagueentry_set.first())
+        self.assertFalse(service.group_has_real_results(self.groups[1]))
+        entries, _ = self.add()
+        service.cancel(self.stage, entries[0].pk)
+
+    def test_swap_final_pairs_counts_record_backup_and_preview(self):
+        self.confirm_draw()
+        from .models import DayChangeRecord, TournamentBackup
+        a = self.groups[0].leagueentry_set.first()
+        b = self.groups[1].leagueentry_set.first()
+        old_keys = {m.match_key for m in service.entry_matches([a, b])}
+        self.rank_reference(self.groups[0], rank=4)
+        self.rank_reference(self.groups[1], rank=4)
+        plan = service.swap_preview(self.stage, a.pk, b.pk)
+        self.assertEqual((plan['discarded_match_count'], plan['new_match_count']), (4, 4))
+        self.assertEqual(len(plan['warnings']), 2)
+        with patch('core.services.day_addition.auto_apply_stage_advancements_if_ready') as apply:
+            result = service.swap(self.stage, a.pk, b.pk)
+            apply.assert_called_once_with(self.stage)
+        a.refresh_from_db(); b.refresh_from_db()
+        self.assertEqual((a.group_id, b.group_id), (self.groups[1].pk, self.groups[0].pk))
+        self.assertEqual(list(Group.objects.filter(stage=self.stage).order_by('pk').values_list('planned_slot_count', flat=True)), [3, 3, 3])
+        self.assertEqual(DayChangeRecord.objects.count(), 1)
+        self.assertEqual(TournamentBackup.objects.count(), 1)
+        record = result['record']
+        self.assertEqual((record.action, record.entries.count(), record.new_matches.count(), record.discarded_matches.count()), ('swap', 2, 4, 4))
+        self.assertEqual(result['warnings'], plan['warnings'])
+        for group in self.groups:
+            entries = list(group.leagueentry_set.all())
+            matches = list(RoundRobinMatch.objects.filter(group=group))
+            self.assertEqual(len(matches), 3)
+            self.assertEqual({frozenset((m.pair1_id, m.pair2_id)) for m in matches},
+                             {frozenset((x.pk, y.pk)) for x, y in combinations(entries, 2)})
+        self.assertTrue(old_keys.isdisjoint(row.match_key for row in record.new_matches.all()))
+
+    def test_swap_validation_and_atomic_rollback(self):
+        self.confirm_draw()
+        from .models import DayChangeRecord, TournamentBackup
+        a, same = list(self.groups[0].leagueentry_set.all())[:2]
+        b = self.groups[1].leagueentry_set.first()
+        with self.assertRaises(ValidationError):
+            service.swap(self.stage, a.pk, same.pk)
+        before = self.move_snapshot()
+        original = service.create_match
+        count = 0
+        def fail_second(*args):
+            nonlocal count
+            count += 1
+            if count == 2:
+                raise RuntimeError('途中の失敗')
+            return original(*args)
+        with patch('core.services.day_addition.create_match', side_effect=fail_second):
+            with self.assertRaises(RuntimeError):
+                service.swap(self.stage, a.pk, b.pk)
+        self.assertEqual(self.move_snapshot(), before)
+        self.assertEqual((DayChangeRecord.objects.count(), TournamentBackup.objects.count()), (0, 0))
+
+    def test_duplicate_codes_validated_in_final_state(self):
+        self.confirm_draw()
+        a = self.groups[0].leagueentry_set.first()
+        b, other = list(self.groups[1].leagueentry_set.all())[:2]
+        # 旧データ等でStage内の重複が存在する場合も、グループ単位で判定する。
+        LeagueEntry.objects.filter(pk=other.pk).update(pair_code=a.pair_code)
+        with self.assertRaises(ValidationError):
+            service.move(self.stage, a.pk, self.groups[1].pk)
+        with self.assertRaises(ValidationError):
+            service.swap(self.stage, a.pk, b.pk)
+        result = service.swap(self.stage, a.pk, other.pk)
+        self.assertEqual([e.pair_code for e in result['entries']], [a.pair_code, a.pair_code])
+
+    def test_add_cancel_records_unassigned_and_survive_target_deletion(self):
+        from .models import DayChangeRecord
+        entries, _ = self.add([self.groups[0], self.groups[0]])
+        added = DayChangeRecord.objects.get(action='add')
+        self.assertEqual((added.entries.count(), added.new_matches.count()), (2, 7))
+        entry = entries[0]
+        expected = service.discarded_rows(service.entry_matches([entry]))
+        impact = service.cancel(self.stage, entry.pk)
+        record = impact['record']
+        self.assertEqual(record.action, 'cancel')
+        self.assertEqual(list(record.discarded_matches.values(*expected[0].keys())), expected)
+        self.assertTrue(all(row.order is None and row.court_name == '' and row.schedule_block_name == '' for row in record.discarded_matches.all()))
+        self.assertIsNone(record.entries.first().entry_id)
+        self.groups[0].delete()
+        self.assertEqual(record.entries.first().from_group_name, 'A')
+        self.assertIsNone(record.entries.first().from_group_id)
+        self.assertEqual(record.discarded_matches.count(), len(expected))
+
+    def test_release_confirmation_rejected_only_when_record_exists(self):
+        from .models import DayChangeRecord
+        url = reverse('set_stage_draw_confirmation', args=[self.tournament.code, self.category.pk, self.stage.pk])
+        self.stage.draw_confirmed_at = timezone.now()
+        self.stage.save()
+        confirmed = self.stage.draw_confirmed_at
+        self.assertFalse(service.stage_has_day_changes(self.stage))
+        self.assertEqual(self.client.post(url, {'action': 'release'}).status_code, 302)
+        self.stage.refresh_from_db()
+        self.assertIsNone(self.stage.draw_confirmed_at)
+        self.stage.draw_confirmed_at = confirmed
+        self.stage.save()
+        DayChangeRecord.objects.create(stage=self.stage, action='move', summary='記録')
+        response = self.client.post(url, {'action': 'release'}, follow=True)
+        self.assertContains(response, '当日の変更をしたStageは、組み合わせの確定を解除できません。')
+        self.stage.refresh_from_db()
+        self.assertEqual(self.stage.draw_confirmed_at, confirmed)
+
+    def test_swap_retired_pair_and_active_pair_fills_only_retirement_matches(self):
+        self.confirm_draw()
+        from .services.operations import retire_league_entry
+        retired = self.groups[0].leagueentry_set.first()
+        active, retired_opponent = list(self.groups[1].leagueentry_set.all())[:2]
+        retire_league_entry(retired)
+        retire_league_entry(retired_opponent)
+        result = service.swap(self.stage, retired.pk, active.pk)
+        for match in service.entry_matches([result['entries'][0]]):
+            self.assertTrue(match.completed)
+            self.assertEqual(match.loser().pk, retired.pk)
+        for match in service.entry_matches([result['entries'][1]]):
+            self.assertFalse(match.completed)
+        self.assertEqual(result['record'].new_matches.filter(filled_by_retirement=True).count(), 2)
+
+    def test_records_round_trip_through_tournament_backup(self):
+        self.confirm_draw()
+        from .models import DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch
+        from .services.backups import create_tournament_backup, restore_tournament_backup
+        entry = self.groups[0].leagueentry_set.first()
+        moved = service.move(self.stage, entry.pk, self.groups[1].pk)
+        record_id = moved.day_change_record.pk
+        models = (DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch)
+        before = {m: list(m.objects.order_by('pk').values()) for m in models}
+        backup = create_tournament_backup(self.tournament, label='記録保存')
+        service.move(self.stage, entry.pk, self.groups[2].pk)
+        restore_tournament_backup(backup)
+        self.assertTrue(DayChangeRecord.objects.filter(pk=record_id).exists())
+        self.assertEqual({m: list(m.objects.order_by('pk').values()) for m in models}, before)
+
+
+    def confirm_draw(self):
+        self.stage.draw_confirmed_at = timezone.now()
+        self.stage.save(update_fields=["draw_confirmed_at"])
+
+    def execute_change(self, data):
+        response = self.client.get(self.url("day_addition_change_confirm"), data)
+        self.assertEqual(response.status_code, 200)
+        return self.client.post(self.url("day_addition_change_confirm"),
+            {**data, "execute": "1", "confirmation": response.context["confirmation"]}, follow=True)
+
+    def execute_or_cancel(self, action, entry_id):
+        data = {"action": action, "entry_id": entry_id, "group_id": self.groups[0].pk}
+        return self.execute_change(data) if action == "move" else self.client.post(self.url(), data, follow=True)
+
+    def test_unconfirmed_move_swap_and_previews_block_without_writes(self):
+        self.stage.draw_confirmed_at = None
+        self.stage.save(update_fields=["draw_confirmed_at"])
+        a = self.groups[0].leagueentry_set.first()
+        b = self.groups[1].leagueentry_set.first()
+        before = self.move_snapshot()
+        for plan in (service.move_preview(self.stage, a.pk, b.group_id), service.swap_preview(self.stage, a.pk, b.pk)):
+            self.assertIn(service.DRAW_REQUIRED_REASON, plan["blocking_reasons"])
+        for operation, args in ((service.move, (a.pk, b.group_id)), (service.swap, (a.pk, b.pk))):
+            with self.assertRaisesMessage(ValidationError, service.DRAW_REQUIRED_REASON):
+                operation(self.stage, *args)
+        self.assertEqual(self.move_snapshot(), before)
+        page = self.client.get(self.url())
+        self.assertContains(page, service.DRAW_REQUIRED_REASON)
+        self.assertContains(page, reverse("stage_pair_maintenance", args=[self.category.pk, self.stage.pk]))
+        self.assertNotContains(page, 'class="day-swap-choice"')
+        self.assertNotContains(page, '>移す</button>')
+        page = self.client.get(self.url("day_addition_change_confirm"), {"entry_id": a.pk, "group_id": b.group_id})
+        self.assertNotContains(page, '>実行する</button>')
+
+    def test_group_list_original_retired_added_and_locked(self):
+        from .services.operations import retire_league_entry
+        entries, _ = self.add()
+        retire_league_entry(self.groups[0].leagueentry_set.first())
+        RoundRobinMatch.objects.filter(group=self.groups[2]).update(pair1_games=0)
+        page = self.client.get(self.url())
+        self.assertContains(page, "リタイア")
+        self.assertContains(page, "当日追加")
+        for entry in LeagueEntry.objects.filter(group__stage=self.stage):
+            self.assertContains(page, entry.display_name)
+        self.assertContains(page, "このグループには結果が入っているため、移す・入れ替えはできません。")
+        group = page.context["groups"][2]
+        self.assertTrue(group.move_locked)
+        for entry in group.day_entries:
+            self.assertContains(page, f'data-number="{entry.pair_code}" aria-label="{entry.pair_code}番を入れ替えに選ぶ" disabled')
+
+    def test_move_and_swap_confirm_execute_and_record(self):
+        self.confirm_draw()
+        for action in ("move", "swap"):
+            a = self.groups[0].leagueentry_set.first()
+            b = self.groups[1].leagueentry_set.first()
+            data = {"action": action, "entry_id": [a.pk, b.pk]} if action == "swap" else {"action": action, "entry_id": a.pk, "group_id": b.group_id}
+            page = self.client.get(self.url("day_addition_change_confirm"), data)
+            self.assertContains(page, "出場できる組")
+            self.assertContains(page, "捨てるスコアシート")
+            before = self.move_snapshot()
+            # A legacy POST must show a confirmation without executing.
+            self.client.post(self.url(), data)
+            self.assertEqual(self.move_snapshot(), before)
+            response = self.execute_change(data)
+            self.assertTemplateUsed(response, "core/day_change_record.html")
+            record = response.context["record"]
+            self.assertEqual(record.action, action)
+            for match in list(record.discarded_matches.all()) + list(record.new_matches.all()):
+                self.assertContains(response, match.match_key)
+            self.assertContains(response, "□")
+            self.assertContains(response, "未配置")
+            self.assertContains(response, "window.print()")
+
+    def test_invalid_swap_selections_and_foreign_targets(self):
+        self.confirm_draw()
+        a, b, c = list(self.groups[0].leagueentry_set.all())
+        before = self.move_snapshot()
+        for ids in ([a.pk], [a.pk, b.pk], [a.pk, b.pk, c.pk]):
+            page = self.client.post(self.url("day_addition_change_confirm"), {"action": "swap", "entry_id": ids, "execute": "1"})
+            self.assertEqual(page.status_code, 400)
+            self.assertNotContains(page, '>実行する</button>', status_code=400)
+        self.assertEqual(self.move_snapshot(), before)
+
+    def test_stale_move_and_swap_confirmation_rejected_and_refreshed(self):
+        self.confirm_draw()
+        a, other = list(self.groups[0].leagueentry_set.all())[:2]
+        b = self.groups[1].leagueentry_set.first()
+        for action in ("move", "swap"):
+            data = {"action": action, "entry_id": [a.pk, b.pk]} if action == "swap" else {"action": action, "entry_id": a.pk, "group_id": b.group_id}
+            page = self.client.get(self.url("day_addition_change_confirm"), data)
+            token = page.context["confirmation"]
+            other.refresh_from_db()
+            destination = self.groups[2] if other.group_id != self.groups[2].pk else self.groups[0]
+            service.move(self.stage, other.pk, destination.pk)
+            before = self.move_snapshot()
+            response = self.client.post(self.url("day_addition_change_confirm"), {**data, "execute": "1", "confirmation": token})
+            self.assertContains(response, "内容が変わりました。もう一度確認してください。", status_code=400)
+            self.assertEqual(self.move_snapshot(), before)
+            self.assertNotEqual(token, response.context["confirmation"])
+
+    def test_record_scope_unplaced_saved_text_and_add_cancel(self):
+        from .models import DayChangeRecord
+        entries, _ = self.add()
+        record = entries[0].day_change_record if hasattr(entries[0], "day_change_record") else DayChangeRecord.objects.get(action="add")
+        def record_url(record_id):
+            return reverse("day_addition_record", args=[self.tournament.code, self.category.pk, self.stage.pk, record_id])
+        page = self.client.get(record_url(record.pk))
+        self.assertContains(page, "ありません")
+        self.assertContains(page, "未配置")
+        original_name = record.new_matches.first().pair2_name
+        participant = entries[0].participant
+        participant.player1_name = "変更した名前"
+        participant.save()
+        self.assertContains(self.client.get(record_url(record.pk)), original_name)
+        canceled = service.cancel(self.stage, entries[0].pk)["record"]
+        page = self.client.get(record_url(canceled.pk))
+        self.assertContains(page, '<td colspan="3">未配置</td>', html=True)
+        self.assertContains(page, "ありません")
+        other_stage = Stage.objects.create(category=self.category, name="別Stage", stage_type="league")
+        foreign = DayChangeRecord.objects.create(stage=other_stage, action="move", summary="別Stage")
+        self.assertEqual(self.client.get(record_url(foreign.pk)).status_code, 404)
+        foreign_tournament = Tournament.objects.create(code="FOREIGN", name="別大会")
+        foreign_category = Category.objects.create(tournament=foreign_tournament, name="別")
+        foreign_stage = Stage.objects.create(category=foreign_category, name="別", stage_type="league")
+        foreign = DayChangeRecord.objects.create(stage=foreign_stage, action="add", summary="別大会")
+        self.assertEqual(self.client.get(record_url(foreign.pk)).status_code, 404)
+
+    def test_release_button_disabled_only_with_records_on_both_pages(self):
+        from .models import DayChangeRecord
+        self.confirm_draw()
+        urls = [reverse("category_stage_management", args=[self.tournament.code, self.category.pk]),
+                reverse("edit_stage", args=[self.tournament.code, self.category.pk, self.stage.pk])]
+        for url in urls:
+            page = self.client.get(url)
+            self.assertContains(page, 'value="release" >')
+            self.assertNotContains(page, "当日の変更をしたため、確定は解除できません。")
+        DayChangeRecord.objects.create(stage=self.stage, action="move", summary="記録")
+        for url in urls:
+            page = self.client.get(url)
+            self.assertContains(page, 'value="release" disabled>')
+            self.assertContains(page, "当日の変更をしたため、確定は解除できません。")
+
+
+    def test_tampered_confirmation_and_target_do_not_execute(self):
+        self.confirm_draw()
+        a = self.groups[0].leagueentry_set.first()
+        data = {"action": "move", "entry_id": a.pk, "group_id": self.groups[1].pk}
+        page = self.client.get(self.url("day_addition_change_confirm"), data)
+        token = page.context["confirmation"]
+        before = self.move_snapshot()
+        for changed in ({"confirmation": "tampered"}, {"group_id": self.groups[2].pk}):
+            response = self.client.post(self.url("day_addition_change_confirm"),
+                {**data, "execute": "1", "confirmation": token, **changed})
+            self.assertContains(response, "内容が変わりました。もう一度確認してください。", status_code=400)
+            self.assertEqual(self.move_snapshot(), before)
+
+    def test_confirmation_rechecks_schedule_retirement_and_real_results(self):
+        self.confirm_draw()
+        a = self.groups[0].leagueentry_set.first()
+        data = {"action": "move", "entry_id": a.pk, "group_id": self.groups[1].pk}
+        for change in ("schedule", "retirement", "result"):
+            page = self.client.get(self.url("day_addition_change_confirm"), data)
+            if change == "schedule":
+                schedule = Schedule.objects.filter(round_robin_match__pair1=a).first()
+                schedule.order = 90
+                schedule.save(update_fields=["order"])
+            elif change == "retirement":
+                LeagueEntry.objects.filter(pk=a.pk).update(retired=True)
+            else:
+                RoundRobinMatch.objects.filter(group=self.groups[1]).update(pair1_games=0)
+            before = self.move_snapshot()
+            response = self.client.post(self.url("day_addition_change_confirm"),
+                {**data, "execute": "1", "confirmation": page.context["confirmation"]})
+            self.assertEqual(response.status_code, 400)
+            self.assertEqual(self.move_snapshot(), before)
+            if change == "result":
+                self.assertNotContains(response, '>実行する</button>', status_code=400)

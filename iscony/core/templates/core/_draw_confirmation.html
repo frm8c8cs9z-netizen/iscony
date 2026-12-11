@@ -5,10 +5,11 @@
           onsubmit="return confirm('{% if stage.draw_confirmed_at %}解除すると、編集で番号が振り直されることがあります。印刷・公開した組み合わせと食い違わないよう注意してください。{% else %}確定すると、番号や組み合わせの形が変わる操作(Stage編集での作り直し、Stage枠CSV、+1枠、削除、エントリー番号の変更)ができなくなります。{% endif %}');">
         {% csrf_token %}
         {% if stage.draw_confirmed_at %}
-            <button type="submit" name="action" value="release">確定を解除する</button>
+            <button type="submit" name="action" value="release" {% if has_day_changes %}disabled{% endif %}>確定を解除する</button>
         {% else %}
             <button type="submit" name="action" value="confirm">組み合わせを確定する</button>
         {% endif %}
     </form>
+    {% if stage.draw_confirmed_at and has_day_changes %}<p>当日の変更をしたため、確定は解除できません。</p>{% endif %}
 </div>
 {% endif %}

@@ -38,6 +38,10 @@ MODEL_DISPLAY_NAMES = {
     "core.schedule": "進行表の枠",
     "core.schedulemovehistory": "進行表の移動履歴",
     "core.schedulereplacementhistory": "進行表の差し替え履歴",
+    "core.daychangerecord": "当日の変更の記録",
+    "core.daychangeentry": "当日の変更の対象",
+    "core.daychangediscardedmatch": "当日の変更で捨てる試合",
+    "core.daychangenewmatch": "当日の変更でできた試合",
 }
 
 
@@ -267,6 +271,7 @@ def _compatible_schema_version(saved, current):
         "0076_alter_participant_player2_name",
         "0077_tournament_default_match_games",
         "0078_tournament_public_notice",
+        "0079_day_change_records",
     ]
     return saved == current or (
         saved in compatible and current in compatible

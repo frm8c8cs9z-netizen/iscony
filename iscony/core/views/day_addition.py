@@ -10,10 +10,11 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from ..form_defs.setup import ParticipantForm
-from ..models import Category, Group, LeagueEntry, Participant, RoundRobinMatch, Stage, Tournament
+from ..models import DayChangeRecord, Category, Group, LeagueEntry, Participant, RoundRobinMatch, Stage, Tournament
 from ..services import day_addition as service
 from ..services import tournament_day_addition as tournament_service
 from . import tournament_day_addition as tournament_views
+from ..services.draw_confirmation import stage_draw_confirmed
 from .dashboard import _participant_category_select
 
 
@@ -66,10 +67,10 @@ def rank_warnings(impact, action, *, completed=False):
     """確認文と操作後の警告で、同じ参照先・リンクを使う。"""
     if not impact["references"]:
         return []
-    verb = "移す" if action == "move" else "取り消す"
+    verb = {"move": "移す", "swap": "入れ替える"}.get(action, "取り消す")
     change = "なりました" if completed else "なります"
     prefix = f"この組を{verb}と、" if not completed else ""
-    prefix += f"{impact['group_name']}グループは{impact['after']}組に{change}。"
+    prefix += f"{impact['group_name']}グループの出場できる組は{impact['after']}組に{change}。"
     warnings = []
     seen = set()
     for reference in impact["references"]:
@@ -90,7 +91,7 @@ def rank_warnings(impact, action, *, completed=False):
         if (url, rank_label) in seen:
             continue
         seen.add((url, rank_label))
-        text = f"{prefix}{label}が『{rank_label}』を使っています。{link_label}必要があります。"
+        text = f"{prefix}{label}が『{rank_label}』を使っていますが、この順位には出場できる組が入りません。{link_label}必要があります。"
         warnings.append({"text": text, "url": url, "link_label": link_label})
     return warnings
 
@@ -100,42 +101,43 @@ def edit(request, code, category_id, stage_id):
     stage = context["stage"]
     if stage.stage_type == Stage.TYPE_TOURNAMENT:
         return tournament_views.edit(request, context)
+    if request.method == "POST" and request.POST.get("action") in ("move", "swap"):
+        return change_confirm(request, code, category_id, stage_id)
     reason = service.unavailable_reason(stage)
     context["reason"] = reason
     if request.method == "POST" and reason:
         context["error"] = reason
         return render(request, "core/day_addition_form.html", context, status=400)
-    if request.method == "POST" and request.POST.get("action") in ("cancel", "move"):
+    if request.method == "POST" and request.POST.get("action") == "cancel":
         try:
-            entry_id = int(request.POST.get("entry_id", ""))
-            if request.POST["action"] == "move":
-                entry = service.move(stage, entry_id, int(request.POST.get("group_id", "")))
-                impact = entry.removal_rank_impact
-            else:
-                impact = service.cancel(stage, entry_id)
+            impact = service.cancel(stage, int(request.POST.get("entry_id", "")))
         except (ValidationError, ValueError) as error:
             context["error"] = "; ".join(error.messages) if isinstance(error, ValidationError) else "組またはグループの指定が不正です。"
         else:
-            if request.POST["action"] == "move":
-                messages.success(request, f"{entry.display_name} を {entry.group.name}グループへ移しました。番号は変わりません。移した先の試合の日程は未配置です。")
-            else:
-                messages.success(request, "当日の追加を取り消しました。ほかの番号は変わりません。")
-            for warning in rank_warnings(impact, request.POST["action"], completed=True):
+            messages.success(request, "当日の追加を取り消しました。ほかの番号は変わりません。")
+            for warning in rank_warnings(impact, "cancel", completed=True):
                 messages.warning(request, format_html('{} <a href="{}">{}</a>',
                     warning["text"], warning["url"], warning["link_label"]))
             return redirect("day_addition_edit", code=code, category_id=category_id, stage_id=stage_id)
     formset = AdditionFormSet(request.POST if request.method == "POST" and request.POST.get("action") not in ("cancel", "move") else None,
                               form_kwargs={"stage": stage}, prefix="rows")
-    context.update(groups=stage.group_set.order_by("display_order", "pk"),
-                   formset=formset, next_number=service.next_number(stage),
-                   additions=LeagueEntry.objects.filter(group__stage=stage, added_on_day=True).select_related("group", "participant"))
-    impacts = {}
-    for entry in context["additions"]:
-        if entry.group_id not in impacts:
-            impacts[entry.group_id] = service.removal_rank_impact(entry.group)
-        impact = impacts[entry.group_id]
-        entry.move_rank_warning = " ".join(item["text"] for item in rank_warnings(impact, "move"))
-        entry.cancel_rank_warning = " ".join(item["text"] for item in rank_warnings(impact, "cancel"))
+    groups = list(stage.group_set.order_by("display_order", "pk").prefetch_related(
+        "leagueentry_set__participant"))
+    additions = []
+    for group in groups:
+        group.move_locked = service.group_has_real_results(group)
+        group.day_entries = sorted(group.leagueentry_set.all(), key=lambda e: (e.display_order, e.pk))
+        group.active_count = sum(not e.retired for e in group.day_entries)
+        for entry in group.day_entries:
+            if entry.added_on_day:
+                impact = service.removal_rank_impact(group, entry=entry)
+                entry.move_rank_warning = " ".join(item["text"] for item in rank_warnings(impact, "move"))
+                entry.cancel_rank_warning = " ".join(item["text"] for item in rank_warnings(impact, "cancel"))
+                additions.append(entry)
+    context.update(groups=groups, additions=additions, formset=formset,
+                   next_number=service.next_number(stage), draw_confirmed=stage_draw_confirmed(stage),
+                   draw_required_reason=service.DRAW_REQUIRED_REASON,
+                   records=stage.day_changes.order_by("-created_at", "-pk").prefetch_related("discarded_matches"))
     if formset.is_bound and formset.is_valid():
         try:
             rows = service.preview(stage, formset.forms)
@@ -166,3 +168,67 @@ def done(request, code, category_id, stage_id):
                    entries=entries, matches=RoundRobinMatch.objects.filter(Q(pair1__in=entries) | Q(pair2__in=entries)).select_related("pair1", "pair2", "group"),
                    blocks=context["tournament"].scheduleblock_set.all())
     return render(request, "core/day_addition_done.html", context)
+
+
+def change_confirm(request, code, category_id, stage_id):
+    context = context_for(code, category_id, stage_id)
+    stage = context["stage"]
+    data = request.POST if request.method == "POST" else request.GET
+    action = data.get("action", "move")
+    plan = None
+    first = second = None
+    try:
+        if action not in ("move", "swap"):
+            raise ValidationError("操作の指定が不正です。")
+        if action == "swap":
+            ids = data.getlist("entry_id")
+            if len(ids) != 2:
+                raise ValidationError("違うグループの2組を選んでください。")
+            first, second = map(int, ids)
+            plan = service.swap_preview(stage, first, second)
+        else:
+            first, second = int(data.get("entry_id", "")), int(data.get("group_id", ""))
+            plan = service.move_preview(stage, first, second)
+        if request.method == "POST" and data.get("execute") == "1":
+            try:
+                expected = signing.loads(data.get("confirmation", ""), salt="day-group-change", max_age=3600)
+            except signing.BadSignature:
+                raise ValidationError("内容が変わりました。もう一度確認してください。")
+            # expected is compared again inside the service's locked transaction.
+            if action == "swap":
+                result = service.swap(stage, first, second, expected=expected)
+                record, impacts = result["record"], result["warnings"]
+            else:
+                entry = service.move(stage, first, second, expected=expected)
+                record, impacts = entry.day_change_record, entry.day_change_warnings
+            messages.success(request, "入れ替えました。新しい試合は未配置です。" if action == "swap" else
+                             "グループへ移しました。番号は変わりません。移した先の試合の日程は未配置です。")
+            for impact in impacts:
+                for warning in rank_warnings(impact, action, completed=True):
+                    messages.warning(request, format_html('{} <a href="{}">{}</a>',
+                        warning["text"], warning["url"], warning["link_label"]))
+            return redirect("day_addition_record", code=code, category_id=category_id,
+                            stage_id=stage_id, record_id=record.pk)
+    except (ValidationError, ValueError) as error:
+        context["error"] = "; ".join(error.messages) if isinstance(error, ValidationError) else "組またはグループの指定が不正です。"
+        # Refresh the preview after stale POSTs; invalid targets show only the error and back link.
+        stage.refresh_from_db()
+        try:
+            if first is not None and second is not None:
+                plan = service.swap_preview(stage, first, second) if action == "swap" else service.move_preview(stage, first, second)
+        except ValidationError:
+            plan = None
+    if plan is not None:
+        context.update(plan=plan, confirmation=signing.dumps(plan["expected"], salt="day-group-change"),
+                       warnings=[w for impact in plan["warnings"] for w in rank_warnings(impact, action)])
+        context["changes"] = service.resolve_changes(stage, first, entry_id_b=second) if action == "swap" else service.resolve_changes(stage, first, destination_id=second)
+    context.update(action=action, first=data.getlist("entry_id"), group_id=data.get("group_id", ""))
+    return render(request, "core/day_group_change_confirm.html", context,
+                  status=400 if context.get("error") else 200)
+
+
+def record(request, code, category_id, stage_id, record_id):
+    context = context_for(code, category_id, stage_id)
+    context["record"] = get_object_or_404(DayChangeRecord.objects.prefetch_related(
+        "discarded_matches", "new_matches"), pk=record_id, stage=context["stage"])
+    return render(request, "core/day_change_record.html", context)
