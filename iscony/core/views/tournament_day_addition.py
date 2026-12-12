@@ -5,23 +5,20 @@ from django.core import signing
 from django.core.exceptions import ValidationError
 from django.shortcuts import redirect, render
 
-from ..models import Participant, TournamentEntry
+from ..models import TournamentEntry
 from ..services import tournament_day_addition as service
-from ..form_defs.setup import ParticipantForm
+from .day_addition_forms import DayAdditionParticipantForm
 
 SALT = "tournament-day-addition"
 
 
-class AdditionForm(ParticipantForm):
+class AdditionForm(DayAdditionParticipantForm):
+    destination_field_name = "target"
     target = forms.ModelChoiceField(queryset=TournamentEntry.objects.none(), label="相手にする組",
                                    empty_label="相手にする組を選んでください")
 
     def __init__(self, *args, stage, bracket, **kwargs):
-        super().__init__(*args, tournament=stage.category.tournament,
-                         instance=Participant(category=stage.category), **kwargs)
-        self.fields.pop("entry_code")
-        self.fields.pop("display_order")
-        self.fields["player2_name"].required = False
+        super().__init__(*args, stage=stage, **kwargs)
         targets = service.selectable_targets(bracket) if bracket else []
         self.fields["target"].queryset = TournamentEntry.objects.filter(pk__in=[e.pk for e in targets]).order_by("display_order", "pk")
         entries = service._entries(bracket) if bracket else []
@@ -39,8 +36,8 @@ def participant_values(form):
 
 
 def summary(row, target, form):
-    organizations = [f"{field.label}: {field.value()}" for field in form
-                     if "org" in field.name and field.value()]
+    organizations = [f"{field['label']}: {field['value']}"
+                     for field in form.organization_display_fields]
     name = form.cleaned_data["player1_name"]
     if form.cleaned_data.get("player2_name"):
         name += "・" + form.cleaned_data["player2_name"]

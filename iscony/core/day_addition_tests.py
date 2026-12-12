@@ -255,7 +255,7 @@ class DayAdditionTests(TestCase):
     def test_menu_and_login_required(self):
         menu = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
         self.assertContains(menu, reverse("day_addition_category_select", args=[self.tournament.code]))
-        self.assertContains(menu, "当日の追加・リーグ移動")
+        self.assertContains(menu, "当日の追加・組み替え")
         self.assertContains(menu, "カテゴリを選ぶ")
         self.assertContains(menu, "当日のエントリー漏れの追加と、リタイアなどによるリーグの移動・入れ替えを行います。")
         with override_settings(ISCONY_LOGIN_REQUIRED=True):
@@ -263,6 +263,23 @@ class DayAdditionTests(TestCase):
                                ("day_addition_stage_select", [self.tournament.code, self.category.pk]),
                                ("day_addition_edit", [self.tournament.code, self.category.pk, self.stage.pk])]:
                 self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 302)
+
+    def test_day_operation_titles_and_stage_links(self):
+        category = self.client.get(reverse("day_addition_category_select", args=[self.tournament.code]))
+        self.assertContains(category, f"<h2>{self.tournament.name} 当日の追加・組み替え</h2>", html=True)
+        tournament_stage = Stage.objects.create(category=self.category, name="本戦", stage_type="tournament")
+        TournamentBracket.objects.create(category=self.category, stage=tournament_stage, name="本戦表")
+        response = self.client.get(reverse("day_addition_stage_select", args=[self.tournament.code, self.category.pk]))
+        self.assertContains(response, f"<title>{self.category.name} 当日の追加・組み替え</title>", html=True)
+        self.assertContains(response, f"<h2>{self.category.name} 当日の追加・組み替え</h2>", html=True)
+        self.assertContains(response, "追加・組み替えをするStageを選びます。")
+        self.assertContains(response, "<th>当日の操作</th>", html=True)
+        for stage, label in ((self.stage, "追加・組み替えへ"), (tournament_stage, "組を追加する")):
+            self.assertContains(response, f'<a href="{self.url(stage=stage)}">{label}</a>', html=True)
+        response = self.client.get(self.url())
+        self.assertContains(response, "<title>当日の追加・組み替え</title>", html=True)
+        self.assertContains(response, f"<h2>{self.category.name} / {self.stage.name} 当日の追加・組み替え</h2>", html=True)
+        self.assertContains(response, "<h3>当日の追加(エントリー漏れ)</h3>", html=True)
 
     def test_optional_second_player_and_tampered_group(self):
         data = self.data(); data["rows-0-player2_name"] = ""

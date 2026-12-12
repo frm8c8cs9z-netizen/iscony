@@ -1,8 +1,8 @@
 {% extends "core/base.html" %}
 {% load static %}
-{% block title %}当日の追加・リーグ移動{% endblock %}
+{% block title %}当日の追加・組み替え{% endblock %}
 {% block content %}
-<div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加・リーグ移動</h2><p class="subtle-text">{{ tournament.name }} / ほかの枠の番号は動きません。</p></div>
+<div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加・組み替え</h2><p class="subtle-text">{{ tournament.name }} / ほかの枠の番号は動きません。</p></div>
 <a href="{% url 'day_addition_stage_select' tournament.code category.id %}">Stageを選び直す</a></div>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <div class="day-workspace"><div class="day-work-main">

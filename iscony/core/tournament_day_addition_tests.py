@@ -449,6 +449,67 @@ class TournamentDayAdditionTests(TestCase):
         from django.urls import reverse
         return reverse(name, args=[self.tournament.code, self.category.pk, self.stage.pk])
 
+    def test_participant_fields_match_league_layout(self):
+        from .constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
+
+        self.bracket()
+        response = self.client.get(self.page_url())
+        form = response.context["form"]
+        for player in (1, 2):
+            self.assertEqual(
+                [field.name for field in form.player_rows[player - 1]],
+                [f"player{player}_name", f"original_player{player}_short_name",
+                 *[f"player{player}_{code}" for code in PARTICIPANT_ORGANIZATION_INPUT_CODES]],
+            )
+            for field, label in (("name", "氏名"), ("short_name", "短縮名"),
+                                 ("org1", "所属"), ("org2", "所属の短縮名")):
+                name = f"original_player{player}_{field}" if field == "short_name" else f"player{player}_{field}"
+                self.assertEqual(form.fields[name].label, label)
+                self.assertContains(response, f'<label for="id_{name}">{label}:</label>', html=True)
+        self.assertContains(response, "選手2の所属・所属の短縮名を空欄にすると、選手1と同じ値が入ります。1人で出る組は、選手2を空欄にします。")
+        self.assertContains(response, "core/day_group_move.css")
+        self.assertContains(response, "当日の追加(エントリー漏れ)")
+        self.assertNotContains(response, 'class="day-tabs"')
+        self.assertNotContains(response, "当日の変更の記録")
+        html = response.content.decode()
+        ordered = [field.name for row in form.player_rows for field in row] + ["target"]
+        positions = [html.index(f'id="id_{name}"') for name in ordered]
+        self.assertEqual(positions, sorted(positions))
+        self.assertEqual(ParticipantForm().fields["player1_name"].label, "選手1氏名")
+
+    def test_organization_copy_confirmation_save_and_back(self):
+        from .constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
+        from .services.participants import participant_organization_initials
+
+        bracket = self.bracket()
+        for name, explicit in (("相方", ""), ("相方", "別の所属"), ("", "")):
+            with self.subTest(name=name, explicit=explicit):
+                data = {"bracket": bracket.pk, "target": service.default_target(bracket).pk,
+                        "player1_name": "追加選手", "player2_name": name, "action": "confirm"}
+                for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+                    data[f"player1_{code}"] = f"所属-{code}"
+                    data[f"player2_{code}"] = explicit
+                response = self.client.post(self.page_url(), data)
+                self.assertTemplateUsed(response, "core/tournament_day_addition_confirm.html")
+                form = response.context["form"]
+                expected = {}
+                for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+                    expected[code] = explicit or (f"所属-{code}" if name else "")
+                    label = f"選手2 {form.fields[f'player2_{code}'].label}:"
+                    if expected[code]:
+                        self.assertContains(response, f"{label} {expected[code]}")
+                    else:
+                        self.assertNotContains(response, label)
+                back = self.client.post(self.page_url(), dict(data, action="back"))
+                self.assertTemplateUsed(back, "core/tournament_day_addition_form.html")
+                self.assertEqual(back.context["form"]["player2_org1"].value(), explicit)
+                data.update(action="add", confirmation=response.context["confirmation"])
+                self.assertEqual(self.client.post(self.page_url(), data).status_code, 302)
+                entry = bracket.tournamententry_set.filter(added_on_day=True).latest("pk")
+                values = participant_organization_initials(entry.participant)
+                self.assertEqual(values["player2"], expected)
+                self.assertEqual(values["player1"], {code: f"所属-{code}" for code in PARTICIPANT_ORGANIZATION_INPUT_CODES})
+
     def test_tournament_page_choices_default_and_stage_list(self):
         from django.urls import reverse
         bracket = self.bracket()

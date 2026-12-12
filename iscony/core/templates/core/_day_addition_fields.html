@@ -2,4 +2,4 @@
 <div class="day-player-row"><strong>選手{{ forloop.counter }}</strong>{% for field in fields %}<div class="participant-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div>
 {% endfor %}
 <p class="subtle-text">選手2の所属・所属の短縮名を空欄にすると、選手1と同じ値が入ります。1人で出る組は、選手2を空欄にします。</p>
-<div class="participant-field">{{ form.group.label_tag }}{{ form.group }}{{ form.group.errors }}</div>
+<div class="participant-field">{{ form.addition_destination.label_tag }}{{ form.addition_destination }}{{ form.addition_destination.errors }}</div>

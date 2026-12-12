@@ -10,9 +10,8 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils import timezone
 
-from ..form_defs.setup import ParticipantForm
-from ..constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
-from ..models import DayChangeDiscardedMatch, DayChangeRecord, Category, Group, LeagueEntry, Participant, RoundRobinMatch, Stage, Tournament
+from .day_addition_forms import DayAdditionParticipantForm
+from ..models import DayChangeDiscardedMatch, DayChangeRecord, Category, Group, LeagueEntry, RoundRobinMatch, Stage, Tournament
 from ..services import day_addition as service
 from ..services import tournament_day_addition as tournament_service
 from . import tournament_day_addition as tournament_views
@@ -20,37 +19,17 @@ from ..services.draw_confirmation import stage_draw_confirmed
 from .dashboard import _participant_category_select
 
 
-class AdditionForm(ParticipantForm):
+class AdditionForm(DayAdditionParticipantForm):
+    destination_field_name = "group"
     group = forms.ModelChoiceField(queryset=Group.objects.none(), label="入れるリーグ",
                                    empty_label="リーグを選んでください")
 
     def __init__(self, *args, stage, **kwargs):
-        super().__init__(*args, tournament=stage.category.tournament,
-                         instance=Participant(category=stage.category), **kwargs)
-        self.fields.pop("entry_code")
-        self.fields.pop("display_order")
-        self.fields["player2_name"].required = False
+        super().__init__(*args, stage=stage, **kwargs)
         self.fields["group"].queryset = stage.group_set.order_by("display_order", "pk")
         self.fields["group"].label_from_instance = lambda group: f"{group.name}(今{group.leagueentry_set.count()}組)"
-        for player in (1, 2):
-            self.fields[f"player{player}_name"].label = "氏名"
-            self.fields[f"original_player{player}_short_name"].label = "短縮名"
-            self.fields[f"player{player}_org1"].label = "所属"
-            self.fields[f"player{player}_org2"].label = "所属の短縮名"
         # 空の先頭行も必須として検証する。
         self.empty_permitted = False
-
-    @property
-    def organization_display_fields(self):
-        values = service.addition_organization_values(self)
-        return [{"label": f"選手{player[-1]} {self.fields[f'{player}_{code}'].label}", "value": value}
-                for player, codes in values.items() for code, value in codes.items() if value]
-
-    @property
-    def player_rows(self):
-        return [[self[f"player{player}_name"], self[f"original_player{player}_short_name"],
-                 *[self[f"player{player}_{code}"] for code in PARTICIPANT_ORGANIZATION_INPUT_CODES]]
-                for player in (1, 2)]
 
 
 AdditionFormSet = formset_factory(AdditionForm, extra=0, min_num=1, validate_min=True,
@@ -58,8 +37,8 @@ AdditionFormSet = formset_factory(AdditionForm, extra=0, min_num=1, validate_min
 
 
 def category_select(request, code):
-    return _participant_category_select(request, code, page_title="当日の追加(エントリー漏れ)",
-        lead_text="カテゴリを選んで、リーグやトーナメント表へ組を足します。ほかの番号は動きません。",
+    return _participant_category_select(request, code, page_title="当日の追加・組み替え",
+        lead_text="カテゴリを選んで、リーグやトーナメント表へ組を足したり、リーグの組を移したり入れ替えたりします。ほかの番号は動きません。",
         category_link_url_name="day_addition_stage_select", action_label="Stageを選ぶ")
 
 

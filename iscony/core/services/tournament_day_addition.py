@@ -9,6 +9,7 @@ from ..models import (AdvancementSource, Category, LeagueEntry, Participant, Sta
                       Schedule, TournamentEntry, TournamentMatch)
 from .operations import advance_tournament_bye_winners, stage_has_results
 from .participants import save_participant_organization_values
+from .day_addition import addition_organization_values
 from .backups import create_tournament_backup
 from ..models import TournamentBackup
 
@@ -181,7 +182,7 @@ def add(bracket, target_entry, participant_form, expected):
     participant.entry_code = row["code"]
     participant.display_order = (Participant.objects.filter(category_id=stage.category_id).aggregate(v=Max("display_order"))["v"] or 0) + 1
     participant.save()
-    save_participant_organization_values(stage.category.tournament, participant, participant_form.organization_values())
+    save_participant_organization_values(stage.category.tournament, participant, addition_organization_values(participant_form))
     # display_orderの一意制約を避けて後ろからずらす。
     for entry in reversed(entries[index + 1:]):
         entry.display_order += 1
