@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}捨てるシートのまとめて一覧・印刷{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'core/day_group_move.css' %}">
+<article class="day-change-record">
+<h2>捨てるシートのまとめて一覧・印刷</h2>
+<p>{{ tournament.name }} / {{ category.name }} / {{ stage.name }}</p>
+<p>印刷した時刻: {{ printed_at|date:"Y/m/d H:i" }}</p>
+<div class="participant-form-actions day-no-print"><button type="button" onclick="window.print()">印刷する</button><a href="{% url 'day_addition_edit' tournament.code category.id stage.id %}?tab=move">戻る</a></div>
+<p>本部に戻ってきたら、回収の欄に印を付けてください。</p>
+{% include "core/_day_change_discarded_table.html" with collection=True show_operation=True %}
+</article>
+{% endblock %}

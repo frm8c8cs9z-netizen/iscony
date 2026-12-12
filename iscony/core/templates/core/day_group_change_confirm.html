@@ -1,11 +1,11 @@
 {% extends "core/base.html" %}
-{% block title %}グループ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認{% endblock %}
+{% block title %}リーグ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認{% endblock %}
 {% block content %}
-<h2>グループ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認</h2><p>{{ category.name }} / {{ stage.name }}</p>
+<h2>リーグ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認</h2><p>{{ category.name }} / {{ stage.name }}</p>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
-{% for entry, source, destination in changes %}<p><strong>{{ entry.pair_code }}番 {{ entry.display_name }}{% if entry.participant.organization %} ({{ entry.participant.organization }}){% endif %}</strong> を、<strong>{{ source.name }}グループ → {{ destination.name }}グループ</strong>へ移します。番号は{{ entry.pair_code }}番のままです。</p>{% endfor %}
+{% for entry, source, destination in changes %}<p><strong>{{ entry.pair_code }}番 {{ entry.display_name }}{% if entry.participant.organization %} ({{ entry.participant.organization }}){% endif %}</strong> を、<strong>{{ source.name }} → {{ destination.name }}</strong> へ移します。番号は{{ entry.pair_code }}番のままです。</p>{% endfor %}
 {% if plan %}
-{% for row in plan.groups %}<section class="participant-form-panel"><h3>{{ row.group.name }}グループ</h3><p>{{ row.before }}組 → {{ row.after }}組</p><p>出場できる組: {{ row.active_before }}組 → {{ row.active_after }}組</p></section>{% endfor %}
+{% for row in plan.groups %}<section class="participant-form-panel"><h3>{{ row.group.name }}</h3><p>{{ row.before }}組 → {{ row.after }}組</p><p>出場できる組: {{ row.active_before }}組 → {{ row.active_after }}組</p></section>{% endfor %}
 <p>消える {{ plan.discarded_match_count }}試合 / できる {{ plan.new_match_count }}試合</p><p>新しい試合は進行表に未配置です。</p>
 {% for warning in warnings %}<p role="alert">{{ warning.text }} <a href="{{ warning.url }}">{{ warning.link_label }}</a></p>{% endfor %}
 {% if warnings %}<p>予選の全員が決勝に進む大会では、そのままトーナメント側で棄権を入れてください。</p>{% endif %}
@@ -15,5 +15,5 @@
 <p>リタイアの不戦で埋まっている試合も、ここに出ます。移す前に、自動でバックアップを取ります。</p>
 {% if not plan.blocking_reasons %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="execute" value="1"><input type="hidden" name="confirmation" value="{{ confirmation }}">
 {% for id in first %}<input type="hidden" name="entry_id" value="{{ id }}">{% endfor %}<input type="hidden" name="group_id" value="{{ group_id }}"><button type="submit">実行する</button></form>{% endif %}
-{% endif %}<a href="{% url 'day_addition_edit' tournament.code category.id stage.id %}">戻る</a>
+{% endif %}<a href="{% url 'day_addition_edit' tournament.code category.id stage.id %}?tab=move">戻る</a>
 {% endblock %}

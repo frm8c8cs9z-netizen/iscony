@@ -73,10 +73,17 @@ class DayAdditionTests(TestCase):
         for form in (formset.forms[0], formset.empty_form):
             with self.subTest(prefix=form.prefix):
                 self.assertInHTML(
-                    '<option value="" selected>グループを選んでください</option>',
+                    '<option value="" selected>リーグを選んでください</option>',
                     str(form["group"]),
                 )
-        self.assertContains(response, "グループを選んでください", count=2)
+        self.assertContains(response, "リーグを選んでください", count=2)
+        response = self.client.get(self.url(), {'tab': 'move'})
+        self.assertContains(response, '<h3>リーグの一覧</h3>', html=True)
+        self.assertNotContains(response, '<h3>グループの一覧</h3>', html=True)
+        for group in self.groups:
+            self.assertContains(response, f'<h3>{group.name}</h3>', html=True)
+            self.assertNotContains(response, f'{group.name}グループ')
+            self.assertContains(self.client.get(self.url()), f'{group.name}(今3組)')
         self.assertNotContains(response, "- Select an option -")
 
     def test_organization_parentheses_on_confirmation_and_done(self):
@@ -93,20 +100,23 @@ class DayAdditionTests(TestCase):
                 self.assertNotIn("()", confirmation_list)
                 for name, value in organizations.items():
                     player = name.split("_", 1)[0][-1]
-                    self.assertContains(confirmation, f"選手{player} 所属1: {value} / ")
+                    self.assertContains(confirmation, f"選手{player} 所属: {value} / ")
                 data.update(action="add", confirmation=confirmation.context["confirmation"])
                 added = self.client.post(self.url(), data)
                 self.assertEqual(added.status_code, 302)
                 done = self.client.get(added.url)
                 self.assertEqual(done.status_code, 200)
                 self.assertTemplateUsed(done, "core/day_addition_done.html")
+                self.assertNotContains(confirmation, "Bグループ")
+                self.assertNotContains(done, "Bグループ")
+                self.assertContains(done, "<li>B: ")
                 done_list = done.content.decode().split("<ul>", 1)[1].split("</ul>", 1)[0]
                 self.assertNotIn("()", done_list)
                 if organizations:
-                    self.assertContains(done, f'({next(iter(organizations.values()))}) → Bグループ')
+                    self.assertContains(done, f'({next(iter(organizations.values()))}) → B')
                 else:
-                    self.assertContains(confirmation, "追加選手0・相方\n→ Bグループ")
-                    self.assertContains(done, "追加選手0・相方 → Bグループ")
+                    self.assertContains(confirmation, "追加選手0・相方\n→ B")
+                    self.assertContains(done, "追加選手0・相方 → B")
 
     def test_middle_group_preserves_existing_rows_and_schedule_and_is_not_extra_slot(self):
         before = self.snapshot()
@@ -205,7 +215,7 @@ class DayAdditionTests(TestCase):
         match = RoundRobinMatch.objects.filter(pair2=entry).first()
         Schedule.objects.create(schedule_block=self.block, court=self.court, order=20, round_robin_match=match)
         response = self.client.post(self.url(), {"action": "cancel", "entry_id": entry.pk})
-        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, self.url() + "?tab=add", fetch_redirect_response=False)
         self.assertEqual(self.snapshot(), before)
         self.assertFalse(Participant.objects.filter(pk=participant_id).exists())
         self.assertEqual(Group.objects.get(pk=self.groups[1].pk).planned_slot_count, 3)
@@ -245,7 +255,9 @@ class DayAdditionTests(TestCase):
     def test_menu_and_login_required(self):
         menu = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
         self.assertContains(menu, reverse("day_addition_category_select", args=[self.tournament.code]))
-        self.assertContains(menu, "当日の追加(エントリー漏れ)")
+        self.assertContains(menu, "当日の追加・リーグ移動")
+        self.assertContains(menu, "カテゴリを選ぶ")
+        self.assertContains(menu, "当日のエントリー漏れの追加と、リタイアなどによるリーグの移動・入れ替えを行います。")
         with override_settings(ISCONY_LOGIN_REQUIRED=True):
             for name, args in [("day_addition_category_select", [self.tournament.code]),
                                ("day_addition_stage_select", [self.tournament.code, self.category.pk]),
@@ -343,6 +355,7 @@ class DayAdditionTests(TestCase):
         before = self.snapshot()
         entry_before = LeagueEntry.objects.values().get(pk=entry.pk)
         page = self.client.get(self.url())
+        page = self.client.get(self.url(), {"tab": "move"})
         self.assertContains(page, "移す先")
         self.assertEqual(list(page.context["groups"]), self.groups)
         response = self.execute_change({"action": "move", "entry_id": entry.pk, "group_id": self.groups[0].pk})
@@ -476,20 +489,21 @@ class DayAdditionTests(TestCase):
         page = self.client.get(self.url())
         row = list(page.context["additions"])[0]
         for text in (row.move_rank_warning, row.cancel_rank_warning):
-            self.assertIn("Bグループの出場できる組は3組になります", text)
-            self.assertIn("『Bグループ4位』を使っていますが、この順位には出場できる組が入りません。", text)
+            self.assertIn("Bの出場できる組は3組になります", text)
+            self.assertIn("『B－4位』を使っていますが、この順位には出場できる組が入りません。", text)
             self.assertIn("後続league", text)
             self.assertIn("後続tournament", text)
             self.assertIn("進行表の審判の指定", text)
-        self.assertContains(page, 'data-rank-warning="この組を移すと、')
+        move_page = self.client.get(self.url(), {'tab': 'move'})
+        self.assertContains(move_page, 'data-rank-warning="この組を移すと、')
         self.assertContains(page, 'data-rank-warning="この組を取り消すと、')
         response = self.execute_or_cancel(action, entry.pk)
         self.assertEqual(response.status_code, 200)
         notices = list(response.context["messages"])
         self.assertEqual([m.level for m in notices], [SUCCESS, WARNING, WARNING, WARNING])
         for message, (_, url) in zip(notices[1:], sources_and_urls + [(referee, referee_url)]):
-            self.assertIn("Bグループの出場できる組は3組になりました", str(message))
-            self.assertIn("『Bグループ4位』を使っていますが、この順位には出場できる組が入りません。", str(message))
+            self.assertIn("Bの出場できる組は3組になりました", str(message))
+            self.assertIn("『B－4位』を使っていますが、この順位には出場できる組が入りません。", str(message))
             self.assertIn(f'href="{url}"', str(message))
             self.assertContains(response, f'href="{url}"')
             self.assertEqual(self.client.get(url).status_code, 200)
@@ -505,6 +519,19 @@ class DayAdditionTests(TestCase):
                            ("advancement_source_list", [self.tournament.code])]:
             with self.subTest(page=name):
                 self.assertEqual(self.client.get(reverse(name, args=args)).status_code, 200)
+
+    def test_first_place_warnings_match_advancement_source_label(self):
+        from .views.day_addition import rank_warnings
+        source, _ = self.rank_reference(self.groups[0], rank=1)
+        self.referee_reference(self.groups[0], rank=1)
+        impact = service.removal_rank_impact(self.groups[0], after=0)
+        for completed in (False, True):
+            warnings = rank_warnings(impact, "move", completed=completed)
+            self.assertEqual(len(warnings), 2)
+            for warning in warnings:
+                self.assertIn('『A－1位』', warning["text"])
+                self.assertIn(f'『{source.label}』', warning["text"])
+                self.assertNotIn('Aグループ', warning["text"])
 
     def test_move_warns_before_and_after_and_keeps_all_rank_references(self):
         self.check_rank_warning("move")
@@ -764,11 +791,14 @@ class DayAdditionTests(TestCase):
         entries, _ = self.add([self.groups[0], self.groups[0]])
         added = DayChangeRecord.objects.get(action='add')
         self.assertEqual((added.entries.count(), added.new_matches.count()), (2, 7))
+        self.assertIn(' を Aに追加', added.summary)
+        self.assertNotIn('グループ', added.summary)
         entry = entries[0]
         expected = service.discarded_rows(service.entry_matches([entry]))
         impact = service.cancel(self.stage, entry.pk)
         record = impact['record']
         self.assertEqual(record.action, 'cancel')
+        self.assertIn(' を Aから取り消し', record.summary)
         self.assertEqual(list(record.discarded_matches.values(*expected[0].keys())), expected)
         self.assertTrue(all(row.order is None and row.court_name == '' and row.schedule_block_name == '' for row in record.discarded_matches.all()))
         self.assertIsNone(record.entries.first().entry_id)
@@ -853,6 +883,7 @@ class DayAdditionTests(TestCase):
                 operation(self.stage, *args)
         self.assertEqual(self.move_snapshot(), before)
         page = self.client.get(self.url())
+        page = self.client.get(self.url(), {"tab": "move"})
         self.assertContains(page, service.DRAW_REQUIRED_REASON)
         self.assertContains(page, reverse("stage_pair_maintenance", args=[self.category.pk, self.stage.pk]))
         self.assertNotContains(page, 'class="day-swap-choice"')
@@ -866,11 +897,13 @@ class DayAdditionTests(TestCase):
         retire_league_entry(self.groups[0].leagueentry_set.first())
         RoundRobinMatch.objects.filter(group=self.groups[2]).update(pair1_games=0)
         page = self.client.get(self.url())
+        page = self.client.get(self.url(), {"tab": "move"})
+        self.assertContains(page, f'<option value="{self.groups[1].pk}">B</option>', html=True)
         self.assertContains(page, "リタイア")
         self.assertContains(page, "当日追加")
         for entry in LeagueEntry.objects.filter(group__stage=self.stage):
             self.assertContains(page, entry.display_name)
-        self.assertContains(page, "このグループには結果が入っているため、移す・入れ替えはできません。")
+        self.assertContains(page, "このリーグには結果が入っているため、移す・入れ替えはできません。")
         group = page.context["groups"][2]
         self.assertTrue(group.move_locked)
         for entry in group.day_entries:
@@ -883,6 +916,11 @@ class DayAdditionTests(TestCase):
             b = self.groups[1].leagueentry_set.first()
             data = {"action": action, "entry_id": [a.pk, b.pk]} if action == "swap" else {"action": action, "entry_id": a.pk, "group_id": b.group_id}
             page = self.client.get(self.url("day_addition_change_confirm"), data)
+            self.assertContains(page, '<h3>A</h3>', html=True)
+            self.assertContains(page, '<h3>B</h3>', html=True)
+            self.assertContains(page, '<strong>A → B</strong> へ移します。')
+            self.assertNotContains(page, 'Aグループ')
+            self.assertNotContains(page, 'Bグループ')
             self.assertContains(page, "出場できる組")
             self.assertContains(page, "捨てるスコアシート")
             before = self.move_snapshot()
@@ -893,6 +931,8 @@ class DayAdditionTests(TestCase):
             self.assertTemplateUsed(response, "core/day_change_record.html")
             record = response.context["record"]
             self.assertEqual(record.action, action)
+            self.assertIn(f'{a.pair_code}番 {a.display_name} を A → B', record.summary)
+            self.assertNotIn('グループ', record.summary)
             for match in list(record.discarded_matches.all()) + list(record.new_matches.all()):
                 self.assertContains(response, match.match_key)
             self.assertContains(response, "□")
@@ -935,6 +975,12 @@ class DayAdditionTests(TestCase):
         page = self.client.get(record_url(record.pk))
         self.assertContains(page, "ありません")
         self.assertContains(page, "未配置")
+        legacy_summary = "追加選手 を Bグループに追加"
+        DayChangeRecord.objects.filter(pk=record.pk).update(summary=legacy_summary)
+        self.assertContains(self.client.get(record_url(record.pk)), legacy_summary)
+        self.assertContains(self.client.get(self.url()), legacy_summary)
+        record.refresh_from_db()
+        self.assertEqual(record.summary, legacy_summary)
         original_name = record.new_matches.first().pair2_name
         participant = entries[0].participant
         participant.player1_name = "変更した名前"
@@ -1003,3 +1049,148 @@ class DayAdditionTests(TestCase):
             self.assertEqual(self.move_snapshot(), before)
             if change == "result":
                 self.assertNotContains(response, '>実行する</button>', status_code=400)
+
+
+    def test_tabs_and_post_errors(self):
+        for tab, active in ((None, "add"), ("invalid", "add"), ("add", "add"), ("move", "move")):
+            page = self.client.get(self.url(), {} if tab is None else {"tab": tab})
+            self.assertEqual(page.context["active_tab"], active)
+            self.assertContains(page, f'href="?tab={active}" aria-current="page"')
+            if active == "add":
+                self.assertContains(page, 'id="day-addition-form"')
+                self.assertNotContains(page, '<h3>リーグの一覧</h3>')
+                self.assertNotContains(page, 'class="day-group-move-form"')
+            else:
+                self.assertNotContains(page, 'id="day-addition-form"')
+                self.assertNotContains(page, 'class="day-addition-cancel-form"')
+                self.assertContains(page, '<h3>リーグの一覧</h3>')
+        for data in ({"action": "confirm"}, {"action": "cancel", "entry_id": "invalid"}):
+            page = self.client.post(self.url() + "?tab=move", data)
+            self.assertEqual(page.status_code, 400)
+            self.assertEqual(page.context["active_tab"], "add")
+            self.assertContains(page, 'id="pane-add"', status_code=400)
+
+    def test_organization_copy_preview_and_save(self):
+        from .constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
+        for name, explicit in (("相方", ""), ("相方", "別の所属"), ("", "")):
+            with self.subTest(name=name, explicit=explicit):
+                data = self.data()
+                data["rows-0-player2_name"] = name
+                for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+                    data[f"rows-0-player1_{code}"] = f"所属-{code}"
+                    data[f"rows-0-player2_{code}"] = explicit
+                page = self.client.post(self.url(), data)
+                self.assertEqual(page.status_code, 200)
+                values = service.addition_organization_values(page.context["formset"].forms[0])
+                for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+                    expected = explicit or (f"所属-{code}" if name else "")
+                    self.assertEqual(values["player2"][code], expected)
+                    if expected:
+                        label = "所属" if code == "org1" else "所属の短縮名"
+                        self.assertContains(page, f"選手2 {label}: {expected}")
+                data.update(action="add", confirmation=page.context["confirmation"])
+                self.assertEqual(self.client.post(self.url(), data).status_code, 302)
+                participant = Participant.objects.filter(category=self.category).order_by("-pk").first()
+                from .services.participants import participant_organization_initials
+                self.assertEqual(participant_organization_initials(participant)["player2"], values["player2"])
+
+    def test_records_totals_order_and_empty(self):
+        from datetime import timedelta
+        from .models import DayChangeRecord, DayChangeDiscardedMatch
+        page = self.client.get(self.url())
+        self.assertContains(page, "記録はありません。")
+        self.assertContains(page, "捨てるシートはありません。")
+        self.assertNotContains(page, "まとめて一覧・印刷")
+        zero = DayChangeRecord.objects.create(stage=self.stage, action="add", summary="枚数ゼロ")
+        page = self.client.get(self.url())
+        self.assertContains(page, "枚数ゼロ")
+        self.assertNotContains(page, "この操作で捨てるシート:")
+        self.assertNotContains(page, "記録はありません。")
+        old = timezone.now() - timedelta(days=2)
+        DayChangeRecord.objects.filter(pk=zero.pk).update(created_at=old)
+        for action, count in (("move", 2), ("swap", 3)):
+            rec = DayChangeRecord.objects.create(stage=self.stage, action=action, summary=f"記録-{action}")
+            for index in range(count):
+                DayChangeDiscardedMatch.objects.create(record=rec, match_key=f"{action}{index}",
+                    pair1_code="1", pair1_name="甲", pair2_code="2", pair2_name="乙")
+        page = self.client.get(self.url())
+        self.assertContains(page, "捨てるシートは全部で 5 枚です。")
+        for count in (2, 3):
+            self.assertContains(page, f"この操作で捨てるシート: {count}枚")
+        self.assertEqual([r.action for r in page.context["records"]], ["swap", "move", "add"])
+        self.assertContains(page, timezone.localtime(old).strftime("%m/%d %H:%M"))
+        self.assertContains(page, timezone.localtime(rec.created_at).strftime("%H:%M"))
+
+    def test_return_links_for_all_actions_and_invalid_confirmation(self):
+        from .models import DayChangeRecord
+        for action in ("add", "cancel", "move", "swap"):
+            rec = DayChangeRecord.objects.create(stage=self.stage, action=action, summary=action)
+            page = self.client.get(reverse("day_addition_record", args=[self.tournament.code, self.category.pk, self.stage.pk, rec.pk]))
+            tab = "move" if action in ("move", "swap") else "add"
+            self.assertContains(page, f'href="{self.url()}?tab={tab}"')
+        self.confirm_draw()
+        a = self.groups[0].leagueentry_set.first()
+        b = self.groups[1].leagueentry_set.first()
+        for data in ({"action": "move", "entry_id": a.pk, "group_id": b.group_id},
+                     {"action": "swap", "entry_id": [a.pk, b.pk]}, {"action": "swap", "entry_id": [a.pk]}):
+            page = self.client.get(self.url("day_addition_change_confirm"), data)
+            self.assertContains(page, f'href="{self.url()}?tab=move"', status_code=page.status_code)
+        data = self.confirm()
+        back = self.client.post(self.url() + "?tab=move", {**data, "action": "back"})
+        self.assertEqual(back.context["active_tab"], "add")
+        self.client.post(self.url(), data)
+        self.assertContains(self.client.get(self.url("day_addition_done")), f'href="{self.url()}?tab=add"')
+
+    def test_discarded_all_scope_order_unplaced_and_url(self):
+        from django.urls import resolve
+        from .models import DayChangeRecord, DayChangeDiscardedMatch
+        from datetime import timedelta
+        first = DayChangeRecord.objects.create(stage=self.stage, action="move", summary="最初")
+        second = DayChangeRecord.objects.create(stage=self.stage, action="swap", summary="次")
+        DayChangeRecord.objects.filter(pk=first.pk).update(created_at=timezone.now() - timedelta(hours=1))
+        other = Stage.objects.create(category=self.category, name="別Stage", stage_type="league")
+        foreign = DayChangeRecord.objects.create(stage=other, action="cancel", summary="別")
+        for rec, key, order in ((second, "SECOND", 0), (first, "FIRST2", 2), (first, "FIRST1", 1), (foreign, "FOREIGN", 0)):
+            DayChangeDiscardedMatch.objects.create(record=rec, match_key=key, display_order=order,
+                pair1_code="1", pair1_name="甲", pair2_code="2", pair2_name="乙")
+        url = self.url("day_addition_discarded_all")
+        self.assertEqual(resolve(url).url_name, "day_addition_discarded_all")
+        page = self.client.get(url)
+        self.assertEqual([m.match_key for m in page.context["discarded"]], ["FIRST1", "FIRST2", "SECOND"])
+        self.assertContains(page, '<td colspan="3">未配置</td>', count=3, html=True)
+        self.assertContains(page, "□", count=3)
+        self.assertContains(page, "移動")
+        self.assertContains(page, "入れ替え")
+        self.assertNotContains(page, "FOREIGN")
+        self.assertContains(page, f'href="{self.url()}?tab=move"')
+        self.assertContains(page, "印刷した時刻:")
+        self.assertContains(page, "window.print()")
+        self.assertEqual(self.client.get(reverse("day_addition_discarded_all", args=[self.tournament.code, self.category.pk + 1000, self.stage.pk])).status_code, 404)
+        other_tournament = Tournament.objects.create(code="OTHERALL", name="別大会")
+        self.assertEqual(self.client.get(reverse("day_addition_discarded_all", args=[other_tournament.code, self.category.pk, self.stage.pk])).status_code, 404)
+
+
+    def test_record_sidebar_query_count_does_not_grow_with_records(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .models import DayChangeRecord, DayChangeDiscardedMatch
+        with CaptureQueriesContext(connection) as initial:
+            self.client.get(self.url())
+        for index in range(8):
+            rec = DayChangeRecord.objects.create(stage=self.stage, action="move", summary=str(index))
+            DayChangeDiscardedMatch.objects.create(record=rec, pair1_code="1", pair1_name="甲",
+                pair2_code="2", pair2_name="乙")
+        with CaptureQueriesContext(connection) as populated:
+            self.client.get(self.url())
+        self.assertEqual(len(initial), len(populated))
+
+    def test_addition_field_order_in_initial_and_empty_form(self):
+        page = self.client.get(self.url())
+        for form in (page.context["formset"].forms[0], page.context["formset"].empty_form):
+            self.assertEqual([[field.name for field in row] for row in form.player_rows], [
+                ["player1_name", "original_player1_short_name", "player1_org1", "player1_org2"],
+                ["player2_name", "original_player2_short_name", "player2_org1", "player2_org2"],
+            ])
+            self.assertEqual(form.fields["player1_org1"].label, "所属")
+            self.assertEqual(form.fields["player2_org2"].label, "所属の短縮名")
+        self.assertContains(page, "選手2の所属・所属の短縮名を空欄にすると、選手1と同じ値が入ります。", count=2)

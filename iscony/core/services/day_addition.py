@@ -6,6 +6,7 @@ from django.db import transaction
 from django.db.models import Max, Q
 from django.utils import timezone
 
+from ..constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
 from ..models import AdvancementSource, Schedule, Category, Group, LeagueEntry, Participant, RoundRobinMatch, Stage, TournamentEntry
 from .draw_confirmation import stage_draw_confirmed
 from .match_defaults import default_match_games
@@ -63,6 +64,16 @@ def next_number(stage):
     return max((int(code) for code in codes if code.isdecimal()), default=0) + 1
 
 
+def addition_organization_values(form):
+    """当日の追加でだけ、相方の空欄の所属を選手1から補う。"""
+    values = form.organization_values()
+    if form.cleaned_data.get("player2_name"):
+        for code in PARTICIPANT_ORGANIZATION_INPUT_CODES:
+            if not values["player2"].get(code):
+                values["player2"][code] = values["player1"].get(code, "")
+    return values
+
+
 def preview(stage, forms):
     check_groups([form.cleaned_data["group"] for form in forms])
     number = next_number(stage)
@@ -96,7 +107,7 @@ def add(stage, forms, expected):
     stage = lock_stage(stage)
     rows = preview(stage, forms)
     if summary(rows) != expected:
-        raise ValidationError("番号またはグループの枠数が変わりました。もう一度確認してください。")
+        raise ValidationError("番号またはリーグの枠数が変わりました。もう一度確認してください。")
     order = Participant.objects.filter(category=stage.category).aggregate(value=Max("display_order"))["value"]
     order = order if order is not None else 0
     games = RoundRobinMatch.objects.filter(group__stage=stage).order_by("pk").values_list("match_games", flat=True).first() or default_match_games(stage.category)
@@ -117,7 +128,7 @@ def add(stage, forms, expected):
         participant.entry_code = row["code"]
         participant.display_order = order
         participant.save()
-        save_participant_organization_values(stage.category.tournament, participant, form.organization_values())
+        save_participant_organization_values(stage.category.tournament, participant, addition_organization_values(form))
         last = max((entry.display_order for entry in others), default=0)
         entry = LeagueEntry.objects.create(category=stage.category, group=group, participant=participant,
                                            pair_code=row["code"], display_order=last + 1, added_on_day=True,
@@ -127,7 +138,7 @@ def add(stage, forms, expected):
         for other in others:
             save_new_match(record, create_match(group, other, entry, games))
         save_entry(record, entry, None, group, len(entries))
-        descriptions.append(f"{entry.pair_code}番 {entry.display_name} を {group.name}グループに追加")
+        descriptions.append(f"{entry.pair_code}番 {entry.display_name} を {group.name}に追加")
         entry.day_change_record = record
         entries.append(entry)
     record.summary = "、".join(descriptions)
@@ -181,7 +192,7 @@ def group_has_real_results(group):
 def check_groups(groups):
     for group in {g.pk: g for g in groups}.values():
         if group_has_real_results(group):
-            raise ValidationError(f"{group.name}グループには実際の結果があるため、当日の変更はできません。")
+            raise ValidationError(f"{group.name}には実際の結果があるため、当日の変更はできません。")
 
 
 def entry_matches(entries):
@@ -222,7 +233,7 @@ def save_entry(record, entry, source, destination, order):
 def make_record(stage, action, changes):
     descriptions = []
     for entry, source, destination in changes:
-        path = f"{source.name}グループ → {destination.name}グループ" if destination else f"{source.name}グループから取り消し"
+        path = f"{source.name} → {destination.name}" if destination else f"{source.name}から取り消し"
         descriptions.append(f"{entry.pair_code}番 {entry.display_name} を {path}")
     record = DayChangeRecord.objects.create(stage=stage, action=action, summary="、".join(descriptions))
     for order, (entry, source, destination) in enumerate(changes):
@@ -257,9 +268,9 @@ def resolve_changes(stage, entry_id_a, destination_id=None, entry_id_b=None):
         else:
             destination = stage.group_set.get(pk=destination_id)
     except (LeagueEntry.DoesNotExist, Group.DoesNotExist):
-        raise ValidationError("移す組または移す先のグループが見つかりません。")
+        raise ValidationError("移す組または移す先のリーグが見つかりません。")
     if entry.group_id == destination.pk:
-        raise ValidationError("同じグループの組は移動・入れ替えできません。")
+        raise ValidationError("同じリーグの組は移動・入れ替えできません。")
     changes = [(entry, entry.group, destination)]
     if entry_id_b is not None:
         changes.append((other, other.group, entry.group))
@@ -274,10 +285,10 @@ def changes_preview(stage, changes):
         reasons.append(DRAW_REQUIRED_REASON)
     for group in groups.values():
         if group_has_real_results(group):
-            reasons.append(f"{group.name}グループには実際の結果があるため、当日の変更はできません。")
+            reasons.append(f"{group.name}には実際の結果があるため、当日の変更はできません。")
     for entry, _, destination in changes:
         if destination.leagueentry_set.exclude(pk__in=moving_ids).filter(pair_code=entry.pair_code).exists():
-            reasons.append(f"{destination.name}グループには同じ番号 {entry.pair_code} があります。")
+            reasons.append(f"{destination.name}には同じ番号 {entry.pair_code} があります。")
     group_rows, warnings = [], []
     new_count = 0
     for group in groups.values():

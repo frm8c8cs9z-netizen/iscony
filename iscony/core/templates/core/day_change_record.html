@@ -9,7 +9,7 @@
 }
 </style>
 <article class="day-change-record"><h2>当日の変更の記録</h2><p>{{ category.name }} / {{ stage.name }} / {{ record.created_at|date:"Y/m/d H:i" }} / {{ record.get_action_display }}</p><p>{{ record.summary }}</p>
-<div class="participant-form-actions day-no-print"><button type="button" onclick="window.print()">この記録を印刷</button><a href="{% url 'day_addition_edit' tournament.code category.id stage.id %}">グループの一覧に戻る</a></div>
+<div class="participant-form-actions day-no-print"><button type="button" onclick="window.print()">この記録を印刷</button><a href="{% url 'day_addition_edit' tournament.code category.id stage.id %}?tab={% if record.action == 'move' or record.action == 'swap' %}move{% else %}add{% endif %}">戻る</a></div>
 <h3>捨てるスコアシート({{ record.discarded_matches.all|length }}枚)</h3><p>本部に戻ってきたら、ここに印を付けてください。</p>
 {% include "core/_day_change_discarded_table.html" with discarded=record.discarded_matches.all collection=True %}
 <h3>新しくできた試合({{ record.new_matches.all|length }}試合)</h3><p>進行表にはまだ入っていません。本部で配置してください。</p>

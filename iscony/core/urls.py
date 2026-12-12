@@ -25,6 +25,7 @@ urlpatterns = [
     path("tournament/<str:code>/day-addition/<int:category_id>/", day_addition.stage_select, name="day_addition_stage_select"),
     path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/", day_addition.edit, name="day_addition_edit"),
     path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/change/", day_addition.change_confirm, name="day_addition_change_confirm"),
+    path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/records/discarded/", day_addition.discarded_all, name="day_addition_discarded_all"),
     path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/records/<int:record_id>/", day_addition.record, name="day_addition_record"),
     path("tournament/<str:code>/day-addition/<int:category_id>/<int:stage_id>/done/", day_addition.done, name="day_addition_done"),
     path(

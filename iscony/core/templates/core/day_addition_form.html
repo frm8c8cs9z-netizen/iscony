@@ -1,37 +1,47 @@
 {% extends "core/base.html" %}
 {% load static %}
-{% block title %}当日の追加・グループ移動{% endblock %}
+{% block title %}当日の追加・リーグ移動{% endblock %}
 {% block content %}
-<div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加・グループ移動</h2><p class="subtle-text">{{ tournament.name }} / ほかの枠の番号は動きません。</p></div>
+<div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加・リーグ移動</h2><p class="subtle-text">{{ tournament.name }} / ほかの枠の番号は動きません。</p></div>
 <a href="{% url 'day_addition_stage_select' tournament.code category.id %}">Stageを選び直す</a></div>
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<div class="day-workspace"><div class="day-work-main">
+<nav class="day-tabs" aria-label="当日の操作">
+<a href="?tab=add" {% if active_tab == 'add' %}aria-current="page"{% endif %}>追加</a>
+<a href="?tab=move" {% if active_tab == 'move' %}aria-current="page"{% endif %}>移動</a>
+</nav>
+{% if active_tab == 'add' %}<section id="pane-add"><h3>当日の追加(エントリー漏れ)</h3>
 {% if reason %}<p>{{ reason }}</p>{% else %}
 {% if not stage.draw_confirmed_at %}<p>追加すると、このStageは組み合わせ確定になります。</p>{% endif %}
-<form method="post" class="participant-form" id="day-addition-form" data-next-number="{{ next_number }}">
+<form method="post" action="?tab=add" class="participant-form" id="day-addition-form" data-next-number="{{ next_number }}">
 {% csrf_token %}{{ formset.management_form }}{{ formset.non_form_errors }}
 <div id="addition-rows">
 {% for form in formset %}<section class="participant-form-panel addition-row">
 <h3>予定の番号: <span class="planned-number"></span></h3>
 {{ form.non_field_errors }}
-<div class="participant-field-stack">{% for field in form %}<div class="participant-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endfor %}</div>
+{% include "core/_day_addition_fields.html" %}
 <button type="button" class="remove-row">この行を削除</button>
 </section>{% endfor %}
 </div>
 <noscript><p>予定の番号は {{ next_number }} から行の順に付きます。確認画面で番号を確認してください。</p></noscript>
-<template id="addition-row-template"><section class="participant-form-panel addition-row"><h3>予定の番号: <span class="planned-number"></span></h3><div class="participant-field-stack">{% for field in formset.empty_form %}<div class="participant-field">{{ field.label_tag }}{{ field }}</div>{% endfor %}</div><button type="button" class="remove-row">この行を削除</button></section></template>
+<template id="addition-row-template"><section class="participant-form-panel addition-row"><h3>予定の番号: <span class="planned-number"></span></h3>{% include "core/_day_addition_fields.html" with form=formset.empty_form %}<button type="button" class="remove-row">この行を削除</button></section></template>
 <div class="participant-form-actions"><button type="button" id="add-row">行を追加</button><button type="submit" name="action" value="confirm">確認へ</button></div>
 </form>
 <script src="{% static 'core/day_addition.js' %}" defer></script>
 {% endif %}
-<h3>グループの一覧</h3>
+<h3>当日に追加した組</h3>
 <p>当日の追加の取り消しは、この画面の「取り消し」を使ってください。確定したStageでは、ペア割り付け画面で外しても枠と番号は残ります。</p>
+{% for entry in additions %}<div class="day-pair"><strong>{{ entry.pair_code }}番 {{ entry.display_name }}</strong> → {{ entry.group.name }}
+{% if entry.added_on_day and not reason %}<form method="post" action="?tab=add" class="day-addition-cancel-form" data-rank-warning="{{ entry.cancel_rank_warning }}" onsubmit="return confirm('この組と、その試合・日程を取り消しますか？' + (this.dataset.rankWarning ? '\n' + this.dataset.rankWarning : ''));">{% csrf_token %}<input type="hidden" name="entry_id" value="{{ entry.id }}"><button name="action" value="cancel" {% if entry.group.move_locked %}disabled{% endif %}>取り消し</button></form>{% endif %}</div>{% empty %}<p>当日に追加した組はありません。</p>{% endfor %}
+</section>{% else %}<section id="pane-move">
+<h3>リーグの一覧</h3>
 {% if not draw_confirmed %}<p>{{ draw_required_reason }} <a href="{% url 'stage_pair_maintenance' category.id stage.id %}">組み合わせの調整</a></p>{% endif %}
-{% if draw_confirmed and not reason %}<p>「移す」は1組をほかのグループへ移します。番号は変わりません。入れ替えるときは、違うグループの2組にチェックを付けてください。実際の結果が入っているグループは操作できません。</p>
+{% if draw_confirmed and not reason %}<p>「移す」は1組をほかのリーグへ移します。番号は変わりません。入れ替えるときは、違うリーグの2組にチェックを付けてください。実際の結果が入っているリーグは操作できません。</p>
 <form method="get" action="{% url 'day_addition_change_confirm' tournament.code category.id stage.id %}" id="day-swap-form"><input type="hidden" name="action" value="swap"></form>{% endif %}
 <div class="day-groups">
 {% for group in groups %}<section class="participant-form-panel day-group">
-<h3>{{ group.name }}グループ</h3><p>{{ group.day_entries|length }}組(出場できる組 {{ group.active_count }})</p>
-{% if group.move_locked %}<p>このグループには結果が入っているため、移す・入れ替えはできません。</p>{% endif %}
+<h3>{{ group.name }}</h3><p>{{ group.day_entries|length }}組(出場できる組 {{ group.active_count }})</p>
+{% if group.move_locked %}<p>このリーグには結果が入っているため、移す・入れ替えはできません。</p>{% endif %}
 {% for entry in group.day_entries %}<div class="day-pair{% if entry.retired %} day-retired{% endif %}">
 {% if draw_confirmed and not reason %}<input type="checkbox" class="day-swap-choice" form="day-swap-form" name="entry_id" value="{{ entry.id }}" data-group="{{ group.id }}" data-number="{{ entry.pair_code }}" aria-label="{{ entry.pair_code }}番を入れ替えに選ぶ" {% if group.move_locked %}disabled{% endif %}>{% endif %}
 <span><strong>{{ entry.pair_code }}番 {{ entry.display_name }}</strong>{% if entry.retired %} <span class="day-tag">リタイア</span>{% endif %}{% if entry.added_on_day %} <span class="day-tag">当日追加</span>{% endif %}{% if entry.participant.organization %}<small> ({{ entry.participant.organization }})</small>{% endif %}</span>
@@ -40,13 +50,19 @@
 <form method="get" action="{% url 'day_addition_change_confirm' tournament.code category.id stage.id %}" class="day-group-move-form" data-rank-warning="{{ entry.move_rank_warning }}">
 <input type="hidden" name="action" value="move"><input type="hidden" name="entry_id" value="{{ entry.id }}">
 <label for="move-group-{{ entry.id }}">移す先</label><select name="group_id" id="move-group-{{ entry.id }}" required {% if group.move_locked %}disabled{% endif %}>
-{% for target in groups %}{% if target.id != group.id %}<option value="{{ target.id }}" {% if target.move_locked %}disabled{% endif %}>{{ target.name }}グループ</option>{% endif %}{% endfor %}</select>
+{% for target in groups %}{% if target.id != group.id %}<option value="{{ target.id }}" {% if target.move_locked %}disabled{% endif %}>{{ target.name }}</option>{% endif %}{% endfor %}</select>
 <button {% if group.move_locked %}disabled{% endif %}>移す</button></form>{% endif %}
-{% if entry.added_on_day and not reason %}<form method="post" class="day-addition-cancel-form" data-rank-warning="{{ entry.cancel_rank_warning }}" onsubmit="return confirm('この組と、その試合・日程を取り消しますか？' + (this.dataset.rankWarning ? '\n' + this.dataset.rankWarning : ''));">{% csrf_token %}<input type="hidden" name="entry_id" value="{{ entry.id }}"><button name="action" value="cancel" {% if group.move_locked %}disabled{% endif %}>取り消し</button></form>{% endif %}
 </div></div>{% empty %}<p>組はありません。</p>{% endfor %}</section>{% endfor %}</div>
 {% if draw_confirmed and not reason %}<div class="participant-form-panel day-swapbar" id="day-swapbar" hidden><p id="day-swap-message" role="status">入れ替える2組を選んでください(0/2)。</p><button form="day-swap-form" id="day-swap-button" disabled>入れ替えの確認へ</button></div><noscript><p>JavaScriptが無効な場合も、2組を選んで確認できます。</p><button form="day-swap-form">入れ替えの確認へ</button></noscript><script src="{% static 'core/day_group_move.js' %}" defer></script>{% endif %}
+</section>{% endif %}</div>
+<aside class="participant-form-panel day-records" aria-label="当日の変更の記録">
 <h3>当日の変更の記録</h3>
-<div class="table-wrapper"><table><thead><tr><th>日時</th><th>操作</th><th>内容</th><th>捨てるスコアシート</th><th></th></tr></thead><tbody>
-{% for record in records %}<tr><td>{{ record.created_at|date:"Y/m/d H:i" }}</td><td>{{ record.get_action_display }}</td><td>{{ record.summary }}</td><td>{{ record.discarded_matches.all|length }}枚</td><td><a href="{% url 'day_addition_record' tournament.code category.id stage.id record.id %}">記録を開く・印刷</a></td></tr>{% empty %}<tr><td colspan="5">記録はありません。</td></tr>{% endfor %}</tbody></table></div>
+{% if discarded_total %}<p>捨てるシートは全部で {{ discarded_total }} 枚です。 <a href="{% url 'day_addition_discarded_all' tournament.code category.id stage.id %}">まとめて一覧・印刷</a></p>{% else %}<p>捨てるシートはありません。</p>{% endif %}
+<p class="subtle-text">下の枚数は、それぞれの操作で捨てる分です。</p>
+<ul class="day-record-list">
+{% for record in records %}<li><div><time>{% if record.created_at|date:"Y-m-d" == today|date:"Y-m-d" %}{{ record.created_at|date:"H:i" }}{% else %}{{ record.created_at|date:"m/d H:i" }}{% endif %}</time> <strong>{{ record.get_action_display }}</strong></div>
+<p>{{ record.summary }}</p>{% if record.discarded_count %}<p>この操作で捨てるシート: {{ record.discarded_count }}枚</p>{% endif %}
+<a href="{% url 'day_addition_record' tournament.code category.id stage.id record.id %}">この記録を開く</a></li>{% empty %}<li>記録はありません。</li>{% endfor %}</ul>
+</aside></div>
 <link rel="stylesheet" href="{% static 'core/day_group_move.css' %}">
 {% endblock %}
