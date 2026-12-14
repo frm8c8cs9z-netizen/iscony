@@ -59,7 +59,7 @@
 
 - 【実装済】大会ごとに所属の項目を持ちます。`code`（`org1`〜`org5`）、`label`（見出し）、`display_order`、`is_active` です。(tournament, code) で一意です（`:996-999`）。
 - 【実装済】コードで使える項目は `org1`〜`org5` の5つです（`constants.py:4-8`）。画面で入力できるのは `org1`・`org2` の2つだけです（`constants.py:10-12`）。CSV では5つとも取り込めます（14章）。
-- 【実装済】項目は、値を初めて保存するときに自動で作ります。見出しは「所属1」「所属2」…、`display_order` は番号です（`services/participants.py:42-53`、同じ処理が `views/csv.py:119-135` にもう1つある）。
+- 【実装済】項目は、値を初めて保存するときに自動で作ります。見出しは「所属1」「所属2」…、`display_order` は番号です（`services/participants.py:41-52`、同じ処理が `views/csv.py:119-135` にもう1つある）。
 - 【実装済】項目の見出し・並び順・有効と無効を変えられるのは、Django の管理サイトだけです（`admin.py:300-315`、`TournamentOrganizationFieldAdmin`）。アプリの画面はありません。
 - 【実装済】項目の意味の決まり（`docs/design_organization_display.md`「所属の略称: 決定」）:
   - 所属1（`org1`）= 正式名
@@ -90,7 +90,7 @@
 
 - 【実装済】所属の値（ParticipantOrganizationValue）を入れる前の列です。マイグレーション `0045` で、既存の値を `org1` の値に移しています（`migrations/0045_participant_current_player1_name_and_more.py:7-73`）。
 - 【実装済】今も次の箇所で書き、読みます。
-  - 書く: 画面の保存では選手1の `org1` の値（`services/participants.py:126-129`）、CSV 取込では選手1の `org1` の値か `所属` 列（`views/csv.py:1245-1249`）、大会の複製ではそのまま写す（`services/operations.py:205`）。
+  - 書く: 画面の保存では選手1の `org1` の値（`services/participants.py:125-128`）、CSV 取込では選手1の `org1` の値か `所属` 列（`views/csv.py:1245-1249`）、大会の複製ではそのまま写す（`services/operations.py:205`）。
   - 読む: 選手1の所属の値が1つも無いときの代わり（`models.py:850`）、当日の追加の完了画面（`templates/core/day_addition_done.html:6`）、大会の複製で所属の値が無い参加者の変換（`services/operations.py:268-294`）。
 - 【実装済】選手1に、使っている項目（`TournamentOrganizationField.is_active`）の所属の値の行が1つでもあると、旧来の列は表示に使われません（`effective_organization_values`、`models.py:812-834`, `:845-850`）。使っていない項目の行しか無ければ、旧来の列を出します。当日の選手変更では、空の行も作られることがあります（4.4）。そのため、旧来の列にしか所属が無い参加者（0045 より前のバックアップを復元した場合など）は、当日の選手変更をすると、変更を解除しても選手1の所属が空のままになります（動作確認済み）。→ [I13](improvements.md#i13-使われていないまたは役目を終えた項目が残っている)
 
@@ -103,10 +103,10 @@
 - 【実装済】`has_day_player_change` は、**当日の名前（選手1か選手2）か当日の所属のどれかが入っているとき** に真になります（`views/dashboard.py:949-953`）。
   - 【実装済】当日の略称だけ（当日の名前が空）を入れると、その選手の当日の略称欄にエラー「略称だけを直すときは、参加者編集で行ってください。」を出して保存しません（`DayPlayerChangeForm.clean`、`form_defs/setup.py:515-528`。2026-12-04 追加）。略称だけの修正は、参加者編集（元の値）で行います。それまでは、略称だけを入れると保存はされるが「当日の変更あり」にならず、表示に出ませんでした。→ [Q8](open_questions.md#q8-当日の選手変更と通常の編集の関係)
   - `docs/participant_db_design.md` は「has_day_player_change を手動で ON/OFF する」としていますが、実装は入力から自動で決めます。
-- 【実装済】当日の所属は、その選手の画面で入力できる項目（`org1`, `org2`）について、値の行が無ければ作ってから（`original_value` は空）、`current_value` を保存します。空欄なら `current_value` を null にします（`services/participants.py:170-195`）。
+- 【実装済】当日の所属は、その選手の画面で入力できる項目（`org1`, `org2`）について、値の行が無ければ作ってから（`original_value` は空）、`current_value` を保存します。空欄なら `current_value` を null にします（`services/participants.py:169-194`）。
   - そのため、所属の値の行が無かった選手でも、当日の変更を1回保存すると、`original_value` が空の行ができます。変更を解除しても、この空の行は残ります（動作確認済み）。→ [I31](improvements.md#i31-所属の値を保存する処理が経路ごとに違う)
-- 【実装済】保存の前に、影響の確認を出します。その参加者が入っている枠・試合・進行表の数と、結果が入った試合・進行が始まった試合の数を数え、1つでもあれば確認のボタンを押すまで保存しません（`services/participants.py:204-301`、`views/dashboard.py:918-937`）。確認は注意を促すだけで、保存は止めません。
-  - 進行表の数は、対戦する枠からたどった試合だけです。審判の直接指定（`Schedule.referee_participant`）は数えないので、審判としてだけ使われている参加者では確認が出ません（`participant_edit_impact_summary` の `schedule_filter`、`services/participants.py:221-226`）。
+- 【実装済】保存の前に、影響の確認を出します。その参加者が入っている枠・試合・進行表の数と、結果が入った試合・進行が始まった試合の数を数え、1つでもあれば確認のボタンを押すまで保存しません（`services/participants.py:203-300`、`views/dashboard.py:918-937`）。確認は注意を促すだけで、保存は止めません。
+  - 進行表の数は、対戦する枠からたどった試合だけです。審判の直接指定（`Schedule.referee_participant`）は数えないので、審判としてだけ使われている参加者では確認が出ません（`participant_edit_impact_summary` の `schedule_filter`、`services/participants.py:220-225`）。
 - 【実装済】「解除」は、当日の名前・略称を全部 null にし、所属の `current_value` を全部 null にして、`has_day_player_change` を偽にします（`views/dashboard.py:888-908`）。影響の確認はしません。
 - 【実装済】当日の選手変更の保存・解除の前に、バックアップやスナップショットは自動では取りません（当日の追加は、前に自動バックアップを取る。4.7）。大会が「当日の変更中」（05_league.md 5.9）のあいだは、選手変更を含む名簿の書き込みは止まります（2026-12-14 から）。
 
@@ -121,7 +121,7 @@
 |---|---|---|---|
 | 参加者名簿（カテゴリを選ぶ） | `participant_category_select` | カテゴリごとの参加者数を見て、カテゴリを選ぶ | 【実装済】`views/dashboard.py:611-621` |
 | 参加者名簿（一覧） | `participant_list` | カテゴリの参加者を一覧し、追加・編集へ進む | 【実装済】`views/dashboard.py:637-695` |
-| 参加者追加 | `add_participant` | 番号、表示順、選手1・2の名前と略称、選手ごとの所属1・2を入れて追加する。既存の参加者の所属の組み合わせをボタンで入れられる（`tournament_pair_organization_sets`、`services/participants.py:812-862`） | 【実装済】`views/dashboard.py:712-766` |
+| 参加者追加 | `add_participant` | 番号、表示順、選手1・2の名前と略称、選手ごとの所属1・2を入れて追加する。既存の参加者の所属の組み合わせをボタンで入れられる（`tournament_pair_organization_sets`、`services/participants.py:773-823`） | 【実装済】`views/dashboard.py:712-766` |
 | 参加者編集 | `edit_participant` | 追加と同じ項目を直す。影響があれば確認してから保存する | 【実装済】`views/dashboard.py:769-856`。→ 4.6 |
 | 選手変更 | `day_player_change_category_select` → `day_player_change_list` → `edit_day_player_change` | 4.4 | 【実装済】 |
 | 参加者の削除 | — | アプリの画面には無い | 【実装済】URL がない（`urls.py`）。消す経路は 4.7 |
@@ -133,7 +133,7 @@
 
 - 【実装済】通常の編集（`ParticipantForm`）は、登録した値（元の値）だけを直し、**当日の選手変更はそのまま残します**（2026-12-04 から。Q8 の回答）。
   - フォームの保存は、当日の名前・略称と `has_day_player_change` に触れません（`form_defs/setup.py:437-445`）。
-  - 所属の `current_value` も残します。元の所属を空にして保存したとき、当日の所属がある行は削除せず、`original_value` だけを空にします。当日の所属が無い行は今までどおり削除します（`services/participants.py:117-124`）。
+  - 所属の `current_value` も残します。元の所属を空にして保存したとき、当日の所属がある行は削除せず、`original_value` だけを空にします。当日の所属が無い行は今までどおり削除します（`services/participants.py:116-123`）。
   - 当日の変更がある参加者の編集画面には、「当日の変更はそのまま残る。解除は選手変更の画面の解除ボタンで」という注意を出します（`templates/core/participant_form.html:21-25`）。
   - 当日の変更は、通常の編集では消えません。消せるのは選手変更の画面だけです。「解除」のほか、当日の欄（名前・略称・所属）を全部空にして保存しても、変更なしに戻ります（`has_day_player_change` が偽になる。`views/dashboard.py:939-953`、4.4）。
   - それまでは、通常の編集で保存すると、当日の名前・略称・所属と「当日の変更あり」が黙って消えていました。
@@ -226,8 +226,8 @@
 
 | | 画面（追加・編集・当日の追加） | CSV 取込 |
 |---|---|---|
-| 処理 | `services/participants.py:85-129` | `views/csv.py:138-206` |
-| 空の値 | その行を消す。ただし当日の所属（`current_value`）がある行は消さず、元の値だけ空にする（4.6、`services/participants.py:117-124`） | 何もしない（作り直しなので、結果として行が無い） |
+| 処理 | `services/participants.py:84-128` | `views/csv.py:138-206` |
+| 空の値 | その行を消す。ただし当日の所属（`current_value`）がある行は消さず、元の値だけ空にする（4.6、`services/participants.py:116-123`） | 何もしない（作り直しなので、結果として行が無い） |
 | 選手2の値が空で、選手1にある | 選手2は空のまま | 選手1の値を選手2に写す（選手2の名前があるとき、`views/csv.py:167-168`） |
 | 「・」「/」を含む共通の値 | そのまま | 1回だけ分けて、前を選手1、後ろを選手2にする。「・」があれば「・」で、無ければ「/」で分ける（文字列の中の順ではなく「・」が先。例: `甲/乙・丙` は「甲/乙」と「丙」）。後ろが空なら選手2も前と同じ値（例: `甲/` は2人とも「甲」）（`_split_common_organization_value`、`views/csv.py:90-113`） |
 | 扱う項目 | `org1`〜`org5`（画面から来るのは `org1`, `org2`） | `org1`〜`org5` |

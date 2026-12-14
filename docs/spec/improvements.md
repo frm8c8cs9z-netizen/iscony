@@ -95,7 +95,7 @@
   - 勝ちに必要なゲーム数を `(match_games + 1) // 2` で決める（`winning_games`、`iscony/core/models.py:1491`）。スコアの検証もこれを前提にしている（`validate_game_score`、`iscony/core/validators.py:1`）
   - 参加者は選手2名を前提にした項目で持つ（`Participant.player1_name` / `player2_name`、`iscony/core/models.py:609`, `:613`）
   - スコアシートの背景PDFがソフトテニスの帳票（`iscony/core/static/core/pdf/gradingvote.pdf`, `gradingvote_2.pdf`）
-  - 画面の名前（ロゴの代替テキスト「ソフトテニス大会管理」、`iscony/core/templates/core/base.html:2339`）
+  - 画面の名前（ロゴの代替テキスト「ソフトテニス大会管理」、`iscony/core/templates/core/base.html:2318`）
 - 問題・影響: セット制・得点制・シングルス・3人以上の団体などの競技を扱うには、モデル・検証・画面・帳票をそれぞれ直す必要がある。
 - 改善案: 再構築では、次のものを「競技ルール（スコア方式）」として切り出し、カテゴリ（または大会）ごとに選べるようにする。
   - スコアの持ち方（ゲーム数 / セットごとのゲーム数 / 得点）と勝敗の決め方
@@ -107,7 +107,7 @@
 
 - 分類: 設計
 - 関係する章: 01_overview.md「想定する規模と端末」、11_screens.md
-- 現状: viewport の指定（`<meta name="viewport" …>`）を出しているのは、公開進行表・公開の大会トップ・進行マップだけ（`iscony/core/templates/core/public_schedule.html:4`, `tournament_detail.html:3`, `schedule_progress_map.html:2`）。管理側の画面は `base.html:5` の空のブロックのままで、スマホでは PC と同じ幅で縮小表示される。`base.html` には狭い画面向けのスタイル（`:1976`, `:2237`）があるが、viewport の指定がないためスマホでは効かない。ドラッグ&ドロップを使う画面は、どれもタップでの代わりの操作がある（01_overview.md 1.2節）。
+- 現状: viewport の指定（`<meta name="viewport" …>`）を出しているのは、公開進行表・公開の大会トップ・進行マップだけ（`iscony/core/templates/core/public_schedule.html:4`, `tournament_detail.html:3`, `schedule_progress_map.html:2`）。管理側の画面は `base.html:5` の空のブロックのままで、スマホでは PC と同じ幅で縮小表示される。`base.html` には狭い画面向けのスタイル（`:1955`, `:2216`）があるが、viewport の指定がないためスマホでは効かない。ドラッグ&ドロップを使う画面は、どれもタップでの代わりの操作がある（01_overview.md 1.2節）。
 - 問題・影響: 結果入力と本部の作業をスマホ・タブレットでも行いたい（open_questions.md Q2 の回答）のに、画面によって使える・使えないが分かれる。
 - 改善案: 再構築では、全画面で viewport を指定し、レスポンシブを前提にする。今と同じく、ドラッグ&ドロップの操作には必ずタップでの代わりの操作を用意する。どの画面をスマホ・タブレットの対象にするか（結果入力・本部の当日操作など）は 11章で整理する。
 
@@ -166,7 +166,7 @@
   - `MATCH_GAMES_CHOICES`（`:1357`）: どこからも使っていない。
   - `LeagueEntry.formal_organization`（`:1320-1324`）: 参加者がいればその所属を返すが、参加者がいないときの分岐は LeagueEntry に無い `source_pair` を探すので、常に空文字になる（使われない分岐）。
   - `LeagueEntry.retired_reason`（`:1153-1156`）: 棄権の理由。どこからも入力せず、棄権の取り消しと結果の一括削除で空にするだけ（05_league.md 5.7）。
-  - `Group.stage` / `TournamentBracket.stage` が null を許していること（`:1086-1091`, `:1845-1850`）と、null を扱うコード（`iscony/core/services/stage_setup.py:108`, `:138`, `:258`、`iscony/core/services/snapshots.py:561`）。Stage を導入したときの名残（open_questions.md Q3 の回答）。
+  - `Group.stage` / `TournamentBracket.stage` が null を許していること（`:1086-1091`, `:1845-1850`）と、null を扱うコード（`iscony/core/services/stage_setup.py:106`, `:136`、`iscony/core/services/snapshots.py:561`）。Stage を導入したときの名残（open_questions.md Q3 の回答）。
 - 問題・影響: どれが正しい項目かが読み手に分からない。
 - 改善案: 再構築ではこれらを持たない。`stage` は必須にする。旧データの取り込み（バックアップの読み込み）で変換する。
 
@@ -215,9 +215,9 @@
 - 分類: 設計
 - 関係する章: 03_architecture.md「3.2 層の構成と役割」「3.5 静的ファイルと本番への配置」
 - 現状:
-  - `iscony/core/tests.py` 41,896行、`iscony/core/views/dashboard.py` 4,608行、`iscony/core/services/operations.py` 4,195行、`iscony/core/models.py` 3,360行、`iscony/core/views/csv.py` 2,998行、`iscony/core/views/league.py` 2,323行（2026-12-14、`2820ec8` 時点）。
+  - `iscony/core/tests.py` 41,177行、`iscony/core/views/dashboard.py` 4,608行、`iscony/core/services/operations.py` 4,195行、`iscony/core/models.py` 3,360行、`iscony/core/views/csv.py` 2,998行、`iscony/core/views/league.py` 2,145行（2026-12-14、`667f66a` 時点）。
   - `operations.py` には、リーグ・トーナメントの結果保存、順位計算、後続 Stage への反映、進行表、大会削除など、複数の領域が入っている。
-  - 共通のスタイルの大部分（約2,300行）を `iscony/core/templates/core/base.html:15-2331` の `<style>` に直接書いている。画面ごとの JS も、多くはテンプレートに直接書いている。静的ファイルの置き方も揃っていない（JS の大半は `js/` の下だが、`day_addition.js` と `day_group_move.js` は外にある）。
+  - 共通のスタイルの大部分（約2,300行）を `iscony/core/templates/core/base.html:15-2310` の `<style>` に直接書いている。画面ごとの JS も、多くはテンプレートに直接書いている。静的ファイルの置き方も揃っていない（JS の大半は `js/` の下だが、`day_addition.js` と `day_group_move.js` は外にある）。
 - 問題・影響: 変更の影響範囲を追いにくい。同じ処理の重複に気づきにくい。CSS・JS がテンプレートに埋まっているので、ブラウザのキャッシュが効かず、ManifestStaticFilesStorage のハッシュによる更新管理の対象にもならない。
 - 改善案: 再構築では、業務の領域（リーグ、トーナメント、進出、進行表、CSV、PDF、バックアップ）ごとにモジュールを分ける。テストも領域ごとのファイルにする。CSS・JS は静的ファイルにまとめる。
 
@@ -341,8 +341,8 @@
 - 分類: 重複
 - 関係する章: 04_participants.md「所属の値の保存の違い」「4.4 当日の選手変更」
 - 現状:
-  - 画面（`iscony/core/services/participants.py:85-129`）と CSV（`iscony/core/views/csv.py:138-206`）で、別々の処理が所属の値を保存する。空の値の扱い、選手2が空のときに選手1の値を写すか、「・」「/」で分けるかが違う。項目を作る処理も2つある（`services/participants.py:42-53`, `views/csv.py:119-135`）。`docs/review_followups.md` にも挙がっている。
-  - 当日の選手変更（`services/participants.py:170-195`）は、値の行が無いと `original_value` が空の行を作り、変更を解除しても残る。通常の編集で元の所属を空にしたときも、当日の所属がある行は `original_value` が空のまま残す（`services/participants.py:117-124`。2026-12-04 から。当日の変更を消さないため）。旧来の列にしか所属が無い参加者では、これで選手1の所属が表示されなくなる（2026-12-04 に動作確認済み）。
+  - 画面（`iscony/core/services/participants.py:84-128`）と CSV（`iscony/core/views/csv.py:138-206`）で、別々の処理が所属の値を保存する。空の値の扱い、選手2が空のときに選手1の値を写すか、「・」「/」で分けるかが違う。項目を作る処理も2つある（`services/participants.py:41-52`, `views/csv.py:119-135`）。`docs/review_followups.md` にも挙がっている。
+  - 当日の選手変更（`services/participants.py:169-194`）は、値の行が無いと `original_value` が空の行を作り、変更を解除しても残る。通常の編集で元の所属を空にしたときも、当日の所属がある行は `original_value` が空のまま残す（`services/participants.py:116-123`。2026-12-04 から。当日の変更を消さないため）。旧来の列にしか所属が無い参加者では、これで選手1の所属が表示されなくなる（2026-12-04 に動作確認済み）。
 - 問題・影響: 同じ入力でも、画面と CSV で保存される所属が違う。空の行が残ると、「所属が無い」と「空の所属がある」の区別がつかなくなる。
 - 改善案: 再構築では、所属の値の保存を1つにまとめる。「選手2の所属が空のとき」の決まり（選手1と同じとみなすか、空のままか）を1つに決める。当日の変更の値は、登録した値の行とは別に持つか、行が無いときは作らない。
 
@@ -367,10 +367,10 @@
 - 分類: 設計
 - 関係する章: 05_league.md「5.3 枠への割り当て」
 - 現状:
-  - 玉突き・枠から外す・入れ替えは、その枠に完了の印（`completed=True`）の試合があれば止める（`_entry_has_completed_match`、`iscony/core/services/participants.py:440-447`）。ゲーム数だけが入った試合は見ない。
-  - 玉突き（`assign_participant_with_shift`、`:374-437`）は、指定した枠だけを確かめる。後ろへ送られる枠に完了した試合があっても、その枠の参加者が変わる（Codex の照合 R05-01）。
-  - Stage 編集や +1枠は、ゲーム数が入った試合も「結果あり」として止める（`stage_has_results`、`iscony/core/services/operations.py:3308-3324`）。
-  - 枠の編集（ダイアログ `edit_league_entry_api`、別の画面 `edit_pair`。`iscony/core/views/league.py:2212-2323`）は結果を確かめず、結果が入った枠の参加者も変えられる。
+  - 玉突き・枠から外す・入れ替えは、その枠に完了の印（`completed=True`）の試合があれば止める（`_entry_has_completed_match`、`iscony/core/services/participants.py:425-432`）。ゲーム数だけが入った試合は見ない。
+  - 玉突き（`assign_participant_with_shift`、`:359-422`）は、指定した枠だけを確かめる。後ろへ送られる枠に完了した試合があっても、その枠の参加者が変わる（Codex の照合 R05-01）。
+  - Stage 編集や +1枠の解除は、ゲーム数が入った試合も「結果あり」として止める（`stage_has_results`、`iscony/core/services/operations.py:3308-3324`）。
+  - 枠の編集（ダイアログ `edit_league_entry_api`、別の画面 `edit_pair`。`iscony/core/views/league.py:2034-2145`）は結果を確かめず、結果が入った枠の参加者も変えられる。
   - 枠の番号が Stage 内のほかのグループと重なると、モデルの保存で `ValidationError` を出す（`LeagueEntry.save`、`iscony/core/models.py:1175-1195`）。ダイアログはエラーとして返すが、`edit_pair` は受け止めず 500 エラーになる。
 - 問題・影響: 同じ「結果が入った枠の参加者を変える」操作が、使う画面によって止まったり止まらなかったりする。結果が別の人のものにすり替わる（04_participants.md 4.7 と同じ種類の危険）。
 - 改善案: 再構築では、「結果あり」の判定を1つにし、枠の参加者を変える操作はすべて同じ確認を通す。結果が入った枠の参加者は、どの経路でも変えられないようにする。変えたいときは、先に結果を消す（[Q11](open_questions.md#q11-結果が入ったリーグ枠の参加者を枠の編集で変えてよいか) の回答 A、2026-12-12）。番号の重複は入力欄のエラーとして返す。
@@ -379,8 +379,8 @@
 
 - 分類: 設計
 - 関係する章: 05_league.md「5.7」「5.8」、11_screens.md（未作成）
-- 現状: 「カテゴリ詳細」（`category_detail`、`iscony/core/views/league.py:594-622`）は大会メニューからリンクが無い。それでも次の場合に、この画面へ移る（2026-12-14、`9f75f2b` の後）。
-  - 棄権・棄権の取り消しの後の戻り先（`iscony/core/views/league.py:1107-1110`, `:1188-1191`）。「リーグ枠棄権」の画面の「リーグ表へ戻る」も同じ（`iscony/core/templates/core/league_entry_action.html:15`）。
+- 現状: 「カテゴリ詳細」（`category_detail`、`iscony/core/views/league.py:592-620`）は大会メニューからリンクが無い。それでも次の場合に、この画面へ移る（2026-12-14、`9f75f2b` の後）。
+  - 棄権・棄権の取り消しの後の戻り先（`iscony/core/views/league.py:1105-1108`, `:1186-1189`）。「リーグ枠棄権」の画面の「リーグ表へ戻る」も同じ（`iscony/core/templates/core/league_entry_action.html:15`）。
   - 戻り先（`next`）が送られなかったときの戻り先: 差し替えの取り消し（`:835-838`）、追加対戦の追加（`:640-643`）と編集（`:760-763`）、順位入力（`:997-999`）。
   - 2026-12-14 `9f75f2b` で、次は片付いた: カテゴリ単位の「順位計算」（`calculate_category_ranking`）と総当たりの試合の生成（`generate_group_matches`。GET で開くだけで試合を作っていた）の入り口を削除した。差し替えの一覧と取り消しのボタンを Stage進行/横断表示にも出し、そこからの取り消しはそのリーグの位置へ戻るようにした（05_league.md 5.8）。
 - 問題・影響: 操作の後に、ふだん使わない画面へ飛ぶ。
@@ -421,20 +421,24 @@
 - 分類: 設計
 - 関係する章: 05_league.md「5.9 当日の追加・組み替え」、03_architecture.md「3.3 リクエストの流れ」
 - 現状（2026-12-14、`2820ec8`。コードを読んだ結果で、動作は確かめていない）:
-  - 変更中に通す入り口を URL の名前で決めている（`DAY_CHANGE_ALLOWED_URLS`、`iscony/core/middleware.py:88-95`）。そのため、通す URL の中の、通すつもりのない書き込みも通る。例: 通す `schedule_block_detail`（リーグの自動割り付け）は、`action` が `auto_assign_league` 以外の POST を、日程区分の分割（`_schedule_block_split`、`iscony/core/views/dashboard.py:3039-`）として扱う。分割は新しい日程区分を作るので、設計で止めるとした「日程区分の作り替え」に当たる。ただし、今の画面には分割を送るフォームが無い（テンプレートに `target_block_choice` が無い）ので、手で送らない限り起きない。
+  - 変更中に通す入り口を URL の名前で決めている（`DAY_CHANGE_ALLOWED_URLS`、`iscony/core/middleware.py:86-93`）。そのため、通す URL の中の、通すつもりのない書き込みも通る。例: 通す `schedule_block_detail`（リーグの自動割り付け）は、`action` が `auto_assign_league` 以外の POST を、日程区分の分割（`_schedule_block_split`、`iscony/core/views/dashboard.py:3039-`）として扱う。分割は新しい日程区分を作るので、設計で止めるとした「日程区分の作り替え」に当たる。ただし、今の画面には分割を送るフォームが無い（テンプレートに `target_block_choice` が無い）ので、手で送らない限り起きない。
   - 組み合わせの確定・解除の記録は、状態が変わらない送信でも残る。`set_stage_draw_confirmation`（`iscony/core/views/stage.py:741-761`）は、確定済みの Stage に「確定」が送られると確定の時刻を今に書き換えて「確定」の記録を作り、未確定の Stage に「解除」が送られても「解除」の記録を作る。画面のボタンは状態に合わせて片方しか出さないので、二重の送信や古い画面からの送信のときだけ起きる。
-  - ミドルウェアは GET を止めない（`iscony/core/middleware.py:125-126`）。GET で書き込む入り口は無い前提だが、追加対戦の画面（`add_extra_round_robin_match`）は、日程区分が1つも無い大会では、開いただけで日程区分「本日程」を作る（`iscony/core/views/league.py:651-652`、`ScheduleBlock.get_default`）。変更中でも作られる（Codex の照合 R05-11）。日程区分の無い大会で当日の変更をすることはまず無いので、実害は小さい。
+  - ミドルウェアは GET を止めない（`iscony/core/middleware.py:123-124`）。GET で書き込む入り口は無い前提だが、追加対戦の画面（`add_extra_round_robin_match`）は、日程区分が1つも無い大会では、開いただけで日程区分「本日程」を作る（`iscony/core/views/league.py:649-650`、`ScheduleBlock.get_default`）。変更中でも作られる（Codex の照合 R05-11）。日程区分の無い大会で当日の変更をすることはまず無いので、実害は小さい。
 - 問題・影響: 1つ目は、取りやめれば戻るので実害は小さいが、「通すものを一覧で持つ」という決まりが URL より細かい単位では守られない。2つ目は、記録を将来お知らせ（タイムライン）に使うとき、実際には起きていない確定・解除が並ぶ。
 - 改善案: 再構築では、変更中に通すものを「操作」の単位で決める（1つの入り口に複数の書き込みを持たせない）。GET で書き込まない（画面を開いただけで既定の日程区分を作らない）。確定・解除は、状態が変わったときだけ行い、そのときだけ記録する。使っていない書き込みの経路（日程区分の分割）は消す（[I24](#i24-役目を終えたファイルが残っている) と同じ扱い）。
 
 ### I40. +1枠で足した組の試合ができず、作る入り口もない
 
 - 分類: 設計
-- 関係する章: 05_league.md「5.3 枠への割り当て」の「+1枠」
-- 現状（2026-12-14、`2820ec8`。コードを読んだ結果で、動作は確かめていない）:
-  - 「+1枠を追加」（`add_league_entry_slot`、`iscony/core/services/stage_setup.py:231-300`）と、参加者を落として足す操作は、枠と割り当てだけを作り、その枠とほかの枠との総当たりの試合を作らない（Codex の照合 R05-02）。
-  - 総当たりの試合を作るのは、Stage の作成（`create_league_stage_groups`）、Stage 枠 CSV の取り込み、Stage の編集で組数を増やす作り直し（`iscony/core/services/league_group_sizes.py:106-117`）、当日の追加（`iscony/core/services/day_addition.py:247-256`）だけ。
-  - +1枠の足りない試合を作れたのは「カテゴリ詳細」の「リーグ戦生成」（`generate_group_matches`）だけだったが、2026-12-14 `9f75f2b` で入り口を削除した。今は、+1枠で足した組の試合を画面から作る方法が無い。
-  - 設計書にも「今の「+1枠を追加」は、試合を作らない」とある（`docs/design_league_group_sizes.md`）。
-- 問題・影響: +1枠で組を足すと、その組の試合が無いままリーグ表・進行表が作られる。順位は、その組の試合が無いまま計算される。
-- 改善案: 再構築では +1枠を持たない（[Q13](open_questions.md#q13-リーグの1枠をどう位置づけるか) の回答 A）。組数を変えるのは Stage の編集（試合も作る）、当日に組を足すのは当日の追加（試合も作る）に限る。今のコードで +1枠を残すなら、足すときに試合も作るか、+1枠を止めるかを本体側で決める。
+- 関係する章: 05_league.md「5.2 グループの生成」の「Stage を編集するとき」、「5.3 枠への割り当て」の「+1枠」
+- 状態: **解消**（2026-12-14、`e72bb29`・`667f66a`。本体側の対応）
+- 当時の状態（2026-12-14、`2820ec8`。コードを読んだ結果）:
+  - 「+1枠を追加」（`add_league_entry_slot`）と、参加者を +1枠の行へ落として足す操作は、枠と割り当てだけを作り、その枠とほかの枠との総当たりの試合を作らなかった（Codex の照合 R05-02）。
+  - +1枠の足りない試合を作れたのは「カテゴリ詳細」の「リーグ戦生成」（`generate_group_matches`）だけだったが、2026-12-14 `9f75f2b` で入り口を削除したので、+1枠で足した組の試合を画面から作る方法が無かった。
+  - そのため、+1枠で組を足すと、その組の試合が無いままリーグ表・進行表が作られ、順位もその組の試合が無いまま計算された。
+- 対応:
+  - `e72bb29`: +1枠を足す入り口（ボタン・+1枠の行へ落とす操作・URL 2本・サービス関数）を消した。前からある +1枠を外す操作（「枠を解除」、外すと枠も消える動き）は残した。Stage 編集で、グループ数が同じで組数の合計が新しい参加ペア数と同じなら、参加ペア数を変えても「割り付けを残して組数だけ変える」を選べるようにした。足す枠には総当たりの試合を作る（`resize_league_groups`、`iscony/core/services/league_group_sizes.py:106-118`）。
+  - `667f66a`: Stage 編集に「名簿の人数にする」のボタンと、送信の前に組数の合計・数を確かめる処理を足した。
+  - 組数を増やすのは、Stage 編集（試合も作る）と当日の追加（試合も作る）だけになった。Q13 の回答 A（+1枠を持たない）と同じ形。
+- 改善案: 再構築では +1枠を持たない（[Q13](open_questions.md#q13-リーグの1枠をどう位置づけるか) の回答 A）。前からあるデータの +1枠を外す操作も、再構築では持たなくてよい（移行のときに本来の組数を直す）。
+

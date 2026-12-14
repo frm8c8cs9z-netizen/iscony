@@ -304,7 +304,7 @@ erDiagram
 | `hq_comment` | テキスト | 本部コメント（横断表示・公開結果・印刷に出す） | 【実装済】 |
 
 - 【実装済】(category, stage, name) で一意。
-- 【実装済】`stage` が null のグループを扱うコードが残っている（`iscony/core/services/stage_setup.py:108`, `:138`, `:258`、`iscony/core/services/snapshots.py:561`（ブラケット側））。
+- 【実装済】`stage` が null のグループを扱うコードが残っている（`iscony/core/services/stage_setup.py:106`, `:136`、`iscony/core/services/snapshots.py:561`（ブラケット側））。
 - 【未実装】再構築では `stage` を必須にし、Stage に属さないリーグ・ブラケットは扱わない（[Q3](open_questions.md#q3-stage-に属さないリーグブラケットstage-が-nullを今も扱う必要があるか) の回答、2026-12-03。null を許しているのは Stage を導入したときの名残）。→ [I13](improvements.md#i13-使われていないまたは役目を終えた項目が残っている)
   - 古いバックアップに stage が null のデータがあった場合の読み込み時の扱いは、15章で確認する。
 - 【実装済】`category` は `stage.category` と同じ値を二重に持っている。→ [I11](improvements.md#i11-カテゴリへの参照を子のモデルが二重に持っている)

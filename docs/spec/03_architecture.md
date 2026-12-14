@@ -76,15 +76,15 @@ flowchart TD
 | 層 | 場所 | 役割（パッケージの説明文より） | 大きさ | 状態 |
 |---|---|---|---|---|
 | 設定 | `config/` | 設定、ルート URL（`''` → `core.urls`、`isconyadm/` → Django 管理サイト） | — | 【実装済】`config/urls.py:20-23` |
-| URL | `core/urls.py` | URL と view の対応。公開画面4つにキャッシュを付ける | 865行、`path(` 143個（2026-12-14、`2820ec8`） | 【実装済】 |
-| ミドルウェア | `core/middleware.py` | ログイン必須と、足番号の判定キャッシュの範囲を決める（3.3）。当日の変更中は、その大会への書き込みを止める（2026-12-14、05章 5.9） | 143行 | 【実装済】 |
-| views | `core/views/`（16ファイル（2026-12-14。`day_addition_forms.py` と `day_change_session.py` が増えた）、引数に `request` を取る関数 169個（うち名前が `_` で始まる内部用 28個。2026-12-14 に構文で数えた）） | 画面の処理。フォームを受け、services を呼び、テンプレートに渡す | 合計 約1.6万行。最大は `dashboard.py` 4,608行、`csv.py` 2,998行、`league.py` 2,323行（2026-12-14） | 【一部実装】下の「層の分け方の進み具合」 |
+| URL | `core/urls.py` | URL と view の対応。公開画面4つにキャッシュを付ける | 853行、`path(` 141個（2026-12-14、`667f66a`。`e72bb29` で +1枠を足す URL 2本を消した） | 【実装済】 |
+| ミドルウェア | `core/middleware.py` | ログイン必須と、足番号の判定キャッシュの範囲を決める（3.3）。当日の変更中は、その大会への書き込みを止める（2026-12-14、05章 5.9） | 141行 | 【実装済】 |
+| views | `core/views/`（16ファイル（2026-12-14。`day_addition_forms.py` と `day_change_session.py` が増えた）、引数に `request` を取る関数 165個（うち名前が `_` で始まる内部用 26個。2026-12-14、`667f66a` で構文で数えた）） | 画面の処理。フォームを受け、services を呼び、テンプレートに渡す | 合計 約1.7万行。最大は `dashboard.py` 4,608行、`csv.py` 2,998行、`league.py` 2,145行（2026-12-14、`667f66a`） | 【一部実装】下の「層の分け方の進み具合」 |
 | form_defs | `core/form_defs/`（`csv` / `fields` / `league` / `reception` / `schedule` / `setup` / `tournament`） | 画面の領域ごとの入力フォーム。`core/forms.py` は古い import 先を残すための入口で、中身は form_defs を再公開するだけ | 合計 約1,500行 | 【実装済】`core/form_defs/__init__.py:1-7`, `core/forms.py:1-8` |
-| services | `core/services/`（15ファイル。2026-12-14 に `day_change_session.py` が増えた） | DB の状態を変える業務処理。`operations.py`（結果保存・順位計算・後続 Stage への反映・進行表）、`backups.py`、`snapshots.py` など | 合計 約8,100行（2026-12-14）。`operations.py` が 4,195行 | 【実装済】`core/services/__init__.py:1-19`。`__init__` が `operations` などを `*` で再公開している（`:21-24`） |
+| services | `core/services/`（15ファイル。2026-12-14 に `day_change_session.py` が増えた） | DB の状態を変える業務処理。`operations.py`（結果保存・順位計算・後続 Stage への反映・進行表）、`backups.py`、`snapshots.py` など | 合計 約7,900行（2026-12-14、`667f66a`）。`operations.py` が 4,195行 | 【実装済】`core/services/__init__.py:1-19`。`__init__` が `operations` などを `*` で再公開している（`:21-24`） |
 | selectors | `core/selectors/`（6ファイル） | 読み取り専用の集計（足番号、公開進行表、移動履歴、スコアシートの事前印刷、ブラケット、進出元のラベル） | 合計 約350行 | 【一部実装】使い始めたところで、ほかの読み取り処理は views や services に残っている（`docs/review_followups.md`） |
 | helpers | `core/helpers/` | DB を更新しない小さな共通処理（表示整形、URL・応答の補助、ブラケットの枠数やシード順の計算、キャッシュ）。業務の更新・CSV や PDF の画面処理・SVG 固有の処理は置かない | 合計 約870行 | 【実装済】`core/helpers/__init__.py:1-19` |
 | rendering | `core/rendering/` | トーナメント表の SVG 生成。DB 更新やフォーム処理はしない。views からは `tournament_svg_builder` を呼ぶ。パッケージの説明は「受け取ったデータを変換するだけ」だが、実際は入口の関数が selectors で DB から回戦のデータを読んでから描く（`core/rendering/tournament_svg_builder.py:340-344`） | 合計 約3,300行 | 【実装済】`core/rendering/__init__.py:1-9`。詳細は 13章 |
-| templates | `core/templates/core/`（114ファイル、2026-12-14）、`core/templates/registration/login.html` | HTML。`base.html`（2,464行）が全画面の共通レイアウトとメニューを持つ | — | 【実装済】 |
+| templates | `core/templates/core/`（112ファイル、2026-12-14）、`core/templates/registration/login.html` | HTML。`base.html`（2,443行）が全画面の共通レイアウトとメニューを持つ | — | 【実装済】 |
 | templatetags | `core/templatetags/core_extras.py` | 表示用のフィルタ・タグ。共通メニューに出す大会（大会コードと公開トークン）を、テンプレートの変数や URL の引数から探す | 579行。当日の変更中の帯を出すかを決めるタグ（`current_day_change_session`）もある | 【実装済】`core/templatetags/core_extras.py:97`, `:408-469` |
 | models | `core/models.py` | 30 モデル（2026-12-11 に当日の変更の記録の4つ、2026-12-14 に当日の変更中 `DayChangeSession` を足した）。11 モデルが `save()` を上書きし、採番などの副作用を持つ（2章 2.9） | 3,360行（2026-12-14、`2820ec8`） | 【実装済】 |
 | シグナル | `core/color_signals.py` | 大会の新規作成時に、カテゴリ色のパレットを作る | 10行 | 【実装済】`core/color_signals.py:7-10`、登録は `core/apps.py:7-8` |
@@ -97,7 +97,7 @@ flowchart TD
 - 【一部実装】views / services / selectors / helpers / rendering への分け方
   - できていること:
     - 古い1ファイルの構成（`views.py`、`tournament_views.py`、`league_views.py`、`forms.py`、`services.py`）を、領域ごとのファイルに分けた（経緯は `docs/view_helper_refactor_plan.md`）。
-    - DB を更新する処理の多くは services にあり、`transaction.atomic` と `select_for_update` も主に services で使っている（2026-12-14 で、services に `atomic` を含む行が 72、`select_for_update` を含む行が 51）。
+    - DB を更新する処理の多くは services にあり、`transaction.atomic` と `select_for_update` も主に services で使っている（2026-12-14、`667f66a` で、services に `atomic` を含む行が 70、`select_for_update` を含む行が 49）。
     - SVG の描画は rendering に、フォームは form_defs に分かれている。
   - 足りないこと:
     - views にも DB の更新が残っている。`.save(` / `.delete(` / `.create(` / `.update(` の呼び出しが `views/dashboard.py` に 37か所、`views/csv.py` に 36か所、`views/stage.py` に 23か所ある（2026-12-09 時点。ほかに `get_or_create` / `update_or_create` などもある）。`views/stage.py` は `select_for_update`（2か所）、`views/csv.py`・`dashboard.py`・`league.py`・`stage.py` は `transaction.atomic`（合計 17か所）を自分で使っている。CSV 取込の業務処理（例: `import_stage_slots`）も views にある（`docs/review_followups.md`）。
@@ -143,7 +143,7 @@ sequenceDiagram
 - 【実装済】ミドルウェアの順番は、Django 標準のもの（Security、Session、Common、Csrf、Authentication）のあとに `IsconyLoginRequiredMiddleware`、その後ろに Messages、`DayChangeSessionMiddleware`、XFrameOptions です（`config/settings.py:45-56`）。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。
   - ログインしていないと、`LOGIN_URL`（`login`）へ飛ばします（`config/settings.py:146`）。
-  - `@login_not_required` を付けた view は除外します。付いているのは、公開の大会トップ（`core/views/dashboard.py:161`）、公開進行表（`dashboard.py:1165`）、公開カテゴリ結果2つ（`core/views/stage.py:1956`, `:1969`）、それとログイン画面（Django の `LoginView`、`core/urls.py:47`）です。
+  - `@login_not_required` を付けた view は除外します。付いているのは、公開の大会トップ（`core/views/dashboard.py:161`）、公開進行表（`dashboard.py:1165`）、公開カテゴリ結果2つ（`core/views/stage.py:1968`, `:1981`）、それとログイン画面（Django の `LoginView`、`core/urls.py:47`）です。
   - 設定 `ISCONY_LOGIN_REQUIRED` が偽なら、ログインを求めません（`core/middleware.py:28-31`）。この設定は、`manage.py test` で起動したときだけ偽になります（`config/settings.py:145`）。→ [I22](improvements.md#i22-テストのときだけログイン必須を切る判定をコマンドライン引数で行っている)
 - 【実装済】同じミドルウェアが、リクエストごとに「足番号の判定キャッシュ」の範囲を作ります（`core/middleware.py:18-26`）。
   - トーナメントの足番号を表示するかどうかの判定は、大会全体の TournamentEntry を1回読んで決めます。1回のリクエストの中では、その結果を `ContextVar` に置いて使い回します（`core/selectors/tournament_leg_numbers.py:8-17`, `:20-55`）。
@@ -151,11 +151,11 @@ sequenceDiagram
   - 同期と非同期（ASGI）の両方に対応しています（`core/middleware.py:19-26`）。
   - 足番号の判定の中身は 6章に書きます。
   - → [I23](improvements.md#i23-ログイン必須のミドルウェアが足番号のキャッシュも受け持っている)
-- 【実装済】`DayChangeSessionMiddleware`（`core/middleware.py:123-143`、2026-12-14）は、大会が「当日の変更中」（05章 5.9）のあいだ、その大会への書き込みを止めます。
-  - GET・HEAD・OPTIONS と、管理サイト（`isconyadm/`）は止めません（`core/middleware.py:125-128`）。
+- 【実装済】`DayChangeSessionMiddleware`（`core/middleware.py:121-141`、2026-12-14）は、大会が「当日の変更中」（05章 5.9）のあいだ、その大会への書き込みを止めます。
+  - GET・HEAD・OPTIONS と、管理サイト（`isconyadm/`）は止めません（`core/middleware.py:123-126`）。
   - URL の名前で、大会に関係ない入り口（ログイン・ログアウト・大会一覧・バックアップファイルの取り込み）と、変更中でも通す入り口（当日の追加・組み替えの実行、終える・取りやめる、進行表の配置・移動、審判の割り当て）を決めています（`TOURNAMENT_UNRELATED_URLS`・`DAY_CHANGE_ALLOWED_URLS`、`:85-95`）。
   - それ以外は、URL の `code` / `tournament_code` か、URL の名前ごとの表（`TOURNAMENT_URL_LOOKUPS`、`:35-83`）で ID からたどって大会を割り出します（`resolve_request_tournament`、`:99-120`）。割り出せないとき（ID のオブジェクトが無いなど）は止めません。
-  - 止めるときは、状態コード 423 で「本部が当日の変更中のため、いまは入力できません。」を返します。URL の名前が `_api` で終わるか、`Accept` に `application/json` があるか、`X-Requested-With` が `XMLHttpRequest` なら JSON、それ以外は画面（`core/templates/core/day_change_blocked.html`）です（`core/middleware.py:138-143`）。そのため、画面の中の fetch の送信には `Accept: application/json` を付けています（`templates/core/pair_maintenance.html` など）。
+  - 止めるときは、状態コード 423 で「本部が当日の変更中のため、いまは入力できません。」を返します。URL の名前が `_api` で終わるか、`Accept` に `application/json` があるか、`X-Requested-With` が `XMLHttpRequest` なら JSON、それ以外は画面（`core/templates/core/day_change_blocked.html`）です（`core/middleware.py:136-141`）。そのため、画面の中の fetch の送信には `Accept: application/json` を付けています（`templates/core/pair_maintenance.html` など）。
   - URL を足したときに分け忘れないよう、テストで「すべての URL が、`code` / `tournament_code` を持つか、表にあるか、大会に関係ないか」を確かめています（`core/day_change_session_tests.py:391-410`）。
 
 ### 公開画面のキャッシュ
@@ -229,7 +229,7 @@ sequenceDiagram
   - 画像: `images/iscony_v001.png`, `iscony_v002.png`
   - PDF の台紙: `pdf/gradingvote.pdf`, `pdf/gradingvote_2.pdf`
   - ライセンス: `licenses/`
-- 【実装済】共通のスタイルの大部分は、静的ファイルではなく `base.html` の `<style>` に直接書いています（`core/templates/core/base.html:15-2331`、約2,300行）。画面ごとの JS も、多くはテンプレートの `<script>` に直接書いています。→ [I19](improvements.md#i19-ファイルが大きすぎる)
+- 【実装済】共通のスタイルの大部分は、静的ファイルではなく `base.html` の `<style>` に直接書いています（`core/templates/core/base.html:15-2310`、約2,300行）。画面ごとの JS も、多くはテンプレートの `<script>` に直接書いています。→ [I19](improvements.md#i19-ファイルが大きすぎる)
 - 【実装済】PDF 用のフォントと台紙は、静的ファイルの仕組み（`static` タグや collectstatic）を通さず、ソースのフォルダから直接読みます（`core/views/pdf.py:82-87`, `:568-575`）。大会ごとのスコアシート設定（`ScoreSheetTemplate.base_pdf_path`）で別の台紙を指定でき、相対パスはプロジェクトのフォルダ（`BASE_DIR`）からのパスとして読みます（`core/views/pdf.py:545-564`）。
 - 【推測】`pdf/gradingvote_2.pdf` は使われていない（根拠: コードとテンプレートに参照がない。ただし `ScoreSheetTemplate.base_pdf_path` で DB から指定されている可能性は、コードからは分からない）。→ [I24](improvements.md#i24-役目を終えたファイルが残っている)
 
@@ -263,18 +263,18 @@ sequenceDiagram
 ## 3.6 テストの構成
 
 - 【実装済】テストは Django の `TestCase` / `SimpleTestCase` で書いていて、`manage.py test` で動かします。テストの DB は `test_stpro` です（Django の既定の名前）。
-- 【実装済】`manage.py test` で動かすと、ログイン必須を切ります（3.4 の `ISCONY_LOGIN_REQUIRED`）。ログインまわりを確かめるテストだけ、`override_settings(ISCONY_LOGIN_REQUIRED=True)` で戻しています（例: `core/tests.py:39061`）。
+- 【実装済】`manage.py test` で動かすと、ログイン必須を切ります（3.4 の `ISCONY_LOGIN_REQUIRED`）。ログインまわりを確かめるテストだけ、`override_settings(ISCONY_LOGIN_REQUIRED=True)` で戻しています（例: `core/tests.py:38051`）。
 
 ### ファイルごとのテスト
 
-`manage.py test core` で実際に見つかるテストは **1,581件** です（2026-12-14、`2820ec8` で Django のテストランナーの `build_suite` で数えた。テストは動かしていない）。
+`manage.py test core` で実際に見つかるテストは **1,575件** です（2026-12-14、`667f66a` で Django のテストランナーの `build_suite` で数えた。テストは動かしていない）。
 
 | ファイル | 見つかる件数 | 見つけ方 |
 |---|---|---|
-| `core/tests.py` | 1,127 | 41,896行の1ファイル。ほかのファイルのクラスを末尾で import している（`core/tests.py:40615-41896`） |
+| `core/tests.py` | 1,119 | 41,177行の1ファイル。ほかのファイルのクラスを末尾近くで import している（`core/tests.py:39605-40882`） |
 | `core/test_schedule_print.py` | 14 | ファイル名が `test*.py` なので自動で見つかる |
 | `core/test_schedule_progress_map.py` | 30 | 同上 |
-| `core/test_stage_form_submission.py` | 1 | 同上 |
+| `core/test_stage_form_submission.py` | 3 | 同上 |
 | `core/draw_confirmation_tests.py` | 88 | `tests.py` から import（`DayAdditionTests` を継承した `ConfirmedDayAdditionTests` の66件を含む） |
 | `core/irregular_tournament_tests.py` | 51 | 同上 |
 | `core/schedule_move_tests.py` | 47 | 同上（3クラスのうち2クラス） |
@@ -300,7 +300,7 @@ sequenceDiagram
   - `core/public_schedule_mobile_tests.py` の `PublicScheduleMapTests`（`:539`）
   - 合わせて 55件です。調査時にモジュールを指定して動かしたところ、55件とも通りました。
   - → [I25](improvements.md#i25-既定のテスト実行で動かないテストがある)
-- 【実装済】設定ファイルのテスト（`LocalSettingsTests`）は、`settings.py` と見本を一時フォルダに写し、別の Python プロセスで読み込んで、local_settings による上書きと、local_settings の中のエラーがそのまま出ることを確かめます（`core/tests.py:40569-40594`, `:40595-40606`）。
+- 【実装済】設定ファイルのテスト（`LocalSettingsTests`）は、`settings.py` と見本を一時フォルダに写し、別の Python プロセスで読み込んで、local_settings による上書きと、local_settings の中のエラーがそのまま出ることを確かめます（`core/tests.py:39559-39584`, `:39585-39596`）。
 - 【実装済】静的ファイルのテスト（`StaticManifestTests`）は、一時の `STATIC_ROOT` に実際に `collectstatic` をかけ、manifest とハッシュ付きの URL を確かめます（`core/static_manifest_tests.py:37-65`）。ただし、このテストは既定の実行では動きません（上の一覧）。
 - 【実装済】ブラウザでの表示確認（Playwright）はテストに入っていません。開発用の依存として入れてあるだけです（`requirements-dev.txt`）。
 
