@@ -38,7 +38,7 @@
     {% if slot_form %}
         {% if stage %}
             <p>
-                参加ペア数やグループ内訳を変更すると、現在の枠構成を作り直します。
+                {% if stage.stage_type == "league" %}参加ペア数やグループの組数を変えると、割り付けを残すか作り直すかを選べます(グループ数を変えると作り直しになります)。{% else %}参加ペア数やグループ内訳を変更すると、現在の枠構成を作り直します。{% endif %}
                 {% if stage.stage_type == "tournament" %}
                     既に生成済みの試合がある場合、その試合も削除・作り直しになります。
                 {% endif %}
@@ -50,6 +50,13 @@
                 {{ slot_form.pair_count.label_tag }}
                 {{ slot_form.pair_count }}
                 {{ slot_form.pair_count.errors }}
+                {% if roster_pair_count %}
+                    <span id="league-roster-notice" class="league-roster-notice">
+                        名簿は {{ roster_pair_count }} 組です(このStageは {{ roster_stage_pair_count }} 組)
+                        <button type="button" id="use-roster-pair-count" data-pair-count="{{ roster_pair_count }}">名簿の人数にする</button>
+                        <span id="league-roster-reason" role="status"></span>
+                    </span>
+                {% endif %}
             </p>
             <p id="match-games-field">
                 {{ slot_form.match_games.label_tag }}
@@ -93,7 +100,7 @@
                         {{ slot_form.group_count.errors }}
                     </p>
                 </div>
-                <p>
+                <p id="group-sizes-field">
                     {{ slot_form.group_sizes.label_tag }}
                     {{ slot_form.group_sizes }}
                     {{ slot_form.group_sizes.errors }}
@@ -318,6 +325,8 @@
             return candidates;
         }
 
+        let lastSelectedGroupCount = null;
+
         function updateGroupCountOptions() {
             const pairCountInput = document.getElementById("id_pair_count");
             const groupCountSelect = document.getElementById("id_group_count");
@@ -328,7 +337,8 @@
 
             const pairCount = parseInt(pairCountInput.value, 10);
             const candidates = buildGroupCountCandidates(pairCount || 0);
-            const previousValue = groupCountSelect.value;
+            if (groupCountSelect.value) lastSelectedGroupCount = groupCountSelect.value;
+            const previousValue = lastSelectedGroupCount;
 
             groupCountSelect.innerHTML = "";
 
@@ -377,6 +387,7 @@
         }
 
         function refreshGroupSizes() {
+            markChangedIfDifferent(document.getElementById("id_group_sizes"), initialValues.groupSizesText);
             const standard = standardGroupSizes();
             document.getElementById("standard-group-sizes-preview").textContent = standard.length
                 ? "標準: " + standard.join(", ") : "参加ペア数とグループ数を選んでください。";
@@ -441,6 +452,7 @@
             pairCount: "",
             groupCount: "",
             groupSizes: [],
+            groupSizesText: "",
             matchGames: "",
             advancementMode: "direct",
             advancementSourceStage: "",
@@ -707,7 +719,37 @@
             );
 
             const groupSizesInput = document.getElementById("id_group_sizes");
+            initialValues.groupSizesText = groupSizesInput.value;
             groupSizesInput.addEventListener("input", refreshGroupSizes);
+            if (groupCountSelect) {
+                lastSelectedGroupCount = groupCountSelect.value;
+                groupCountSelect.addEventListener("change", function() {
+                    lastSelectedGroupCount = groupCountSelect.value;
+                });
+            }
+            const rosterButton = document.getElementById("use-roster-pair-count");
+            if (rosterButton) rosterButton.addEventListener("click", function() {
+                const target = Number(rosterButton.dataset.pairCount);
+                const adjusted = adjustLeagueGroupSizes(currentGroupSizes(), target, Number(groupCountSelect?.value));
+                document.getElementById("league-roster-reason").textContent = adjusted.error || "";
+                pairCountInput.value = String(target);
+                pairCountInput.dispatchEvent(new Event("input", {bubbles: true}));
+                if (!adjusted.error) groupSizesInput.value = adjusted.sizes.join(",");
+                refreshGroupSizes();
+                refreshChangedHighlights();
+            });
+            // Validate before any rebuild or assignment-preservation confirmation.
+            pairCountInput.form.addEventListener("submit", function(event) {
+                const type = stageType ? stageType.value : document.querySelector(".stage-slot-setup").dataset.stageType;
+                if (type !== "league" || !groupSizesInput.value.trim()) return;
+                const error = leagueGroupSizesSubmissionError(currentGroupSizes(), Number(pairCountInput.value), Number(groupCountSelect?.value));
+                if (error) {
+                    event.preventDefault();
+                    event.stopImmediatePropagation();
+                    window.alert(error);
+                    groupSizesInput.focus();
+                }
+            }, true);
             document.getElementById("standard-group-sizes").addEventListener("click", function() {
                 if (groupSizesInput.disabled) return;
                 groupSizesInput.value = standardGroupSizes().join(",");

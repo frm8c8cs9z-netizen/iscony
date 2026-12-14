@@ -31,3 +31,23 @@
 .stage-slot-setup .svg-box { overflow-x: auto; border: 1px dashed var(--line); border-radius: 4px; padding: 8px; background: var(--surface); }
 .stage-slot-setup .svg-box.stale { opacity: .35; }
 .stage-slot-setup svg text { }
+
+.stage-slot-setup .league-roster-notice,
+.stage-slot-setup #pair-count-field.field-changed,
+.stage-slot-setup #group-sizes-field.field-changed,
+.stage-slot-setup #pair-count-field.field-changed input,
+.stage-slot-setup #group-sizes-field.field-changed input {
+  background: var(--court-soft);
+  color: var(--ink);
+  border-left: 4px solid var(--court);
+  padding: 8px;
+}
+.stage-slot-setup .league-roster-notice { display: block; margin-top: 8px; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .stage-slot-setup :is(.league-roster-notice, #pair-count-field.field-changed, #group-sizes-field.field-changed) {
+    --court-soft: #213449; --ink: #f1f5f9; --court: #90c4ff;
+  }
+}
+:root[data-theme="dark"] .stage-slot-setup :is(.league-roster-notice, #pair-count-field.field-changed, #group-sizes-field.field-changed) {
+  --court-soft: #213449; --ink: #f1f5f9; --court: #90c4ff;
+}

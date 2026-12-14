@@ -24970,7 +24970,7 @@ class CategoryManagementTests(TestCase):
         self.assertContains(response, "参加ペア数")
         self.assertContains(
             response,
-            "参加ペア数やグループ内訳を変更すると、現在の枠構成を作り直します。",
+            "参加ペア数やグループの組数を変えると、割り付けを残すか作り直すかを選べます",
         )
         self.assertContains(response, "stage_type")
         self.assertContains(response, 'value="tournament"')
@@ -41050,3 +41050,128 @@ class LeaguePairCountResizeTests(TestCase):
                 self.assertNotContains(page, "data-add-slot-url")
                 self.assertNotContains(page, "entry-ghost-row")
                 self.assertContains(page, "Stage編集で参加ペア数・グループの組数を変更してください。")
+
+
+class LeagueRosterNoticeTests(TestCase):
+    """名簿との差分は明示操作で反映し、送信前に内訳を確認する。"""
+
+    def setUp(self):
+        self.tournament = Tournament.objects.create(name="名簿反映", code="ROSTERSIZES")
+        self.category = Category.objects.create(tournament=self.tournament, name="一般")
+        self.stage = Stage.objects.create(category=self.category, code="L1", name="予選", stage_type="league")
+        create_league_stage_groups(self.stage, 16, 4, 7, group_sizes=[4, 4, 4, 4])
+        self.participants = [Participant.objects.create(
+            category=self.category, entry_code=f"P{i}", player1_name=f"選手{i}",
+        ) for i in range(17)]
+        self.url = reverse("edit_stage", args=[self.tournament.code, self.category.id, self.stage.id])
+
+    def test_notice_and_unchanged_update(self):
+        page = self.client.get(self.url)
+        self.assertContains(page, "名簿は 17 組です(このStageは 16 組)")
+        self.assertContains(page, 'id="use-roster-pair-count"')
+        self.assertEqual(page.context["slot_form"]["pair_count"].value(), 16)
+        self.assertEqual(page.context["slot_form"]["group_sizes"].value(), "4,4,4,4")
+        before = list(LeagueEntry.objects.filter(group__stage=self.stage).values())
+        response = self.client.post(self.url, dict(
+            name="予選", stage_type="league", display_order=1, pair_count=16,
+            group_count=4, group_sizes="4,4,4,4", match_games=7, advancement_mode="direct"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(list(LeagueEntry.objects.filter(group__stage=self.stage).values()), before)
+
+    def test_notice_hidden_for_source_confirmed_results_and_tournament(self):
+        from django.utils import timezone
+        source = Stage.objects.create(category=self.category, code="SOURCE", name="進出元", stage_type="league")
+        for case in ("source", "confirmed", "partial", "completed", "tournament"):
+            with self.subTest(case=case):
+                self.stage.advancement_source_stage = source if case == "source" else None
+                self.stage.draw_confirmed_at = timezone.now() if case == "confirmed" else None
+                self.stage.stage_type = "tournament" if case == "tournament" else "league"
+                self.stage.save()
+                match = RoundRobinMatch.objects.filter(group__stage=self.stage).first()
+                match.pair1_games = 0 if case == "partial" else None
+                match.completed = case == "completed"
+                match.save()
+                self.assertNotContains(self.client.get(self.url), 'id="use-roster-pair-count"')
+
+    def test_notice_hidden_for_equal_or_smaller_roster_and_creation(self):
+        self.participants[-1].delete()
+        self.assertNotContains(self.client.get(self.url), 'id="use-roster-pair-count"')
+        self.participants[-2].delete()
+        self.assertNotContains(self.client.get(self.url), 'id="use-roster-pair-count"')
+        url = reverse("add_stage", args=[self.tournament.code, self.category.id])
+        self.assertNotContains(self.client.get(url), 'id="use-roster-pair-count"')
+
+    def test_browser_roster_button_validation_and_group_selection(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("Playwright is not installed")
+        # Render once from the test DB. Browser requests only read this HTML/static files.
+        html = self.client.get(self.url).content.decode()
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch()
+            except Exception as exc:
+                self.skipTest(f"Chromium is unavailable: {exc}")
+            with browser:
+                page = browser.new_page()
+                posts, dialogs, errors = [], [], []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                def serve(route):
+                    from urllib.parse import urlsplit
+                    request = route.request
+                    if request.method != "GET":
+                        posts.append(request.method)
+                        route.abort()
+                        return
+                    path = urlsplit(request.url).path
+                    if path.startswith("/static/"):
+                        asset = Path(settings.BASE_DIR) / "core/static" / path.removeprefix("/static/")
+                        if asset.is_file():
+                            route.fulfill(path=str(asset))
+                        else:
+                            route.fulfill(status=404, body="")
+                    else:
+                        route.fulfill(content_type="text/html", body=html)
+                page.route("**/*", serve)
+                def handle_dialog(dialog):
+                    dialogs.append((dialog.type, dialog.message))
+                    dialog.accept()
+                page.on("dialog", handle_dialog)
+                page.goto("http://testserver" + self.url)
+                pair = page.locator("#id_pair_count")
+                sizes = page.locator("#id_group_sizes")
+                groups = page.locator("#id_group_count")
+                self.assertEqual(pair.input_value(), "16")
+                self.assertEqual(sizes.input_value(), "4,4,4,4")
+                self.assertEqual(groups.input_value(), "4")
+                pair.fill("1")
+                self.assertEqual(groups.input_value(), "")
+                pair.fill("17")
+                self.assertEqual(groups.input_value(), "4")
+                page.get_by_role("button", name="更新", exact=True).click()
+                self.assertEqual(dialogs, [("alert", "組数の合計(16)が参加ペア数(17)と合いません。")])
+                self.assertEqual(page.locator("dialog[open]").count(), 0)
+                groups.select_option("3")
+                page.get_by_role("button", name="更新", exact=True).click()
+                self.assertIn("組数の数(4)がグループ数(3)", dialogs[-1][1])
+                groups.select_option("4")
+                pair.fill("16")
+                page.locator("#use-roster-pair-count").click()
+                self.assertEqual(pair.input_value(), "17")
+                self.assertEqual(sizes.input_value(), "4,4,4,5")
+                self.assertEqual(groups.input_value(), "4")
+                self.assertIn("field-changed", page.locator("#pair-count-field").get_attribute("class"))
+                self.assertIn("field-changed", page.locator("#group-sizes-field").get_attribute("class"))
+                # Impossible adjustments leave the size input untouched and explain why.
+                sizes.fill("2,5,5,5")
+                page.locator("#use-roster-pair-count").click()
+                self.assertEqual(sizes.input_value(), "2,5,5,5")
+                self.assertIn("3組以上", page.locator("#league-roster-reason").inner_text())
+                for theme in ("light", "dark"):
+                    page.evaluate("theme => document.documentElement.dataset.theme = theme", theme)
+                    colors = page.locator("#league-roster-notice").evaluate(
+                        "el => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]")
+                    self.assertNotEqual(colors[0], colors[1])
+                self.assertEqual(posts, [])
+                self.assertEqual(errors, [])

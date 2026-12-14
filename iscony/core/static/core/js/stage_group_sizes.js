@@ -48,3 +48,41 @@ function chooseLeagueGroupChange(sizes) {
         dialog.querySelector('[data-league-group-mode="keep"]').focus();
     });
 }
+
+/* Keep the current order; among equal sizes, change the last group first. */
+function adjustLeagueGroupSizes(sizes, pairCount, groupCount) {
+    if (!groupCount || sizes.length !== groupCount) {
+        return {error: "グループ数と組数の数を揃えてから、もう一度押してください。"};
+    }
+    if (!sizes.every(size => Number.isSafeInteger(size) && size >= 3)
+        || Math.max(...sizes) - Math.min(...sizes) > 1) {
+        return {error: "各グループ3組以上、組数の差が1以内の内訳にしてから、もう一度押してください。"};
+    }
+    if (!Number.isSafeInteger(pairCount) || pairCount < groupCount * 3) {
+        return {error: "今のグループ数では各グループ3組以上にできません。グループ数を見直してください。"};
+    }
+    const adjusted = sizes.slice();
+    let delta = pairCount - adjusted.reduce((sum, size) => sum + size, 0);
+    while (delta !== 0) {
+        const increasing = delta > 0;
+        const size = increasing ? Math.min(...adjusted) : Math.max(...adjusted);
+        const index = adjusted.lastIndexOf(size);
+        adjusted[index] += increasing ? 1 : -1;
+        delta += increasing ? -1 : 1;
+    }
+    return {sizes: adjusted};
+}
+
+function leagueGroupSizesSubmissionError(sizes, pairCount, groupCount) {
+    if (sizes.some(size => !Number.isSafeInteger(size) || size <= 0)) {
+        return "組数は1以上の整数で入力してください。";
+    }
+    if (sizes.length !== groupCount) {
+        return `組数の数(${sizes.length})がグループ数(${groupCount})と合いません。`;
+    }
+    const total = sizes.reduce((sum, size) => sum + size, 0);
+    if (total !== pairCount) {
+        return `組数の合計(${total})が参加ペア数(${pairCount})と合いません。`;
+    }
+    return "";
+}

@@ -1428,6 +1428,14 @@ def edit_stage(request, code, category_id, stage_id):
     original_stage_type = stage.stage_type
     current_values = _current_stage_slot_values(stage)
     has_results = stage_has_results(stage)
+    roster_pair_count = None
+    roster_stage_pair_count = None
+    if (original_stage_type == Stage.TYPE_LEAGUE
+            and not stage.advancement_source_stage_id and not has_results):
+        roster_count = Participant.objects.filter(category=category).count()
+        if roster_count > current_values["pair_count"]:
+            roster_pair_count = roster_count
+            roster_stage_pair_count = current_values["pair_count"]
     stage_type_locked = has_results
     advancement_targets = _advancement_data(stage)
     downstream_advancement_count = sum(
@@ -1889,6 +1897,8 @@ def edit_stage(request, code, category_id, stage_id):
         "form": form,
         "stage": stage,
         "stage_type_locked": stage_type_locked,
+        "roster_pair_count": roster_pair_count,
+        "roster_stage_pair_count": roster_stage_pair_count,
         "downstream_advancement_count": downstream_advancement_count,
         "downstream_advancement_stage_names": downstream_advancement_stage_names,
         "league_group_change_impact": league_group_size_impact(stage) if original_stage_type == Stage.TYPE_LEAGUE else [],

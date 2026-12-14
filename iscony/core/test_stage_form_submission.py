@@ -84,3 +84,34 @@ assert.equal(eligible({mode: "source", source: "1", count: 17, sizes: [5, 4, 4, 
 '''.replace("DIALOG_CONDITION", "(" + condition + ")")
         result = subprocess.run([node, "-e", script], text=True, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_roster_size_adjustment_and_submission_errors(self):
+        import shutil
+        import subprocess
+
+        node = shutil.which("node")
+        if node is None:
+            self.skipTest("Node.js is needed to execute the form JavaScript")
+        template_path = Path(get_template("core/stage_form.html").origin.name)
+        helper = template_path.parents[2] / "static/core/js/stage_group_sizes.js"
+        script = helper.read_text() + r'''
+const assert = require("node:assert/strict");
+const original = [4, 4, 4, 4];
+assert.deepEqual(adjustLeagueGroupSizes(original, 17, 4).sizes, [4, 4, 4, 5]);
+assert.deepEqual(adjustLeagueGroupSizes(original, 18, 4).sizes, [4, 4, 5, 5]);
+assert.deepEqual(adjustLeagueGroupSizes(original, 14, 4).sizes, [4, 4, 3, 3]);
+assert.deepEqual(adjustLeagueGroupSizes([4, 5, 4, 4], 18, 4).sizes, [4, 5, 4, 5]);
+assert.deepEqual(adjustLeagueGroupSizes([4, 4, 5, 5], 16, 4).sizes, original);
+assert.deepEqual(original, [4, 4, 4, 4]);
+for (const [sizes, count, groups] of [
+    [original, 11, 4], [original, 17, 3], [[2, 4, 4], 10, 3],
+    [[3, 5, 4], 13, 3], [[NaN, 4, 4], 13, 3],
+]) assert.ok(adjustLeagueGroupSizes(sizes, count, groups).error);
+assert.equal(leagueGroupSizesSubmissionError(original, 17, 4),
+    "組数の合計(16)が参加ペア数(17)と合いません。");
+assert.equal(leagueGroupSizesSubmissionError(original, 16, 3),
+    "組数の数(4)がグループ数(3)と合いません。");
+assert.equal(leagueGroupSizesSubmissionError(original, 16, 4), "");
+'''
+        result = subprocess.run([node, "-e", script], text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
