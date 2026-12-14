@@ -267,7 +267,7 @@
 - 分類: レガシー
 - 関係する章: 03_architecture.md「3.2」「3.5」
 - 現状:
-  - `iscony/core/static/core/pdf/gradingvote_2.pdf` は、コードとテンプレートから参照されていない。ただし大会のスコアシート設定（`ScoreSheetTemplate.base_pdf_path`）で DB から指定されている可能性はある。
+  - `iscony/core/static/core/pdf/gradingvote_2.pdf` は、コードとテンプレートから参照されていない。0082 の初期データ2件もこのファイルを指していない。ただし大会のスコアシート設定（`ScoreSheetTemplate.base_pdf_path`）で DB から指定されている可能性はある。
   - 管理コマンド `backfill_advancement_source_stage`（`iscony/core/management/commands/backfill_advancement_source_stage.py`）は、項目を追加したときの一度きりの移行用に見える（【推測】）。
   - `iscony/config/settings.py:80-87` に SQLite の設定がコメントで残っている。
 - 問題・影響: 使っているかどうかを毎回調べる手間がかかる。

@@ -231,7 +231,7 @@ sequenceDiagram
   - ライセンス: `licenses/`
 - 【実装済】共通のスタイルの大部分は、静的ファイルではなく `base.html` の `<style>` に直接書いています（`core/templates/core/base.html:15-2310`、約2,300行）。画面ごとの JS も、多くはテンプレートの `<script>` に直接書いています。→ [I19](improvements.md#i19-ファイルが大きすぎる)
 - 【実装済】PDF 用のフォントと台紙は、静的ファイルの仕組み（`static` タグや collectstatic）を通さず、ソースのフォルダから直接読みます（`core/views/pdf.py:82-87`, `:568-575`）。大会ごとのスコアシート設定（`ScoreSheetTemplate.base_pdf_path`）で別の台紙を指定でき、相対パスはプロジェクトのフォルダ（`BASE_DIR`）からのパスとして読みます（`core/views/pdf.py:545-564`）。
-- 【推測】`pdf/gradingvote_2.pdf` は使われていない（根拠: コードとテンプレートに参照がない。ただし `ScoreSheetTemplate.base_pdf_path` で DB から指定されている可能性は、コードからは分からない）。→ [I24](improvements.md#i24-役目を終えたファイルが残っている)
+- 【推測】`pdf/gradingvote_2.pdf` は使われていない（根拠: コードとテンプレートに参照がない。0082 の初期データ2件もこのファイルを指していない。ただし `ScoreSheetTemplate.base_pdf_path` で DB から指定されている可能性は、コードからは分からない）。→ [I24](improvements.md#i24-役目を終えたファイルが残っている)
 
 ### 本番での静的ファイル
 

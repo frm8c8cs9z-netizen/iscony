@@ -166,6 +166,7 @@ erDiagram
 | `use_base_pdf` | 真偽（既定 true） | 背景PDFに重ねて印字するか | 【実装済】 |
 | `base_pdf_path` | 文字列(255) | 背景PDFのパス | 【実装済】 |
 
+- 【実装済】マイグレーション `0082_seed_score_sheet_templates` で、id 1「罫線あり（黒）」（`standard`、`gradingvote.pdf` を背景）と id 2「プレ印刷」（`ptrn2`、背景なし）を初期データとして入れる。既存の id は上書きしない。
 - 【一部実装】帳票の管理
   - できていること: 帳票の登録は Django 管理画面（`iscony/core/admin.py:595`）、大会ごとの選択は大会設定画面（`iscony/core/templates/core/tournament_settings.html:478`）。PDF出力で `position_key` / `use_base_pdf` / `base_pdf_path` を読む（`iscony/core/views/pdf.py:549-579`）。
   - 足りないこと: 印字位置そのものはコード（`iscony/core/constants.py`）にあり、画面から変えられない。帳票のアップロード・項目の配置を画面で行う機能は未実装（出典: `TODO.md:139-150`）。
