@@ -2330,6 +2330,7 @@
 
 </style>
 
+<link rel="stylesheet" href="{% static 'core/day_change_session.css' %}">
 </head>
 <body>{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}
 
@@ -2403,6 +2404,8 @@
         </nav>
     {% endif %}
 
+    {% current_day_change_session as day_change_session %}
+    {% if day_change_session %}{% include "core/_day_change_band.html" %}{% endif %}
     {% block site_chrome_context %}{% endblock %}
 </div>
 

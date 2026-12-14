@@ -4,8 +4,10 @@
 {% block content %}
 <div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加・組み替え</h2><p class="subtle-text">{{ tournament.name }} / ほかの枠の番号は動きません。</p></div>
 <a href="{% url 'day_addition_stage_select' tournament.code category.id %}">Stageを選び直す</a></div>
+{% if not day_change_session %}{% include "core/_day_change_start.html" %}{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 <div class="day-workspace"><div class="day-work-main">
+<fieldset class="day-change-controls" {% if not day_change_session %}disabled{% endif %}>
 <nav class="day-tabs" aria-label="当日の操作">
 <a href="?tab=add" {% if active_tab == 'add' %}aria-current="page"{% endif %}>追加</a>
 <a href="?tab=move" {% if active_tab == 'move' %}aria-current="page"{% endif %}>移動</a>
@@ -54,14 +56,14 @@
 <button {% if group.move_locked %}disabled{% endif %}>移す</button></form>{% endif %}
 </div></div>{% empty %}<p>組はありません。</p>{% endfor %}</section>{% endfor %}</div>
 {% if draw_confirmed and not reason %}<div class="participant-form-panel day-swapbar" id="day-swapbar" hidden><p id="day-swap-message" role="status">入れ替える2組を選んでください(0/2)。</p><button form="day-swap-form" id="day-swap-button" disabled>入れ替えの確認へ</button></div><noscript><p>JavaScriptが無効な場合も、2組を選んで確認できます。</p><button form="day-swap-form">入れ替えの確認へ</button></noscript><script src="{% static 'core/day_group_move.js' %}" defer></script>{% endif %}
-</section>{% endif %}</div>
+</section>{% endif %}</fieldset></div>
 <aside class="participant-form-panel day-records" aria-label="当日の変更の記録">
 <h3>当日の変更の記録</h3>
 {% if discarded_total %}<p>捨てるシートは全部で {{ discarded_total }} 枚です。 <a href="{% url 'day_addition_discarded_all' tournament.code category.id stage.id %}">まとめて一覧・印刷</a></p>{% else %}<p>捨てるシートはありません。</p>{% endif %}
 <p class="subtle-text">下の枚数は、それぞれの操作で捨てる分です。</p>
 <ul class="day-record-list">
 {% for record in records %}<li><div><time>{% if record.created_at|date:"Y-m-d" == today|date:"Y-m-d" %}{{ record.created_at|date:"H:i" }}{% else %}{{ record.created_at|date:"m/d H:i" }}{% endif %}</time> <strong>{{ record.get_action_display }}</strong></div>
-<p>{{ record.summary }}</p>{% if record.discarded_count %}<p>この操作で捨てるシート: {{ record.discarded_count }}枚</p>{% endif %}
+{% if record.action != "confirm" and record.action != "release" %}<p>{{ record.summary }}</p>{% endif %}{% if record.discarded_count %}<p>この操作で捨てるシート: {{ record.discarded_count }}枚</p>{% endif %}
 <a href="{% url 'day_addition_record' tournament.code category.id stage.id record.id %}">この記録を開く</a></li>{% empty %}<li>記録はありません。</li>{% endfor %}</ul>
 </aside></div>
 <link rel="stylesheet" href="{% static 'core/day_group_move.css' %}">

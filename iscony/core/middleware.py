@@ -2,8 +2,16 @@
 
 from django.conf import settings
 from django.contrib.auth.middleware import LoginRequiredMiddleware
+from django.core.exceptions import ObjectDoesNotExist
+from django.http import JsonResponse
+from django.shortcuts import render
+from django.urls import Resolver404, resolve
+from django.utils.deprecation import MiddlewareMixin
 
+from .models import (Category, Court, Group, LeagueEntry, OperationSnapshot, RoundRobinMatch,
+                     Schedule, ScheduleReplacementHistory, Stage, Tournament, TournamentBackup, TournamentEntry)
 from .selectors.tournament_leg_numbers import leg_number_display_request
+from .services.day_change_session import active_session
 
 
 class IsconyLoginRequiredMiddleware(LoginRequiredMiddleware):
@@ -21,3 +29,115 @@ class IsconyLoginRequiredMiddleware(LoginRequiredMiddleware):
         if not settings.ISCONY_LOGIN_REQUIRED:
             return None
         return super().process_view(request, view_func, view_args, view_kwargs)
+
+
+# url_name -> (model, URL kwarg, lookup field, tournament relation).
+TOURNAMENT_URL_LOOKUPS = {
+    'tournament_backup_revive': (TournamentBackup, 'backup_id', 'pk', 'tournament'),
+    'category_detail': (Category, 'category_id', 'pk', 'tournament'),
+    'league_stage_print': (Category, 'category_id', 'pk', 'tournament'),
+    'tournament_stage_print': (Category, 'category_id', 'pk', 'tournament'),
+    'category_stage_overview': (Category, 'category_id', 'pk', 'tournament'),
+    'public_tournament_detail': (Tournament, 'public_token', 'public_token', ''),
+    'public_category_results_id_token': (Tournament, 'public_token', 'public_token', ''),
+    'public_category_results_token': (Tournament, 'public_token', 'public_token', ''),
+    'restore_tournament_snapshot_category': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
+    'restore_tournament_snapshot': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
+    'restore_tournament_snapshot_category_block': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
+    'add_extra_round_robin_match': (Group, 'group_id', 'pk', 'category__tournament'),
+    'edit_extra_round_robin_match': (RoundRobinMatch, 'match_id', 'pk', 'group__category__tournament'),
+    'public_schedule_view_token': (Tournament, 'public_token', 'public_token', ''),
+    'input_match_score': (RoundRobinMatch, 'match_id', 'pk', 'group__category__tournament'),
+    'edit_group_ranking': (Group, 'group_id', 'pk', 'category__tournament'),
+    'league_entry_action': (LeagueEntry, 'pair_id', 'pk', 'group__category__tournament'),
+    'retire_pair': (LeagueEntry, 'pair_id', 'pk', 'group__category__tournament'),
+    'cancel_retire_pair': (LeagueEntry, 'pair_id', 'pk', 'group__category__tournament'),
+    'undo_extra_match_replacement': (ScheduleReplacementHistory, 'history_id', 'pk', 'schedule__schedule_block__tournament'),
+    'score_sheet_pdf': (Schedule, 'schedule_id', 'pk', 'schedule_block__tournament'),
+    'court_score_sheets_pdf': (Court, 'court_id', 'pk', 'tournament'),
+    'apply_stage_results': (Stage, 'stage_id', 'pk', 'category__tournament'),
+    'pair_maintenance': (Category, 'category_id', 'pk', 'tournament'),
+    'stage_pair_maintenance': (Category, 'category_id', 'pk', 'tournament'),
+    'add_league_entry_slot': (Group, 'group_id', 'pk', 'category__tournament'),
+    'group_add_league_entry_slot_and_assign': (Group, 'group_id', 'pk', 'category__tournament'),
+    'remove_league_entry_slot': (Group, 'group_id', 'pk', 'category__tournament'),
+    'unassign_league_entry_participant': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'unassign_league_entry_participant_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'move_league_entry_participant_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'assign_league_entry_participant': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'assign_league_entry_advancement_piece_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'assign_league_entry_advancement_piece_from_tournament_result_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'unassign_league_entry_advancement_piece_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'move_league_entry_advancement_piece_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'edit_league_entry_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
+    'edit_pair': (LeagueEntry, 'pair_id', 'pk', 'group__category__tournament'),
+    'delete_group': (Group, 'group_id', 'pk', 'category__tournament'),
+    'assign_tournament_entry_participant': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'unassign_tournament_entry_participant_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'move_tournament_entry_participant_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'assign_tournament_entry_advancement_piece_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'assign_tournament_entry_advancement_piece_from_tournament_result_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'unassign_tournament_entry_advancement_piece_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'move_tournament_entry_advancement_piece_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
+    'update_schedule_status': (Schedule, 'schedule_id', 'pk', 'schedule_block__tournament'),
+}
+
+TOURNAMENT_UNRELATED_URLS = frozenset({
+    "login", "logout", "tournament_list", "tournament_backup_import",
+})
+DAY_CHANGE_ALLOWED_URLS = frozenset({
+    "day_addition_edit", "day_addition_change_confirm",
+    "day_change_session_finish", "day_change_session_rollback",
+    "assign_schedule_slot_api", "unassign_schedule_range_api", "move_schedule_range_api",
+    "move_schedule_range_to_block_api", "auto_assign_tournament_range_api",
+    "schedule_block_tournament_bracket_assign", "schedule_block_detail",
+    "day_schedule_move_api", "undo_schedule_move_api", "set_schedule_referee_api",
+})
+DAY_CHANGE_BLOCKED_MESSAGE = "本部が当日の変更中のため、いまは入力できません。"
+
+
+def resolve_request_tournament(url_name, kwargs):
+    if url_name in TOURNAMENT_UNRELATED_URLS:
+        return None
+    code = kwargs.get("code", kwargs.get("tournament_code"))
+    if code is not None:
+        return Tournament.objects.filter(code=code).first()
+    rule = TOURNAMENT_URL_LOOKUPS.get(url_name)
+    if rule is None:
+        return None
+    model, key, lookup, relation = rule
+    if key not in kwargs:
+        return None
+    try:
+        queryset = model.objects.all()
+        if relation:
+            queryset = queryset.select_related(relation)
+        obj = queryset.get(**{lookup: kwargs[key]})
+        for part in relation.split("__") if relation else ():
+            obj = getattr(obj, part)
+        return obj
+    except ObjectDoesNotExist:
+        return None
+
+
+class DayChangeSessionMiddleware(MiddlewareMixin):
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if request.method in {"GET", "HEAD", "OPTIONS"}:
+            return None
+        if request.path_info.lstrip("/").startswith("isconyadm/"):
+            return None
+        try:
+            match = resolve(request.path_info)
+        except Resolver404:
+            return None
+        if match.url_name in TOURNAMENT_UNRELATED_URLS or match.url_name in DAY_CHANGE_ALLOWED_URLS:
+            return None
+        tournament = resolve_request_tournament(match.url_name, match.kwargs)
+        if tournament is None or active_session(tournament) is None:
+            return None
+        if ((match.url_name or "").endswith("_api")
+                or "application/json" in request.headers.get("Accept", "")
+                or request.headers.get("X-Requested-With") == "XMLHttpRequest"):
+            return JsonResponse({"success": False, "error": DAY_CHANGE_BLOCKED_MESSAGE}, status=423)
+        return render(request, "core/day_change_blocked.html",
+                      {"tournament": tournament, "error": DAY_CHANGE_BLOCKED_MESSAGE}, status=423)

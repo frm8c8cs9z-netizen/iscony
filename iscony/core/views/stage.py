@@ -709,7 +709,7 @@ def category_stage_management(request, code, category_id):
         "name",
     )
 
-    changed_stage_ids = set(category.stage_set.filter(day_changes__isnull=False).values_list("pk", flat=True))
+    changed_stage_ids = set(category.stage_set.filter(day_changes__action__in=["add", "cancel", "move", "swap"]).values_list("pk", flat=True))
     stage_rows = []
     for stage in stages:
         group_count = Group.objects.filter(stage=stage).count()
@@ -752,6 +752,9 @@ def set_stage_draw_confirmation(request, code, category_id, stage_id):
     elif request.POST.get("action") in {"confirm", "release"}:
         stage.draw_confirmed_at = timezone.now() if request.POST["action"] == "confirm" else None
         stage.save(update_fields=["draw_confirmed_at"])
+        from ..models import DayChangeRecord
+        DayChangeRecord.objects.create(stage=stage, action=request.POST["action"],
+            summary="組み合わせを確定" if request.POST["action"] == "confirm" else "組み合わせの確定を解除")
         messages.success(request, "組み合わせを確定しました。" if stage_draw_confirmed(stage) else "組み合わせの確定を解除しました。")
     else:
         messages.error(request, "確定・解除の操作を指定してください。")

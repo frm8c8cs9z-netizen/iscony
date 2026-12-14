@@ -1,0 +1,11 @@
+<div class="day-change-panel">
+<p><strong>当日の追加・組み替えは、進行を止めてから行います。</strong></p>
+{% if day_change_entry %}<ul>
+<li>始めると、その時点の大会全体のバックアップを自動で取ります。</li>
+<li>変更中は、結果入力(本部・コートとも)・名簿・Stageなどの書き込みが大会全体で止まります。<strong>進行表の配置・移動はできます</strong>(新しい試合をはめ直すため)。見る画面はそのまま使えます。</li>
+<li>終わったら「終える」、やめるときは「すべて取りやめる」で、始める前の状態(進行表・試合キー・番号も)に戻せます。</li>
+</ul>{% endif %}
+<form method="post" action="{% url 'day_change_session_start' tournament.code %}">
+{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+<button type="submit">当日の変更を始める(進行を止める)</button>
+</form></div>

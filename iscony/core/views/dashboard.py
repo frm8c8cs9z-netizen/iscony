@@ -573,7 +573,8 @@ def _participant_category_select(
         page_title,
         lead_text,
         category_link_url_name,
-        action_label):
+        action_label,
+        day_change_entry=False):
     """参加者系画面で編集対象カテゴリを選ぶ共通入口。"""
 
     tournament = get_object_or_404(
@@ -599,6 +600,10 @@ def _participant_category_select(
             "lead_text": lead_text,
             "category_link_url_name": category_link_url_name,
             "action_label": action_label,
+            "day_change_entry": day_change_entry,
+            "day_change_history": (tournament.daychangesession_set.select_related(
+                "started_by", "ended_by").order_by("-started_at", "-pk")[:20]
+                if day_change_entry else []),
         },
     )
 

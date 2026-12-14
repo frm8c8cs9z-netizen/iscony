@@ -8,6 +8,7 @@ from .views import (
     csv,
     dashboard,
     day_addition,
+    day_change_session,
     league,
     hq_comment,
     progress_map,
@@ -19,6 +20,11 @@ from .views import (
 
 
 urlpatterns = [
+    path("tournament/<str:code>/day-change-session/", day_change_session.detail, name="day_change_session_detail"),
+    path("tournament/<str:code>/day-change-session/start/", day_change_session.start, name="day_change_session_start"),
+    path("tournament/<str:code>/day-change-session/finish/", day_change_session.finish, name="day_change_session_finish"),
+    path("tournament/<str:code>/day-change-session/rollback/", day_change_session.rollback, name="day_change_session_rollback"),
+
     path("tournament/<str:tournament_code>/schedule/map/", progress_map.schedule_progress_map, name="schedule_progress_map"),
     path("tournament/<str:code>/colors/", progress_map.palette_update, name="palette_update"),
     path("tournament/<str:code>/day-addition/", day_addition.category_select, name="day_addition_category_select"),

@@ -48,6 +48,8 @@ class LegNumberTests(TestCase):
                                            player1_name="選手" + code, player2_name="相方")
 
     def add(self, bracket, target=None):
+        from .testing import enable_day_changes
+        enable_day_changes(self.tournament)
         form = ParticipantForm({"entry_code": str(addition.next_number(self.stage)), "display_order": 0,
                                 "player1_name": "追加選手", "player2_name": "相方", "player1_org1": "所属"},
                                instance=Participant(category=self.category), tournament=self.tournament)

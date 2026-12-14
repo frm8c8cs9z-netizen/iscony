@@ -39,7 +39,7 @@ AdditionFormSet = formset_factory(AdditionForm, extra=0, min_num=1, validate_min
 def category_select(request, code):
     return _participant_category_select(request, code, page_title="当日の追加・組み替え",
         lead_text="カテゴリを選んで、リーグやトーナメント表へ組を足したり、リーグの組を移したり入れ替えたりします。ほかの番号は動きません。",
-        category_link_url_name="day_addition_stage_select", action_label="Stageを選ぶ")
+        category_link_url_name="day_addition_stage_select", action_label="Stageを選ぶ", day_change_entry=True)
 
 
 def context_for(code, category_id, stage_id=None):

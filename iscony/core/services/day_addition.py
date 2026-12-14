@@ -13,6 +13,7 @@ from .match_defaults import default_match_games
 from .operations import update_group_ranking, auto_apply_stage_advancements_if_ready
 from ..models import DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch, GroupRanking
 from .participants import save_participant_organization_values
+from .day_change_session import require_active_session
 from .backups import create_tournament_backup
 from ..models import TournamentBackup
 
@@ -92,6 +93,7 @@ def preview(stage, forms):
 
 
 def lock_stage(stage):
+    require_active_session(stage.category.tournament)
     # 同一カテゴリの別Stageへの同時追加でも、名簿の番号を重複させない。
     Category.objects.select_for_update().get(pk=stage.category_id)
     stage = Stage.objects.select_for_update().get(pk=stage.pk)
@@ -147,6 +149,7 @@ def add(stage, forms, expected):
     if confirmed_now:
         stage.draw_confirmed_at = timezone.now()
         stage.save(update_fields=["draw_confirmed_at"])
+        DayChangeRecord.objects.create(stage=stage, action="confirm", summary="当日の追加で組み合わせを確定")
     return entries, confirmed_now
 
 
@@ -181,7 +184,7 @@ def cancel(stage, entry_id):
 
 
 def stage_has_day_changes(stage):
-    return DayChangeRecord.objects.filter(stage=stage).exists()
+    return DayChangeRecord.objects.filter(stage=stage, action__in=["add", "cancel", "move", "swap"]).exists()
 
 
 def group_has_real_results(group):
@@ -334,7 +337,9 @@ def swap_preview(stage, entry_id_a, entry_id_b):
     return changes_preview(stage, resolve_changes(stage, entry_id_a, entry_id_b=entry_id_b))
 
 
+@transaction.atomic
 def apply_changes(stage, changes, action, expected=None):
+    stage = lock_stage(stage)
     plan = changes_preview(stage, changes)
     if expected is not None and plan["expected"] != expected:
         raise ValidationError("内容が変わりました。もう一度確認してください。")

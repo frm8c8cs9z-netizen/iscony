@@ -1,0 +1,15 @@
+/* Session UI shares the operator form panels and theme colors where provided. */
+:root { --day-change-danger: var(--winner, #b4232c); --day-change-danger-ink: #fff; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --day-change-danger: #a42b35; --day-change-danger-ink: #fff; }
+}
+:root[data-theme="dark"] { --day-change-danger: #a42b35; --day-change-danger-ink: #fff; }
+.day-change-band { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; background: var(--day-change-danger); color: var(--day-change-danger-ink); }
+.day-change-band a { color: inherit; text-decoration: underline; font-weight: bold; }
+.day-change-panel { padding: 16px; margin: 16px 0; border: 1px solid var(--line, #999); border-radius: 6px; }
+.day-change-warning { padding: 12px; border-left: 4px solid var(--day-change-danger); font-weight: bold; }
+.day-change-actions { display: flex; flex-wrap: wrap; gap: 20px; }
+.day-change-actions > section { flex: 1 1 300px; }
+.day-change-controls { border: 0; padding: 0; margin: 0; min-width: 0; }
+.day-change-controls:disabled button { opacity: .5; cursor: not-allowed; }
+@media print { .day-change-band { display: none !important; } }

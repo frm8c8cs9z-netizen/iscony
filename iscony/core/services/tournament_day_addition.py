@@ -9,9 +9,10 @@ from ..models import (AdvancementSource, Category, LeagueEntry, Participant, Sta
                       Schedule, TournamentEntry, TournamentMatch)
 from .operations import advance_tournament_bye_winners, stage_has_results
 from .participants import save_participant_organization_values
-from .day_addition import addition_organization_values
+from .day_addition import addition_organization_values, save_discarded
+from .day_change_session import require_active_session
 from .backups import create_tournament_backup
-from ..models import TournamentBackup
+from ..models import DayChangeRecord, DayChangeEntry, DayChangeNewMatch, TournamentBackup
 
 
 def unavailable_reason(stage):
@@ -118,6 +119,7 @@ def preview(bracket, target_entry=None):
 
 
 def _lock(bracket):
+    require_active_session(bracket.stage.category.tournament)
     Category.objects.select_for_update().get(pk=bracket.stage.category_id)
     stage = Stage.objects.select_for_update().get(pk=bracket.stage_id)
     bracket = TournamentBracket.objects.select_for_update().get(pk=bracket.pk, stage=stage)
@@ -157,6 +159,35 @@ def _place(bracket):
     advance_tournament_bye_winners(bracket)
 
 
+def _match_text(match):
+    values = {"match_key": match.match_code}
+    for side in ("pair1", "pair2"):
+        entry = getattr(match, side)
+        values[side + "_code"] = entry.pair_code if entry else ""
+        values[side + "_name"] = entry.display_name if entry else ""
+    return values
+
+
+def _scheduled_rows(matches):
+    rows = []
+    for match in matches:
+        for schedule in Schedule.objects.filter(tournament_match=match).select_related(
+                "schedule_block", "court").order_by("schedule_block_id", "court_id", "order", "pk"):
+            rows.append({**_match_text(match), "schedule_block_name": schedule.schedule_block.name,
+                         "court_name": schedule.court.name, "order": schedule.order,
+                         "display_order": len(rows)})
+    return rows
+
+
+def _record_entry(record, entry, *, cancelling=False):
+    # entry/from_group/to_group are league FKs; tournament details remain as text.
+    DayChangeEntry.objects.create(
+        record=record, pair_code=entry.pair_code, pair_name=entry.display_name,
+        from_group_name=entry.bracket.name if cancelling else "",
+        to_group_name="" if cancelling else entry.bracket.name,
+    )
+
+
 @transaction.atomic
 def add(bracket, target_entry, participant_form, expected):
     bracket, stage = _lock(bracket)
@@ -177,6 +208,10 @@ def add(bracket, target_entry, participant_form, expected):
         label=f"当日追加前自動: {stage.category.name} / {stage.name}"[:TournamentBackup._meta.get_field("label").max_length],
         kind=TournamentBackup.KIND_AUTO_BEFORE_DAY_ADDITION,
     )
+    record = DayChangeRecord.objects.create(stage=stage, action="add", summary="")
+    before = {m.pk: (_match_text(m), m.round_number, _scheduled_rows([m]))
+              for m in bracket.tournamentmatch_set.filter(schedule__isnull=False).distinct().select_related(
+                  "pair1__participant", "pair2__participant").order_by("pk")}
     participant = participant_form.save(commit=False)
     participant.category_id = stage.category_id
     participant.entry_code = row["code"]
@@ -222,10 +257,25 @@ def add(bracket, target_entry, participant_form, expected):
                                            match_code=code, match_label=code, match_games=games,
                                            next_match=old_first[i // 2], next_slot="pair1" if i % 2 == 0 else "pair2")
     _place(bracket)
+    discarded = []
+    for match in bracket.tournamentmatch_set.filter(pk__in=before).select_related(
+            "pair1__participant", "pair2__participant").order_by("pk"):
+        old = before[match.pk]
+        if old[0] != _match_text(match) or old[1] != match.round_number:
+            discarded.extend(old[2])
+    for order, item in enumerate(discarded):
+        item["display_order"] = order
+    save_discarded(record, discarded)
+    record.summary = f"{new.pair_code}番 {new.display_name} を {bracket.name}に追加"
+    record.save(update_fields=["summary"])
+    _record_entry(record, new)
+    real_match = bracket.tournamentmatch_set.get(match_code=row["match_code"])
+    DayChangeNewMatch.objects.create(record=record, tournament_match=real_match, **_match_text(real_match))
     confirmed_now = stage.draw_confirmed_at is None
     if confirmed_now:
         stage.draw_confirmed_at = timezone.now()
         stage.save(update_fields=["draw_confirmed_at"])
+        DayChangeRecord.objects.create(stage=stage, action="confirm", summary="当日の追加で組み合わせを確定")
     return new, confirmed_now
 
 
@@ -276,6 +326,13 @@ def cancel(bracket, entry_id):
     if reason:
         raise ValidationError(reason)
     entries, index, r, match, disappearing = _cancel_details(bracket, entry_id)
+    entry = entries[index]
+    record = DayChangeRecord.objects.create(
+        stage=stage, action="cancel", summary=f"{entry.pair_code}番 {entry.display_name} を {bracket.name}から取り消し")
+    _record_entry(record, entry, cancelling=True)
+    save_discarded(record, _scheduled_rows(disappearing))
+    # A cancelled real match can remain as a bye row. It is no longer a new match.
+    DayChangeNewMatch.objects.filter(tournament_match__in=disappearing).update(tournament_match=None)
     Schedule.objects.filter(tournament_match=match).delete()
     match.match_code = match.match_label = _next_code(bracket, "S")
     match.save(update_fields=["match_code", "match_label"])

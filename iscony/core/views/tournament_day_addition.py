@@ -3,6 +3,8 @@ from django import forms
 from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import ValidationError
+from django.db.models import Count
+from django.utils import timezone
 from django.shortcuts import redirect, render
 
 from ..models import TournamentEntry
@@ -51,6 +53,9 @@ def summary(row, target, form):
 
 def edit(request, context):
     stage = context["stage"]
+    records = list(stage.day_changes.annotate(discarded_count=Count("discarded_matches"))
+                   .order_by("-created_at", "-pk"))
+    context.update(records=records, discarded_total=sum(r.discarded_count for r in records), today=timezone.localdate())
     reason = service.unavailable_reason(stage)
     brackets = list(stage.tournamentbracket_set.order_by("display_order", "pk"))
     selected_id = request.POST.get("bracket") if request.method == "POST" else request.GET.get("bracket")

@@ -12,7 +12,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connections, router, transaction
 from django.db.migrations.recorder import MigrationRecorder
 
-from ..models import OperationSnapshot, Tournament, TournamentBackup
+from ..models import DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
 
 
 MODEL_DISPLAY_NAMES = {
@@ -38,6 +38,7 @@ MODEL_DISPLAY_NAMES = {
     "core.schedule": "進行表の枠",
     "core.schedulemovehistory": "進行表の移動履歴",
     "core.schedulereplacementhistory": "進行表の差し替え履歴",
+    "core.daychangesession": "当日の変更中の記録",
     "core.daychangerecord": "当日の変更の記録",
     "core.daychangeentry": "当日の変更の対象",
     "core.daychangediscardedmatch": "当日の変更で捨てる試合",
@@ -69,7 +70,7 @@ def collect_tournament_objects(tournament):
         (
             obj
             for model, objects in collector.data.items()
-            if model not in (OperationSnapshot, TournamentBackup)
+            if model not in (OperationSnapshot, TournamentBackup, DayChangeSession)
             for obj in objects
         ),
         key=lambda obj: (
@@ -140,7 +141,7 @@ def _deserialize_backup(backup, using, *, tournament_pk=None):
         key = (obj._meta.label_lower, obj.pk)
         if (
             obj.pk is None or key in keys
-            or isinstance(obj, (OperationSnapshot, TournamentBackup))
+            or isinstance(obj, (OperationSnapshot, TournamentBackup, DayChangeSession))
         ):
             raise ValidationError("バックアップのデータが壊れています。")
         keys.add(key)
@@ -203,7 +204,7 @@ def restore_tournament_backup(backup):
             )
             by_model = defaultdict(list)
             for obj in current:
-                if not isinstance(obj, (Tournament, OperationSnapshot, TournamentBackup)):
+                if not isinstance(obj, (Tournament, OperationSnapshot, TournamentBackup, DayChangeSession)):
                     by_model[type(obj)].append(obj.pk)
             for model, pks in by_model.items():
                 model._base_manager.using(using).filter(pk__in=pks).delete()
@@ -272,6 +273,8 @@ def _compatible_schema_version(saved, current):
         "0077_tournament_default_match_games",
         "0078_tournament_public_notice",
         "0079_day_change_records",
+        "0080_day_change_session",
+        "0081_daychangenewmatch_tournament_match",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -335,7 +338,7 @@ def _validate_schema_version(version):
 def _validate_payload_models(payload):
     allowed = {
         model._meta.label_lower for model in apps.get_app_config("core").get_models()
-    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate"}
+    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession"}
     if not isinstance(payload, list) or any(
         not isinstance(item, dict) or not isinstance(item.get("model"), str)
         or item["model"] not in allowed

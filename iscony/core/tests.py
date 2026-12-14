@@ -41746,6 +41746,8 @@ class LeagueDayAdditionSnapshotSafetyTests(DayAdditionSnapshotSafetyMixin, TestC
         from .services.snapshots import SNAPSHOT_DAY_ADDITION_MESSAGE
         snapshot = self.operation_snapshot()
         self.add()
+        from .services.day_change_session import finish
+        finish(self.tournament, None)
         before = self.database_state()
         for name in ("restore_tournament_snapshot", "restore_tournament_snapshot_category", "restore_tournament_snapshot_category_block"):
             with self.subTest(view=name):
@@ -41890,3 +41892,5 @@ class PublicLeagueLayoutTests(TestCase):
 
 from .environment_badge_tests import EnvironmentBadgeSettingsTests, EnvironmentBadgeTests  # noqa: E402,F401
 from .public_notice_tests import PublicNoticeTests  # noqa: E402,F401
+
+from .day_change_session_tests import DayChangeSessionTests, DayChangeURLClassificationTests  # noqa: E402,F401

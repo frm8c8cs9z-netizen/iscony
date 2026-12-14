@@ -1,5 +1,6 @@
 {% extends "core/base.html" %}
 
+{% load core_extras %}
 {% block title %}{{ tournament.name }} {{ page_title }}{% endblock %}
 
 {% block content %}
@@ -24,6 +25,12 @@
     </div>
 </div>
 
+{% if day_change_entry %}
+{% if day_change_session %}
+<p>当日の変更中({{ day_change_session.started_by|day_change_actor }}さん・{{ day_change_session.started_at|date:"H:i" }}から)
+<a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a></p>
+{% else %}{% include "core/_day_change_start.html" %}{% endif %}
+{% endif %}
 <table>
     <tr>
         <th>表示順</th>
@@ -49,4 +56,13 @@
     {% endfor %}
 </table>
 
+{% if day_change_entry %}
+<h3>これまでの当日の変更</h3>
+<div class="table-wrapper"><table><thead><tr><th>始めた時刻・人</th><th>終わった時刻・人</th><th>結果</th></tr></thead><tbody>
+{% for session in day_change_history %}<tr>
+<td>{{ session.started_at|date:"Y/m/d H:i" }} {{ session.started_by|day_change_actor }}</td>
+<td>{% if session.ended_at %}{{ session.ended_at|date:"Y/m/d H:i" }} {{ session.ended_by|day_change_actor }}{% else %}—{% endif %}</td>
+<td>{{ session.get_outcome_display }}</td></tr>
+{% empty %}<tr><td colspan="3">これまでの当日の変更はありません。</td></tr>{% endfor %}
+</tbody></table></div>{% endif %}
 {% endblock %}

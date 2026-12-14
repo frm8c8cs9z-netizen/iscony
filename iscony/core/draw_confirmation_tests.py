@@ -411,6 +411,8 @@ class ConfirmedDayAdditionTests(DayAdditionTests):
         self.stage.save(update_fields=["draw_confirmed_at"])
 
     def test_day_player_change_is_allowed(self):
+        from .services.day_change_session import finish
+        finish(self.tournament, None)
         participant = self.groups[0].leagueentry_set.first().participant
         response = self.client.post(reverse("edit_day_player_change", args=[self.tournament.code, self.category.pk, participant.pk]), {
             "current_player1_name": "当日選手", "confirm_impact": "1",

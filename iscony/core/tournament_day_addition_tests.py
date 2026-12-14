@@ -7,6 +7,7 @@ from django.test import TestCase
 
 from .forms import ParticipantForm
 from .helpers.brackets import build_standard_start_rounds
+from .testing import enable_day_changes
 from .models import (AdvancementSource, Category, Court, Group, LeagueEntry, Participant,
                      Schedule, ScheduleBlock, Stage, Tournament, TournamentBracket, TournamentEntry,
                      TournamentMatch)
@@ -17,6 +18,7 @@ from .services import tournament_day_addition as service
 class TournamentDayAdditionTests(TestCase):
     def setUp(self):
         self.tournament = Tournament.objects.create(code="TDAY", name="当日追加")
+        enable_day_changes(self.tournament)
         self.category = Category.objects.create(tournament=self.tournament, name="一般")
         self.stage = Stage.objects.create(category=self.category, name="本戦", stage_type="tournament")
 
@@ -60,6 +62,161 @@ class TournamentDayAdditionTests(TestCase):
     def snapshot(self):
         return {model.__name__: list(model.objects.order_by("pk").values()) for model in
                 (Stage, Participant, TournamentEntry, TournamentMatch, Schedule, AdvancementSource)}
+
+    def test_add_and_cancel_records_snapshot_tournament_details(self):
+        from .models import DayChangeRecord
+        for count in (5, 8):
+            with self.subTest(count=count):
+                bracket = self.bracket(count)
+                planned = service.preview(bracket)
+                new, _ = self.add(bracket)
+                record = DayChangeRecord.objects.filter(stage=self.stage, action="add").latest("pk")
+                self.assertIn(bracket.name, record.summary)
+                target = record.entries.get()
+                self.assertEqual((target.pair_code, target.pair_name, target.to_group_name),
+                                 (new.pair_code, new.display_name, bracket.name))
+                self.assertIsNone(target.entry_id)
+                saved = record.new_matches.get()
+                self.assertEqual(saved.match_key, planned["match_code"])
+                self.assertEqual(saved.tournament_match.match_code, planned["match_code"])
+                self.assertIsNone(saved.round_robin_match_id)
+                self.assertIn(new.pair_code, (saved.pair1_code, saved.pair2_code))
+                self.assertIn(new.display_name, (saved.pair1_name, saved.pair2_name))
+                self.assertFalse(record.discarded_matches.exists())
+                service.cancel(bracket, new.pk)
+                cancelled = DayChangeRecord.objects.filter(stage=self.stage, action="cancel").latest("pk")
+                self.assertEqual(cancelled.entries.get().pair_code, target.pair_code)
+                self.assertEqual(cancelled.entries.get().from_group_name, bracket.name)
+                saved.refresh_from_db()
+                self.assertIsNone(saved.tournament_match_id)
+                self.assertEqual(saved.match_key, planned["match_code"])
+
+    def test_scheduled_sheet_changed_by_addition_is_recorded(self):
+        for count in (5, 8):
+            with self.subTest(count=count):
+                bracket = self.bracket(count)
+                planned = service.preview(bracket)
+                # A changes a scheduled bye to a real match; B shifts existing rounds.
+                match = (bracket.tournamentmatch_set.filter(match_code__startswith="S").first()
+                         if count == 5 else bracket.tournamentmatch_set.filter(match_code__startswith="M").first())
+                if count == 5:
+                    target = bracket.tournamententry_set.get(pk=planned["target_entry_id"])
+                    match = bracket.tournamentmatch_set.get(winner=target, round_number=planned["before_round"] - 1)
+                old_code = match.match_code
+                block = ScheduleBlock.objects.create(tournament=self.tournament, name=f"変更前{count}")
+                court = Court.objects.create(tournament=self.tournament, name="コート")
+                schedule = Schedule.objects.create(schedule_block=block, court=court, order=1, tournament_match=match)
+                self.add(bracket)
+                record = self.stage.day_changes.filter(action="add").latest("pk")
+                discarded = record.discarded_matches.get()
+                self.assertEqual((discarded.match_key, discarded.schedule_block_name, discarded.court_name, discarded.order),
+                                 (old_code, block.name, court.name, 1))
+                self.assertTrue(Schedule.objects.filter(pk=schedule.pk).exists())
+
+    def test_session_detail_mixes_formats_deduplicates_and_excludes_cancelled_matches(self):
+        from django.urls import reverse
+        from .models import DayChangeNewMatch, DayChangeRecord, RoundRobinMatch
+        bracket = self.bracket()
+        new, _ = self.add(bracket)
+        record = self.stage.day_changes.get(action="add")
+        saved = record.new_matches.get()
+        # A second record referencing the same live match must not count it again.
+        duplicate = DayChangeRecord.objects.create(stage=self.stage, action="add", summary="同じ試合の記録")
+        DayChangeNewMatch.objects.create(record=duplicate, tournament_match=saved.tournament_match)
+        league_stage = Stage.objects.create(category=self.category, name="予選", stage_type="league")
+        group = Group.objects.create(category=self.category, stage=league_stage, name="A")
+        entries = [LeagueEntry.objects.create(category=self.category, group=group, pair_code=str(i), display_order=i) for i in (1, 2)]
+        match = RoundRobinMatch.objects.create(group=group, pair1=entries[0], pair2=entries[1])
+        league_record = DayChangeRecord.objects.create(stage=league_stage, action="add", summary="リーグ追加")
+        for _ in range(2):
+            DayChangeNewMatch.objects.create(record=league_record, round_robin_match=match)
+        url = reverse("day_change_session_detail", args=[self.tournament.code])
+        page = self.client.get(url)
+        self.assertContains(page, record.summary)
+        self.assertEqual(page.context["unplaced_count"], 2)
+        block = ScheduleBlock.objects.create(tournament=self.tournament, name="午前")
+        court = Court.objects.create(tournament=self.tournament, name="1")
+        Schedule.objects.create(schedule_block=block, court=court, order=1, tournament_match=saved.tournament_match)
+        self.assertEqual(self.client.get(url).context["unplaced_count"], 1)
+        service.cancel(bracket, new.pk)
+        self.assertEqual(self.client.get(url).context["unplaced_count"], 1)
+        match.delete()
+        self.assertEqual(self.client.get(url).context["unplaced_count"], 0)
+
+    def test_backup_and_session_rollback_restore_tournament_match_references(self):
+        from django.contrib.auth.models import AnonymousUser
+        from .models import DayChangeRecord, DayChangeEntry, DayChangeNewMatch, DayChangeDiscardedMatch
+        from .services import day_change_session
+        from .services.backups import create_tournament_backup, restore_tournament_backup, _compatible_schema_version
+        bracket = self.bracket()
+        first, _ = self.add(bracket)
+        backup = create_tournament_backup(self.tournament, label="0081参照")
+        saved = self.stage.day_changes.get(action="add").new_matches.get()
+        payload = next(row for row in backup.payload if row["model"] == "core.daychangenewmatch")
+        self.assertEqual(payload["fields"]["tournament_match"], saved.tournament_match_id)
+        self.assertEqual(backup.schema_version, "0081_daychangenewmatch_tournament_match")
+        self.assertTrue(_compatible_schema_version("0080_day_change_session", backup.schema_version))
+        service.cancel(bracket, first.pk)
+        restore_tournament_backup(backup)
+        saved.refresh_from_db()
+        self.assertEqual(saved.tournament_match.match_code, saved.match_key)
+        day_change_session.finish(self.tournament, AnonymousUser())
+        models = (Stage, Participant, TournamentEntry, TournamentMatch, Schedule,
+                  DayChangeRecord, DayChangeEntry, DayChangeNewMatch, DayChangeDiscardedMatch)
+        def state():
+            return {model.__name__: list(model.objects.order_by("pk").values()) for model in models}
+        before = state()
+        session = day_change_session.start(self.tournament, AnonymousUser())
+        service.cancel(bracket, first.pk)
+        self.add(bracket, service.selectable_targets(bracket)[0])
+        self.assertNotEqual(state(), before)
+        day_change_session.rollback(self.tournament, AnonymousUser())
+        self.assertEqual(state(), before)
+        session.refresh_from_db()
+        self.assertEqual(session.outcome, "rolled_back")
+        # An 0080 payload has no new FK; it restores with a NULL reference.
+        backup.schema_version = "0080_day_change_session"
+        for row in backup.payload:
+            if row["model"] == "core.daychangenewmatch":
+                row["fields"].pop("tournament_match")
+        restore_tournament_backup(backup)
+        self.assertIsNone(DayChangeNewMatch.objects.get(pk=saved.pk).tournament_match_id)
+
+    def test_tournament_record_form_links_completion_and_release_refusal(self):
+        from django.urls import reverse
+        from .services import day_change_session
+        from django.contrib.auth.models import AnonymousUser
+        bracket = self.bracket()
+        self.add(bracket)
+        record = self.stage.day_changes.get(action="add")
+        args = [self.tournament.code, self.category.pk, self.stage.pk]
+        page = self.client.get(reverse("day_addition_record", args=[*args, record.pk]))
+        self.assertContains(page, record.new_matches.get().match_key)
+        self.assertContains(page, f'href="{reverse("day_addition_edit", args=args)}">戻る')
+        page = self.client.get(reverse("day_addition_edit", args=args))
+        self.assertContains(page, record.summary)
+        self.assertContains(page, reverse("day_addition_record", args=[*args, record.pk]))
+        page = self.client.get(reverse("day_addition_done", args=args))
+        self.assertContains(page, "当日の追加・組み替えへ")
+        self.assertNotContains(page, "当日の追加・取り消しへ")
+        day_change_session.finish(self.tournament, AnonymousUser())
+        page = self.client.post(reverse("set_stage_draw_confirmation", args=args), {"action": "release"}, follow=True)
+        self.assertContains(page, "当日の追加・組み替えをしたため、確定は解除できません。")
+        self.stage.refresh_from_db()
+        self.assertIsNotNone(self.stage.draw_confirmed_at)
+
+    def test_automatic_confirmation_record_only_when_newly_confirmed(self):
+        from .models import DayChangeRecord
+        from .services.day_addition import stage_has_day_changes
+
+        bracket = self.bracket()
+        self.add(bracket)
+        record = DayChangeRecord.objects.get(stage=self.stage, action="confirm")
+        self.assertEqual(record.summary, "当日の追加で組み合わせを確定")
+        self.assertEqual(list(self.stage.day_changes.order_by("pk").values_list("action", flat=True)), ["add", "confirm"])
+        self.assertTrue(stage_has_day_changes(self.stage))
+        self.add(bracket)
+        self.assertEqual(DayChangeRecord.objects.filter(stage=self.stage, action="confirm").count(), 1)
 
     def test_addition_form_creates_participant_without_day_changes(self):
         from .views.tournament_day_addition import AdditionForm
@@ -216,8 +373,13 @@ class TournamentDayAdditionTests(TestCase):
                     seed_schedule = Schedule.objects.create(schedule_block=block, court=court, order=3,
                                                             tournament_match=seed)
                     deleted_ids.append(seed_schedule.pk)
+                discarded_before = list(Schedule.objects.filter(pk__in=deleted_ids).order_by("pk").values_list(
+                    "tournament_match__match_code", "schedule_block__name", "court__name", "order"))
                 unaffected = list(Schedule.objects.exclude(pk__in=deleted_ids).order_by("pk").values())
                 service.cancel(bracket, new.pk)
+                record = self.stage.day_changes.filter(action="cancel").latest("pk")
+                self.assertCountEqual(list(record.discarded_matches.values_list(
+                    "match_key", "schedule_block_name", "court_name", "order")), discarded_before)
                 self.assertFalse(Schedule.objects.filter(pk__in=deleted_ids).exists())
                 self.assertEqual(list(Schedule.objects.order_by("pk").values()), unaffected)
                 if planned["round_shift"]:
@@ -470,7 +632,7 @@ class TournamentDayAdditionTests(TestCase):
         self.assertContains(response, "core/day_group_move.css")
         self.assertContains(response, "当日の追加(エントリー漏れ)")
         self.assertNotContains(response, 'class="day-tabs"')
-        self.assertNotContains(response, "当日の変更の記録")
+        self.assertContains(response, "当日の変更の記録")
         html = response.content.decode()
         ordered = [field.name for row in form.player_rows for field in row] + ["target"]
         positions = [html.index(f'id="id_{name}"') for name in ordered]

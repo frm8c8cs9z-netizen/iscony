@@ -3,6 +3,7 @@
 {% block title %}当日の追加(エントリー漏れ){% endblock %}
 {% block content %}
 <div class="page-heading"><div><h2>{{ category.name }} / {{ stage.name }} 当日の追加(エントリー漏れ)</h2><p>{{ tournament.name }} / ほかの番号・マッチコードは変わりません。</p></div><a href="{% url 'day_addition_stage_select' tournament.code category.id %}">Stageを選び直す</a></div>
+{% if not day_change_session %}{% include "core/_day_change_start.html" %}{% endif %}
 {% if error %}<p role="alert">{{ error }}</p>{% endif %}
 {% if reason %}<p>{{ reason }}</p>{% else %}
 {% if brackets|length > 1 %}
@@ -11,15 +12,24 @@
 {% if bracket %}
 <h3>{{ bracket.name }} / 予定の番号: {{ next_number }}</h3>
 {% if not stage.draw_confirmed_at %}<p>追加すると、このStageは組み合わせ確定になります。</p>{% endif %}
-{% if form %}<form method="post" class="participant-form">{% csrf_token %}<input type="hidden" name="bracket" value="{{ bracket.pk }}">
+{% if form %}<fieldset class="day-change-controls" {% if not day_change_session %}disabled{% endif %}><form method="post" class="participant-form">{% csrf_token %}<input type="hidden" name="bracket" value="{{ bracket.pk }}">
 {{ form.non_field_errors }}{% include "core/_day_addition_fields.html" %}
-<button name="action" value="confirm">確認へ</button></form>{% endif %}
+<button name="action" value="confirm">確認へ</button></form></fieldset>{% endif %}
 {% elif not brackets %}<p>トーナメント表がありません。</p>{% endif %}
 <h3>このStageで当日の追加をした組</h3>
 <p>入れる場所を間違えたときは、取り消してから足し直してください。</p>
 <ul>{% for entry in additions %}<li>{{ entry.bracket.name }}: {{ entry.pair_code }} {{ entry.display_name }}
-<form method="post" onsubmit="return confirm('この組と、その試合・日程を取り消しますか？');">{% csrf_token %}<input type="hidden" name="entry_id" value="{{ entry.pk }}"><button name="action" value="cancel"{% if entry.cancel_reason %} disabled{% endif %}>取り消し</button></form>
+<form method="post" onsubmit="return confirm('この組と、その試合・日程を取り消しますか？');">{% csrf_token %}<input type="hidden" name="entry_id" value="{{ entry.pk }}"><button name="action" value="cancel"{% if entry.cancel_reason or not day_change_session %} disabled{% endif %}>取り消し</button></form>
 {% if entry.cancel_reason %}<p>{{ entry.cancel_reason }}</p>{% endif %}</li>{% empty %}<li>当日の追加をした組はありません。</li>{% endfor %}</ul>
 {% endif %}
+<aside class="participant-form-panel day-records" aria-label="当日の変更の記録">
+<h3>当日の変更の記録</h3>
+{% if discarded_total %}<p>捨てるシートは全部で {{ discarded_total }} 枚です。 <a href="{% url 'day_addition_discarded_all' tournament.code category.id stage.id %}">まとめて一覧・印刷</a></p>{% else %}<p>捨てるシートはありません。</p>{% endif %}
+<p class="subtle-text">下の枚数は、それぞれの操作で捨てる分です。</p>
+<ul class="day-record-list">
+{% for record in records %}<li><div><time>{% if record.created_at|date:"Y-m-d" == today|date:"Y-m-d" %}{{ record.created_at|date:"H:i" }}{% else %}{{ record.created_at|date:"m/d H:i" }}{% endif %}</time> <strong>{{ record.get_action_display }}</strong></div>
+{% if record.action != "confirm" and record.action != "release" %}<p>{{ record.summary }}</p>{% endif %}{% if record.discarded_count %}<p>この操作で捨てるシート: {{ record.discarded_count }}枚</p>{% endif %}
+<a href="{% url 'day_addition_record' tournament.code category.id stage.id record.id %}">この記録を開く</a></li>{% empty %}<li>記録はありません。</li>{% endfor %}</ul>
+</aside>
 <link rel="stylesheet" href="{% static 'core/day_group_move.css' %}">
 {% endblock %}

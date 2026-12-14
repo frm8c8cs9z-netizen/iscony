@@ -1,0 +1,27 @@
+{% extends "core/base.html" %}
+{% load core_extras %}
+{% block title %}当日の変更を終える・取りやめる{% endblock %}
+{% block content %}
+<h2>当日の変更を終える・取りやめる</h2>
+{% if session %}
+<p>{{ tournament.name }} / {{ session.started_at|date:"Y/m/d H:i" }} に{{ session.started_by|day_change_actor }}さんが始めました</p>
+<p>始める前のバックアップ: {{ session.start_backup.label|default:"バックアップなし" }} {{ session.start_backup.created_at|date:"Y/m/d H:i" }}</p>
+<section class="day-change-panel"><h3>この変更中にしたこと</h3>
+<div class="table-wrapper"><table><thead><tr><th>時刻</th><th>カテゴリ / Stage</th><th>内容</th><th>捨てるシート</th></tr></thead><tbody>
+{% for record in records %}<tr><td>{{ record.created_at|date:"H:i" }}</td><td>{{ record.stage.category.name }} / {{ record.stage.name }}</td><td>{{ record.get_action_display }} {{ record.summary }}</td><td>{{ record.discarded_count }}枚</td></tr>
+{% empty %}<tr><td colspan="4">この変更中の記録はありません。</td></tr>{% endfor %}
+</tbody></table></div></section>
+<p{% if unplaced_count %} class="day-change-warning" role="alert"{% endif %}>変更中にできた試合のうち未配置: {{ unplaced_count }}試合</p>
+<div class="day-change-actions">
+<section class="day-change-panel"><h3>終える(進行を再開)</h3>
+<p>変更と進行表の配置をそのまま残し、止めていた書き込みを戻します。終える前に、新しい試合を進行表に配置しておいてください(未配置: {{ unplaced_count }}試合)。</p>
+<form method="post" action="{% url 'day_change_session_finish' tournament.code %}" onsubmit="return confirm('当日の変更を終え、進行を再開しますか？');">{% csrf_token %}<button type="submit">終える</button></form>
+</section>
+<section class="day-change-panel"><h3>すべて取りやめる</h3>
+<p>{{ session.started_at|date:"H:i" }} のバックアップに戻します。この変更中にした追加・移動と進行表の配置・移動はすべてなくなり、試合キー・番号・組み合わせ確定も始める前に戻ります。</p>
+<p class="day-change-warning">新しい試合のスコアシートを印刷して配っていたら、回収してください。</p>
+<form method="post" action="{% url 'day_change_session_rollback' tournament.code %}" onsubmit="return confirm('この変更中にしたことをすべて取りやめ、始める前に戻しますか？新しい試合のスコアシートを配っていたら、回収してください。');">{% csrf_token %}<button type="submit">すべて取りやめる</button></form>
+</section></div>
+{% else %}<p>当日の変更中ではありません。</p>{% endif %}
+<p><a href="{% url 'day_addition_category_select' tournament.code %}">当日の追加・組み替えへ</a></p>
+{% endblock %}

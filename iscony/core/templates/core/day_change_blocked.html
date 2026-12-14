@@ -1,0 +1,9 @@
+{% extends "core/base.html" %}
+{% block title %}当日の変更中{% endblock %}
+{% block content %}
+<h2>いまは入力できません</h2>
+<p>{{ error }}</p>
+<p>入力した内容は保存されていません。変更が終わってから、もう一度入力してください。</p>
+<p><a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a></p>
+<p><a href="{% url 'day_addition_category_select' tournament.code %}">当日の追加・組み替えへ</a></p>
+{% endblock %}

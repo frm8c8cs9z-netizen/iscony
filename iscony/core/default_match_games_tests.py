@@ -238,6 +238,8 @@ class DefaultMatchGamesTests(TestCase):
         self.assertEqual(default_match_games(None), 7)
 
     def test_day_addition_and_move_with_no_existing_matches_use_category_default(self):
+        from .testing import enable_day_changes
+        enable_day_changes(self.tournament)
         for mode, expected in (("games", 5), (Category.SCORING_MODE_STAR, 3)):
             if mode != "games":
                 self.category.scoring_mode = mode

@@ -555,3 +555,25 @@ def player_organization_html(context, player):
         "changed": player["organization_changed"],
         "abbreviation_missing": player["organization_abbreviation_missing"],
     })
+
+
+@register.simple_tag(takes_context=True)
+def current_day_change_session(context):
+    """Operator HTML only; standalone public/print templates need no extra context."""
+    from core.services.day_change_session import active_session
+    tournament = context.get("tournament")
+    request = context.get("request")
+    name = getattr(getattr(request, "resolver_match", None), "url_name", "") or ""
+    if not tournament or name.startswith("public_") or "print" in name or "score_sheet" in name:
+        return None
+    cache = getattr(request, "_day_change_template_sessions", {})
+    if tournament.pk not in cache:
+        cache[tournament.pk] = active_session(tournament)
+        if request is not None:
+            request._day_change_template_sessions = cache
+    return cache[tournament.pk]
+
+
+@register.filter
+def day_change_actor(user):
+    return (user.get_full_name() or user.get_username()) if user else "担当者不明"

@@ -10,6 +10,6 @@
             <button type="submit" name="action" value="confirm">組み合わせを確定する</button>
         {% endif %}
     </form>
-    {% if stage.draw_confirmed_at and has_day_changes %}<p>当日の変更をしたため、確定は解除できません。</p>{% endif %}
+    {% if stage.draw_confirmed_at and has_day_changes %}<p>当日の追加・組み替えをしたため、確定は解除できません。戻すときは、当日の変更中に「すべて取りやめる」を使います。</p>{% endif %}
 </div>
 {% endif %}

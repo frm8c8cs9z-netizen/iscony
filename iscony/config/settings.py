@@ -50,6 +50,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'core.middleware.IsconyLoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
+    'core.middleware.DayChangeSessionMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 

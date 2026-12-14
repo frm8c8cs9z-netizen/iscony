@@ -644,6 +644,7 @@
                 method: "POST",
                 headers: {
                     "Content-Type": "application/x-www-form-urlencoded",
+                    "Accept": "application/json",
                     "X-CSRFToken": csrfToken,
                 },
                 body: body,
@@ -872,7 +873,8 @@
             busy = true;
             try {
                 const response = await fetch(url, {
-                    method: "POST", headers: {"Content-Type": "application/json", "X-CSRFToken": csrfToken},
+                    method: "POST", headers: {"Content-Type": "application/json", "Accept": "application/json",
+                        "X-CSRFToken": csrfToken},
                     body: JSON.stringify(body),
                 });
                 const data = await response.json();

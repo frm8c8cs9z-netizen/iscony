@@ -3242,11 +3242,14 @@ class TournamentBackup(models.Model):
     KIND_AUTO_BEFORE_RESTORE = "auto_before_restore"
     KIND_AUTO_BEFORE_DAY_ADDITION = "auto_before_day_addition"
 
+    KIND_AUTO_BEFORE_DAY_CHANGE_SESSION = "auto_before_day_change_session"
+
     KIND_CHOICES = [
         (KIND_MANUAL, "手動"),
         (KIND_AUTO_BEFORE_DELETE, "削除前自動"),
         (KIND_AUTO_BEFORE_RESTORE, "復元前自動"),
         (KIND_AUTO_BEFORE_DAY_ADDITION, "当日追加前自動"),
+        (KIND_AUTO_BEFORE_DAY_CHANGE_SESSION, "当日の変更開始前自動"),
     ]
 
     tournament = models.ForeignKey(
@@ -3277,10 +3280,33 @@ class TournamentBackup(models.Model):
         return f"{self.tournament_name} - {self.label}"
 
 
+class DayChangeSession(models.Model):
+    """バックアップの復元後も残す、大会単位の当日変更の履歴。"""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
+    started_at = models.DateTimeField(auto_now_add=True)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                  on_delete=models.SET_NULL, related_name="day_change_sessions_started")
+    start_backup = models.ForeignKey(TournamentBackup, null=True, blank=True, on_delete=models.SET_NULL)
+    ended_at = models.DateTimeField(null=True, blank=True)
+    ended_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                on_delete=models.SET_NULL, related_name="day_change_sessions_ended")
+    outcome = models.CharField(max_length=20, blank=True, default="", choices=[
+        ("", "変更中"), ("finished", "終えた"), ("rolled_back", "取りやめた"),
+    ])
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["tournament"], condition=models.Q(ended_at__isnull=True),
+            name="unique_active_day_change_session",
+        )]
+
+
 class DayChangeRecord(models.Model):
     stage = models.ForeignKey(Stage, on_delete=models.CASCADE, related_name="day_changes")
     action = models.CharField(max_length=10, choices=[
         ("add", "追加"), ("cancel", "取り消し"), ("move", "移動"), ("swap", "入れ替え"),
+        ("confirm", "確定"), ("release", "解除"),
     ])
     created_at = models.DateTimeField(auto_now_add=True)
     summary = models.TextField()
@@ -3321,6 +3347,7 @@ class DayChangeDiscardedMatch(models.Model):
 class DayChangeNewMatch(models.Model):
     record = models.ForeignKey(DayChangeRecord, on_delete=models.CASCADE, related_name="new_matches")
     round_robin_match = models.ForeignKey(RoundRobinMatch, null=True, on_delete=models.SET_NULL)
+    tournament_match = models.ForeignKey(TournamentMatch, null=True, blank=True, on_delete=models.SET_NULL)
     match_key = models.CharField(max_length=20, blank=True)
     pair1_code = models.CharField(max_length=20)
     pair1_name = models.CharField(max_length=1000)

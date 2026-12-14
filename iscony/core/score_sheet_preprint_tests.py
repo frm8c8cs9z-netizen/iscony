@@ -79,6 +79,8 @@ class ScoreSheetPreprintTests(TestCase):
             self.assertEqual(set(call.kwargs["pair2_data"].values()), {""})
 
     def test_start_round_and_deeper_day_addition_ignore_branch(self):
+        from .testing import enable_day_changes
+        enable_day_changes(self.tournament)
         bracket = self.bracket(4)
         for entry, start in zip(bracket.tournamententry_set.order_by("display_order"), (2, 1, 1, 3)):
             entry.start_round = start
@@ -101,6 +103,8 @@ class ScoreSheetPreprintTests(TestCase):
         self.assertNotIn("の", context.details(final)["margin_match"])
 
     def test_day_addition_deepens_tree_without_counting_branch(self):
+        from .testing import enable_day_changes
+        enable_day_changes(self.tournament)
         bracket = self.bracket(4)
         form = ParticipantForm({"entry_code": str(addition.next_number(self.stage)), "display_order": 0,
                                 "player1_name": "追加", "player2_name": "相方"},

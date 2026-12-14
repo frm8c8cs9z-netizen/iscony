@@ -7,6 +7,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from .testing import enable_day_changes
 from .models import (AdvancementSource, TournamentBracket, TournamentMatch, Category, Court, Group, LeagueEntry, Participant, RoundRobinMatch,
                      Schedule, ScheduleBlock, Stage, Tournament, TournamentEntry)
 from .services import day_addition as service
@@ -15,6 +16,7 @@ from .services import day_addition as service
 class DayAdditionTests(TestCase):
     def setUp(self):
         self.tournament = Tournament.objects.create(code="DAYADD", name="当日追加")
+        enable_day_changes(self.tournament)
         self.category = Category.objects.create(tournament=self.tournament, name="一般")
         self.stage = Stage.objects.create(category=self.category, name="予選", stage_type="league")
         self.block = ScheduleBlock.objects.create(tournament=self.tournament, name="午前")
@@ -825,6 +827,8 @@ class DayAdditionTests(TestCase):
         self.assertEqual(record.discarded_matches.count(), len(expected))
 
     def test_release_confirmation_rejected_only_when_record_exists(self):
+        from .services.day_change_session import finish
+        finish(self.tournament, None)
         from .models import DayChangeRecord
         url = reverse('set_stage_draw_confirmation', args=[self.tournament.code, self.category.pk, self.stage.pk])
         self.stage.draw_confirmed_at = timezone.now()
@@ -1024,12 +1028,12 @@ class DayAdditionTests(TestCase):
         for url in urls:
             page = self.client.get(url)
             self.assertContains(page, 'value="release" >')
-            self.assertNotContains(page, "当日の変更をしたため、確定は解除できません。")
+            self.assertNotContains(page, "当日の追加・組み替えをしたため、確定は解除できません。戻すときは、当日の変更中に「すべて取りやめる」を使います。")
         DayChangeRecord.objects.create(stage=self.stage, action="move", summary="記録")
         for url in urls:
             page = self.client.get(url)
             self.assertContains(page, 'value="release" disabled>')
-            self.assertContains(page, "当日の変更をしたため、確定は解除できません。")
+            self.assertContains(page, "当日の追加・組み替えをしたため、確定は解除できません。戻すときは、当日の変更中に「すべて取りやめる」を使います。")
 
 
     def test_tampered_confirmation_and_target_do_not_execute(self):
