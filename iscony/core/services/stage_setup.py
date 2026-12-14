@@ -9,7 +9,6 @@ from itertools import combinations
 from .draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Max
 
 from ..helpers.brackets import (
     build_standard_start_rounds,
@@ -101,8 +100,7 @@ def group_slot_reference_total(group):
     進出元Stageの結果を使うStage(Stage.advancement_source_stageが
     設定されている)は、参加者登録数とは無関係にStage作成時の参加
     ペア数で枠が決まっているため、代わりにそのStage自体の現在の
-    枠総数を基準にする。このStage種別では「+1枠を追加/解除」を
-    使わない(枠の増減はStage編集からの再生成のみで行う)。
+    枠総数を基準にする。枠の増減はStage編集から行う。
     """
 
     if group.stage_id is None:
@@ -165,140 +163,6 @@ def validate_league_slot_number_change(group):
         raise ValidationError(
             "このStageには結果が入っているため、枠の追加・移動・解除はできません(番号が変わってしまうため)。"
         )
-
-
-def _create_empty_league_entry_slot(group):
-    """
-    グループへ、空のLeagueEntryを1件追加する共通処理。
-
-    新しい枠は、そのグループの現在の最大pair_code+1の位置に挿入し、
-    それより後ろにある他グループの全entryのpair_codeを+1ずつ
-    後ろへシフトする(グループごとのブロック連番を維持するため)。
-
-    呼び出し側で、追加してよいかどうかの判定・ロックは済ませてから
-    呼ぶこと。
-    """
-
-    validate_league_slot_number_change(group)
-
-    group_numeric_codes = [
-        int(pair_code)
-        for pair_code in LeagueEntry.objects.filter(
-            group=group,
-        ).values_list(
-            "pair_code",
-            flat=True,
-        )
-        if pair_code.isdigit()
-    ]
-    insertion_code = max(group_numeric_codes, default=0) + 1
-
-    shifting_entries = [
-        shifting_entry
-        for shifting_entry in LeagueEntry.objects.filter(
-            group__stage_id=group.stage_id,
-        )
-        if (
-            shifting_entry.pair_code.isdigit()
-            and int(shifting_entry.pair_code) >= insertion_code
-        )
-    ]
-    shifting_entries.sort(
-        key=lambda shifting_entry: int(shifting_entry.pair_code),
-        reverse=True,
-    )
-    for shifting_entry in shifting_entries:
-        shifting_entry.pair_code = str(
-            int(shifting_entry.pair_code) + 1
-        )
-        shifting_entry.save(update_fields=["pair_code"])
-
-    max_display_order = LeagueEntry.objects.filter(
-        group=group,
-    ).aggregate(
-        value=Max("display_order"),
-    )["value"]
-
-    return LeagueEntry.objects.create(
-        category=group.category,
-        group=group,
-        participant=None,
-        pair_code=str(insertion_code),
-        display_order=(max_display_order or 0) + 1,
-    )
-
-
-def add_league_entry_slot(group):
-    """
-    Stage内のグループへ、空のLeagueEntryを1件追加する。
-
-    追加できるのは、そのグループが現在ちょうどベース枠数のみ
-    (追加枠がまだない)で、かつベース枠がすべて参加者で埋まっており、
-    かつステージ全体の総枠数が参加者数を超えない場合のみ。
-
-    新しい枠は、そのグループの現在の最大pair_code+1の位置に挿入し、
-    それより後ろにある他グループの全entryのpair_codeを+1ずつ
-    後ろへシフトする(グループごとのブロック連番を維持するため)。
-
-    この関数を含む＋1枠系の操作は「裏機能」であり、通常の運用
-    (結果未入力の段階でのStage編集からの枠再生成)では使わない想定。
-    詳細はcore/services/participants.pyの
-    assign_participant_with_shift直前のコメント、および
-    docs/participant_db_design.md「リーグの＋1枠D&D機能の位置づけ」
-    を参照。
-    """
-
-    with transaction.atomic():
-        group = Group.objects.select_for_update().select_related(
-            "category",
-        ).get(
-            id=group.id,
-        )
-
-        if group.stage_id is None:
-            raise ValidationError(
-                "Stageに紐づかないグループには枠を追加できません。"
-            )
-
-        list(
-            Group.objects.select_for_update().filter(
-                stage_id=group.stage_id,
-            )
-        )
-
-        validate_league_slot_number_change(group)
-        base = group_base_size(group)
-
-        current_count = LeagueEntry.objects.filter(
-            group=group,
-        ).count()
-
-        if current_count != base:
-            raise ValidationError(
-                f"{group.name} は既に追加枠があるか、基本枠数と一致していません。"
-            )
-
-        has_empty_slot = LeagueEntry.objects.filter(
-            group=group,
-            participant__isnull=True,
-        ).exists()
-        if has_empty_slot:
-            raise ValidationError(
-                f"{group.name} の基本枠がすべて埋まってから追加してください。"
-            )
-
-        participant_count = Participant.objects.filter(
-            category_id=group.category_id,
-        ).count()
-        stage_total_entries = LeagueEntry.objects.filter(
-            group__stage_id=group.stage_id,
-        ).count()
-        if stage_total_entries + 1 > participant_count:
-            raise ValidationError(
-                "参加者数の上限に達しているため、これ以上枠を追加できません。"
-            )
-
-        return _create_empty_league_entry_slot(group)
 
 
 def create_tournament_stage_brackets(stage, bracket_specs):

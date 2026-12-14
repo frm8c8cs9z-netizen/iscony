@@ -28,7 +28,6 @@ from ..models import (
 )
 from .operations import stage_has_results, tournament_match_has_score
 from .stage_setup import (
-    add_league_entry_slot,
     group_base_size,
     validate_league_slot_number_change,
 )
@@ -354,23 +353,9 @@ def assign_participant_to_league_entry(entry, participant):
     return entry
 
 
-# --------------------------------------------------------------------
-# 以下、リーグの「＋1枠」まわりの操作(玉突き割り当て・枠追加・
-# 枠解除)は、いずれも「裏機能」として維持して
-# いる。iscony は、大会構成(組み合わせ・試合順)が遅くとも前日までに
-# 確定していることを前提としたシステムであり、結果入力が始まった
-# 大会本番中に、参加者を追加したり枠をグループ間で動かしたりする
-# 運用は基本的に想定していない(そのような変更をすると、トーナメント
-# は表の組み直し、リーグは対戦カードの作り直しが必要になり、当日の
-# 運用の中でやりきるのは現実的ではないため)。
-#
-# 通常の運用では、参加人数の変更は「結果未入力(ロック前)の段階で、
-# Stage編集の更新ボタンから枠を作り直す」方法で完結する想定。
-# 例: 参加ペア数を16人から17人に変更したい場合は、Stage編集画面で
-# 参加ペア数を17に変更して更新すれば、グループ構成ごと正しく
-# 作り直される(2026-09-19の議論、docs/participant_db_design.md
-# 「リーグの＋1枠D&D機能の位置づけ」を参照)。
-# --------------------------------------------------------------------
+# リーグの割り当て操作。既存の超過枠は解除時に削除する。
+# 参加ペア数・グループの組数の変更は、結果未入力・組み合わせ確定前に
+# Stage編集から行う。同じグループ数なら割り付けを残して増減できる。
 def assign_participant_with_shift(entry, participant):
     """
     割当済みのLeagueEntry(entry)へ、未割当のparticipantを割り当てる。
@@ -616,30 +601,6 @@ def move_league_entry_participant(source_entry, target_entry):
         "source_entry": source_entry,
         "target_entry": target_entry,
     }
-
-
-def move_league_entry_participant_to_new_slot(source_entry, target_group):
-    """
-    source_entry の参加者を、target_group内に新規作成する+1枠へ
-    移動する。
-
-    source_entry側は unassign_league_entry_participant と同じ扱いに
-    する(+1枠なら削除して詰め直し、ベース枠ならそのまま空きにする)。
-    target_group側には add_league_entry_slot で+1枠を新規作成し、
-    そこへ参加者を割り当てる。
-    """
-
-    if source_entry.participant is None:
-        raise ValidationError("この枠は未割当です。")
-
-    participant = source_entry.participant
-
-    with transaction.atomic():
-        unassign_league_entry_participant(source_entry)
-        new_entry = add_league_entry_slot(target_group)
-        assign_participant_to_league_entry(new_entry, participant)
-
-    return new_entry
 
 
 def find_conflicting_tournament_entry(participant, stage, *, exclude_id=None):

@@ -1542,9 +1542,11 @@ def edit_stage(request, code, category_id, stage_id):
                         slot_form.cleaned_data["parsed_group_sizes"] != current_values.get("group_sizes")
                     )
                     group_sizes_only_change = (
-                        not stage_type_changed and not pair_count_changed
+                        not stage_type_changed
                         and not advancement_mode_changed and not advancement_source_changed
-                        and not group_count_changed and group_sizes_changed
+                        and not group_count_changed
+                        and sum(slot_form.cleaned_data["parsed_group_sizes"]) == new_pair_count
+                        and (group_sizes_changed or pair_count_changed)
                     )
                     keep_group_sizes = (
                         group_sizes_only_change

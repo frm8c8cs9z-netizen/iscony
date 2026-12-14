@@ -58,8 +58,6 @@ TOURNAMENT_URL_LOOKUPS = {
     'apply_stage_results': (Stage, 'stage_id', 'pk', 'category__tournament'),
     'pair_maintenance': (Category, 'category_id', 'pk', 'tournament'),
     'stage_pair_maintenance': (Category, 'category_id', 'pk', 'tournament'),
-    'add_league_entry_slot': (Group, 'group_id', 'pk', 'category__tournament'),
-    'group_add_league_entry_slot_and_assign': (Group, 'group_id', 'pk', 'category__tournament'),
     'remove_league_entry_slot': (Group, 'group_id', 'pk', 'category__tournament'),
     'unassign_league_entry_participant': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),
     'unassign_league_entry_participant_api': (LeagueEntry, 'entry_id', 'pk', 'group__category__tournament'),

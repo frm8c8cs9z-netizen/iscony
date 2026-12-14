@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from .models import (Category, Court, Group, LeagueEntry, Participant, RoundRobinMatch,
                      Schedule, Stage, Tournament, TournamentBracket, TournamentEntry, TournamentMatch)
-from .services import (add_league_entry_slot, create_league_stage_groups,
+from .services import (create_league_stage_groups,
                        create_tournament_stage_bracket, generate_tournament_bracket_matches,
                        remove_league_entry_slot, unassign_league_entry_participant)
 from .services.draw_confirmation import DRAW_CONFIRMED_REASON, stage_draw_confirmed
@@ -189,19 +189,21 @@ class DrawConfirmationTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertTrue(Category.objects.filter(name="新カテゴリ").exists())
 
-    def test_extra_slots_reject_add_remove_preserve_number_on_unassign(self):
+    def test_legacy_extra_slots_reject_remove_preserve_number_on_unassign(self):
         for index, entry in enumerate(self.entries[1:], start=2):
             entry.participant = Participant.objects.create(category=self.category, entry_code=str(index), player1_name=f"選手{index}")
             entry.save()
         Participant.objects.create(category=self.category, entry_code="9", player1_name="未割当")
-        extra = add_league_entry_slot(self.groups[0])
+        # 旧機能で作られた超過枠を再現する。
+        extra = LeagueEntry.objects.create(category=self.category, group=self.groups[0],
+                                           pair_code="8", display_order=4)
         extra.participant = self.participant
         extra.save()
         self.entries[0].participant = None
         self.entries[0].save()
         self.confirm()
         before = list(LeagueEntry.objects.order_by("pk").values_list("pk", "pair_code"))
-        for operation in (lambda: add_league_entry_slot(self.groups[0]), lambda: remove_league_entry_slot(extra)):
+        for operation in (lambda: remove_league_entry_slot(extra),):
             with self.assertRaisesMessage(ValidationError, DRAW_CONFIRMED_REASON):
                 operation()
         self.assertIsNotNone(unassign_league_entry_participant(extra))
@@ -282,14 +284,13 @@ class DrawConfirmationTests(TestCase):
         clone = clone_tournament_without_results(self.tournament, name="複製", code="COPY")
         self.assertFalse(Stage.objects.filter(category__tournament=clone, draw_confirmed_at__isnull=False).exists())
 
-    def test_http_add_and_drop_paths_reject_without_changes(self):
+    def test_http_remove_slot_rejects_without_changes(self):
         from django.contrib.messages import get_messages
+        LeagueEntry.objects.create(category=self.category, group=self.groups[0],
+                                   pair_code="8", display_order=4)
         self.confirm()
         before = self.shape()
         cases = [
-            ("add_league_entry_slot", [self.groups[0].pk], {}),
-            ("group_add_league_entry_slot_and_assign", [self.groups[0].pk], {"participant_id": self.participant.pk}),
-            ("group_add_league_entry_slot_and_assign", [self.groups[1].pk], {"source_entry_id": self.entries[0].pk}),
             ("remove_league_entry_slot", [self.groups[0].pk], {}),
         ]
         for name, args, data in cases:

@@ -46,7 +46,6 @@ from ..services import (
     stage_has_results,
     remove_league_entry_slot,
     retire_league_entry,
-    add_league_entry_slot,
     assign_league_entry_advancement_piece,
     assign_league_entry_advancement_piece_from_tournament_result,
     assign_participant_to_league_entry,
@@ -61,7 +60,6 @@ from ..services import (
     consume_stage_advancement_result,
     move_league_entry_advancement_piece,
     move_league_entry_participant,
-    move_league_entry_participant_to_new_slot,
     save_round_robin_score,
     save_round_robin_star_score,
     save_round_robin_star_summary_score,
@@ -1427,27 +1425,11 @@ def pair_maintenance(request, category_id, stage_id=None):
             if is_advancement_source_stage
             else unassigned_participants.count()
         )
-        stage_total_entries = LeagueEntry.objects.filter(
-            group__stage=stage,
-        ).count()
-        category_participant_count = Participant.objects.filter(
-            category=category,
-        ).count()
         slots_locked = stage_has_results(stage) or stage_draw_confirmed(stage)
         group_rows = [
             {
                 "group": group,
                 "entries": entries_by_group_id.get(group.id, []),
-                "can_add_slot": (
-                    not slots_locked
-                    and group.entry_count == group_base_size(group)
-                    and not any(
-                        entry.participant_id is None
-                        for entry in entries_by_group_id.get(group.id, [])
-                    )
-                    and stage_total_entries < category_participant_count
-                    and not is_advancement_source_stage
-                ),
                 "has_extra_slot": group.entry_count > group_base_size(group),
                 "can_remove_slot": (
                     not slots_locked
@@ -1485,146 +1467,6 @@ def pair_maintenance(request, category_id, stage_id=None):
         request,
         "core/pair_maintenance.html",
         context,
-    )
-
-
-def add_league_entry_slot_view(request, group_id):
-    """POSTで呼ばれ、指定グループへ+1枠を追加する。"""
-
-    group = get_object_or_404(
-        Group.objects.select_related(
-            "category",
-            "stage",
-        ),
-        id=group_id,
-    )
-
-    if request.method != "POST":
-        return redirect(
-            "pair_maintenance",
-            category_id=group.category.id,
-        )
-
-    try:
-        add_league_entry_slot(group)
-        messages.success(
-            request,
-            f"{group.name} に枠を追加しました。",
-        )
-    except ValidationError as error:
-        messages.error(
-            request,
-            " ".join(error.messages),
-        )
-
-    if group.stage is not None:
-        url = reverse(
-            "stage_pair_maintenance",
-            kwargs={
-                "category_id": group.category.id,
-                "stage_id": group.stage.id,
-            },
-        )
-        return redirect(f"{url}#group-{group.id}")
-
-    return redirect(
-        "pair_maintenance",
-        category_id=group.category.id,
-    )
-
-
-def group_add_league_entry_slot_and_assign_api(request, group_id):
-    """
-    POSTで呼ばれ、指定グループへ+1枠を作成し、同時に参加者を割り当てるJSON API。
-    """
-
-    if request.method != "POST":
-        return JsonResponse(
-            {
-                "success": False,
-                "error": "POSTで送信してください。",
-            },
-            status=405,
-        )
-
-    group = get_object_or_404(
-        Group.objects.select_related(
-            "category",
-            "stage",
-        ),
-        id=group_id,
-    )
-    source_entry_id = request.POST.get("source_entry_id")
-
-    if source_entry_id:
-        source_entry = get_object_or_404(
-            LeagueEntry,
-            id=source_entry_id,
-            category=group.category,
-        )
-
-        try:
-            new_entry = move_league_entry_participant_to_new_slot(
-                source_entry,
-                group,
-            )
-        except ValidationError as error:
-            return JsonResponse(
-                {
-                    "success": False,
-                    "error": " ".join(error.messages),
-                },
-                status=400,
-            )
-
-        return JsonResponse(
-            {
-                "success": True,
-                "group_id": group.id,
-                "entry_id": new_entry.id,
-                "participant_id": new_entry.participant_id,
-                "participant_name": new_entry.participant.display_name,
-            }
-        )
-
-    participant_id = request.POST.get("participant_id")
-
-    if not participant_id:
-        return JsonResponse(
-            {
-                "success": False,
-                "error": "参加者を指定してください。",
-            },
-            status=400,
-        )
-
-    participant = get_object_or_404(
-        Participant,
-        id=participant_id,
-        category=group.category,
-    )
-
-    try:
-        with transaction.atomic():
-            entry = add_league_entry_slot(group)
-            assign_participant_to_league_entry(entry, participant)
-    except ValidationError as error:
-        return JsonResponse(
-            {
-                "success": False,
-                "error": " ".join(error.messages),
-            },
-            status=400,
-        )
-
-    return JsonResponse(
-        {
-            "success": True,
-            "group_id": group.id,
-            "entry_id": entry.id,
-            "participant_id": participant.id,
-            "participant_name": participant.display_name,
-        }
     )
 
 
@@ -2176,31 +2018,11 @@ def assign_league_entry_participant_api(request, entry_id):
             status=400,
         )
 
-    group = entry.group
-    base = group_base_size(group)
-    has_empty_slot = LeagueEntry.objects.filter(
-        group=group,
-        participant__isnull=True,
-    ).exists()
-    stage_total_entries = LeagueEntry.objects.filter(
-        group__stage_id=group.stage_id,
-    ).count()
-    participant_count = Participant.objects.filter(
-        category_id=group.category_id,
-    ).count()
-    group_can_add_slot = (
-        not (stage_draw_confirmed(group.stage) or (group.stage_id and stage_has_results(group.stage)))
-        and LeagueEntry.objects.filter(group=group).count() == base
-        and not has_empty_slot
-        and stage_total_entries < participant_count
-    )
-
     return JsonResponse(
         {
             "success": True,
             "entry_id": entry.id,
             "group_id": entry.group_id,
-            "group_can_add_slot": group_can_add_slot,
             "was_occupied": was_occupied,
             "participant_id": participant.id,
             "participant_name": participant.display_name,

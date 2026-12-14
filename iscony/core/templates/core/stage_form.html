@@ -143,9 +143,9 @@
 {% if stage and not stage_type_locked %}
 {{ league_group_change_impact|json_script:"league-group-change-impact" }}
 <dialog id="league-group-change-dialog" aria-labelledby="league-group-change-title">
-    <h3 id="league-group-change-title">グループの組数の並びを変更</h3>
+    <h3 id="league-group-change-title">グループの組数を変更</h3>
     <p id="league-group-change-summary" style="white-space: pre-line"></p>
-    <p>割り付けを残す場合、残るグループの組・試合・日程はそのまま残り、番号は上から連番に振り直します。</p>
+    <p>割り付けを残す場合、残る枠の割り付け・試合・日程はそのまま残ります。増やす枠は空枠として追加し、総当たりの試合を作成します。減らす枠は各グループの末尾から外し、その枠の試合・日程も削除します。番号は上から連番に振り直します。</p>
     <p>全部作り直す場合、このStageのすべての組・試合・日程を削除して作り直し、このStageを進出元にしている後のStageも削除します。</p>
     <div class="action-row">
         <button type="button" data-league-group-mode="keep" autofocus>割り付けを残して組数だけ変える</button>
@@ -609,7 +609,7 @@
             markBracketListChanged();
         }
 
-        function computeNeedsRebuild(includeStartRounds = true, includeGroupSizes = true) {
+        function computeNeedsRebuild(includeStartRounds = true, includeGroupSizes = true, includePairCount = true) {
             const stageType = document.getElementById("id_stage_type");
             if (!stageType) {
                 return false;
@@ -654,7 +654,7 @@
                 const currentPairCount = (
                     pairCountInput ? pairCountInput.value : ""
                 );
-                if (currentPairCount !== initialValues.pairCount) {
+                if (includePairCount && currentPairCount !== initialValues.pairCount) {
                     return true;
                 }
 
@@ -767,8 +767,11 @@
                     }
                     try {
                         if (document.getElementById("id_stage_type").value === "league"
-                            && !computeNeedsRebuild(false, false)
-                            && JSON.stringify(currentGroupSizes()) !== JSON.stringify(initialValues.groupSizes)) {
+                            && !computeNeedsRebuild(false, false, false)
+                            && canKeepLeagueGroupSizes(
+                                currentGroupSizes(), Number(pairCountInput.value),
+                                Number(groupCountSelect.value), initialValues.groupSizes,
+                                Number(initialValues.pairCount))) {
                             const mode = await chooseLeagueGroupChange(currentGroupSizes());
                             if (mode) {
                                 document.getElementById("league-group-change-mode").value = mode;
@@ -796,7 +799,7 @@
                         );
                         if (document.getElementById("id_stage_type").value === "league"
                             && JSON.stringify(currentGroupSizes()) !== JSON.stringify(initialValues.groupSizes)) {
-                            confirmMessage += "\n\nグループごとの組数の並びを変更します。割り付けた組・試合・日程も削除して作り直します。";
+                            confirmMessage += "\n\nグループごとの組数を変更します。割り付けた組・試合・日程も削除して作り直します。";
                         }
                         {% if has_start_rounds %}
                         if (hasClearedStartRounds(initialValues.bracketStartRounds)) {
@@ -821,7 +824,7 @@
                         const confirmed = window.confirm(confirmMessage);
                         if (confirmed) submit();
                     } catch (error) {
-                        window.alert("開始回戦の形を確認できませんでした。入力内容や通信状態を確認して、もう一度更新してください。");
+                        window.alert("枠構成の変更を確認できませんでした。入力内容や通信状態を確認して、もう一度更新してください。");
                     } finally {
                         checkingSubmission = false;
                     }

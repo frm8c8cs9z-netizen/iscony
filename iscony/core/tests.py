@@ -100,7 +100,6 @@ from .services import (
     cancel_pair_retirement,
     retire_league_entry,
     clone_tournament_without_results,
-    add_league_entry_slot,
     assign_league_entry_advancement_piece,
     assign_league_entry_advancement_piece_from_tournament_result,
     assign_participant_with_shift,
@@ -120,7 +119,6 @@ from .services import (
     move_schedule,
     move_league_entry_advancement_piece,
     move_league_entry_participant,
-    move_league_entry_participant_to_new_slot,
     move_tournament_entry_advancement_piece,
     move_tournament_entry_participant,
     delete_tournament_score,
@@ -19010,40 +19008,6 @@ class CategoryManagementTests(TestCase):
 
         self.assertEqual(group_slot_reference_total(groups[0]), 8)
 
-    def test_add_league_entry_slot_adds_extra_slot_after_remainder_base(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        participants = self._create_participants(category, 17)
-        _, groups = self._create_league_stage(category, 4)
-        group_sizes = [5, 4, 4, 3]
-        participant_index = 0
-        pair_code = 1
-
-        for group, group_size in zip(groups, group_sizes):
-            for display_order in range(1, group_size + 1):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[participant_index],
-                )
-                participant_index += 1
-                pair_code += 1
-
-        self.assertEqual(group_base_size(groups[0]), 5)
-
-        added_entry = add_league_entry_slot(groups[0])
-
-        self.assertIsNone(added_entry.participant)
-        self.assertEqual(added_entry.display_order, 6)
-        self.assertEqual(
-            LeagueEntry.objects.filter(group=groups[0]).count(),
-            6,
-        )
 
     def test_group_base_size_returns_same_base_without_remainder(self):
         category = Category.objects.create(
@@ -19679,190 +19643,6 @@ class CategoryManagementTests(TestCase):
             ).exists()
         )
 
-    def test_add_league_entry_slot_view_adds_slot_to_base_group(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage = Stage.objects.create(
-            category=category,
-            code="STG1",
-            name="予選リーグ",
-            stage_type=Stage.TYPE_LEAGUE,
-            display_order=1,
-        )
-        group_a = Group.objects.create(
-            category=category,
-            stage=stage,
-            name="A",
-            display_order=1,
-        )
-        group_b = Group.objects.create(
-            category=category,
-            stage=stage,
-            name="B",
-            display_order=2,
-        )
-        participants = self._create_participants(category, 9)
-
-        for group, offset, size in (
-            (group_a, 0, 5),
-            (group_b, 5, 3),
-        ):
-            for number in range(1, size + 1):
-                participant = participants[offset + number - 1]
-                LeagueEntry.objects.create(
-                    category=category,
-                    group=group,
-                    participant=participant,
-                    pair_code=str(offset + number),
-                    display_order=number,
-                )
-
-        response = self.client.post(
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": group_a.id},
-            )
-        )
-
-        self.assertRedirects(
-            response,
-            (
-                reverse(
-                    "stage_pair_maintenance",
-                    kwargs={
-                        "category_id": category.id,
-                        "stage_id": stage.id,
-                    },
-                )
-                + f"#group-{group_a.id}"
-            ),
-            target_status_code=200,
-            fetch_redirect_response=False,
-        )
-        added_entry = LeagueEntry.objects.get(
-            group=group_a,
-            pair_code="6",
-        )
-        self.assertIsNone(added_entry.participant)
-        self.assertEqual(added_entry.display_order, 6)
-        self.assertEqual(LeagueEntry.objects.filter(group=group_a).count(), 6)
-
-    def test_add_league_entry_slot_rejects_when_stage_would_exceed_participant_count(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 4)
-        participants = self._create_participants(category, 16)
-
-        participant_index = 0
-        pair_code = 1
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[participant_index],
-                )
-                participant_index += 1
-                pair_code += 1
-
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            16,
-        )
-        self.assertEqual(group_base_size(groups[0]), 4)
-
-        with self.assertRaises(ValidationError):
-            add_league_entry_slot(groups[0])
-
-    def test_add_league_entry_slot_rejects_empty_base_slot(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 7)
-        pair_code = 1
-
-        for group, group_size in zip(groups, [4, 2]):
-            for display_order in range(1, group_size + 1):
-                participant = None
-                if not (group == groups[0] and display_order == 3):
-                    participant = participants[pair_code - 1]
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participant,
-                )
-                pair_code += 1
-
-        with self.assertRaises(ValidationError):
-            add_league_entry_slot(groups[0])
-
-        self.assertEqual(
-            LeagueEntry.objects.filter(group=groups[0]).count(),
-            4,
-        )
-
-    def test_add_league_entry_slot_shifts_pair_codes(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group, group_size in zip(groups, [5, 3]):
-            for display_order in range(1, group_size + 1):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        add_league_entry_slot(groups[0])
-
-        self.assertEqual(
-            list(
-                LeagueEntry.objects.filter(
-                    group=groups[0],
-                ).order_by(
-                    "display_order",
-                ).values_list(
-                    "pair_code",
-                    flat=True,
-                )
-            ),
-            ["1", "2", "3", "4", "5", "6"],
-        )
-        self.assertEqual(
-            list(
-                LeagueEntry.objects.filter(
-                    group=groups[1],
-                ).order_by(
-                    "display_order",
-                ).values_list(
-                    "pair_code",
-                    flat=True,
-                )
-            ),
-            ["7", "8", "9"],
-        )
 
     def test_unassign_league_entry_participant_removes_extra_slot(self):
         category = Category.objects.create(
@@ -20109,175 +19889,6 @@ class CategoryManagementTests(TestCase):
         self.assertEqual(shifted_target.pair_code, "6")
         self.assertEqual(shifted_target.participant, participant)
 
-    def test_move_league_entry_participant_to_new_slot_moves_base_source(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        source_entry = LeagueEntry.objects.get(
-            group=groups[0],
-            display_order=1,
-        )
-        participant = source_entry.participant
-
-        new_entry = move_league_entry_participant_to_new_slot(
-            source_entry,
-            groups[1],
-        )
-
-        source_entry.refresh_from_db()
-        self.assertIsNone(source_entry.participant)
-        self.assertEqual(new_entry.group, groups[1])
-        self.assertEqual(new_entry.display_order, 5)
-        self.assertEqual(new_entry.pair_code, "9")
-        self.assertEqual(new_entry.participant, participant)
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            9,
-        )
-
-    def test_move_league_entry_participant_to_new_slot_removes_extra_source(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 3)
-        participants = self._create_participants(category, 12)
-        source_entry = None
-
-        for display_order in range(1, 6):
-            entry = self._create_entry(
-                category,
-                groups[0],
-                display_order,
-                display_order,
-                participants[display_order - 1],
-            )
-            if display_order == 5:
-                source_entry = entry
-        for display_order, pair_code in enumerate(range(6, 9), start=1):
-            self._create_entry(
-                category,
-                groups[1],
-                pair_code,
-                display_order,
-                participants[pair_code - 1],
-            )
-        for display_order, pair_code in enumerate(range(9, 13), start=1):
-            self._create_entry(
-                category,
-                groups[2],
-                pair_code,
-                display_order,
-                participants[pair_code - 1],
-            )
-
-        source_entry_id = source_entry.id
-        participant = source_entry.participant
-
-        new_entry = move_league_entry_participant_to_new_slot(
-            source_entry,
-            groups[2],
-        )
-
-        self.assertFalse(
-            LeagueEntry.objects.filter(id=source_entry_id).exists()
-        )
-        self.assertEqual(new_entry.group, groups[2])
-        self.assertEqual(new_entry.display_order, 5)
-        self.assertEqual(new_entry.pair_code, "12")
-        self.assertEqual(new_entry.participant, participant)
-        self.assertEqual(
-            list(
-                LeagueEntry.objects.filter(
-                    group=groups[0],
-                ).order_by(
-                    "display_order",
-                ).values_list(
-                    "display_order",
-                    flat=True,
-                )
-            ),
-            [1, 2, 3, 4],
-        )
-        self.assertEqual(
-            list(
-                LeagueEntry.objects.filter(
-                    group=groups[1],
-                ).order_by(
-                    "display_order",
-                ).values_list(
-                    "pair_code",
-                    flat=True,
-                )
-            ),
-            ["5", "6", "7"],
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            12,
-        )
-
-    def test_move_league_entry_participant_to_new_slot_rolls_back_at_limit(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 8)
-        pair_code = 1
-
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        source_entry = LeagueEntry.objects.get(
-            group=groups[0],
-            display_order=1,
-        )
-        participant = source_entry.participant
-
-        with self.assertRaises(ValidationError):
-            move_league_entry_participant_to_new_slot(
-                source_entry,
-                groups[1],
-            )
-
-        source_entry.refresh_from_db()
-        self.assertEqual(source_entry.participant, participant)
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            8,
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group=groups[1]).count(),
-            4,
-        )
 
     def test_move_league_entry_participant_swaps_assigned_entries(self):
         category = Category.objects.create(
@@ -20743,47 +20354,6 @@ class CategoryManagementTests(TestCase):
             4,
         )
 
-    def test_add_league_entry_slot_view_redirects_to_group_anchor(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group, group_size in zip(groups, [5, 3]):
-            for display_order in range(1, group_size + 1):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        response = self.client.post(
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": groups[0].id},
-            )
-        )
-
-        self.assertEqual(
-            response.url,
-            (
-                reverse(
-                    "stage_pair_maintenance",
-                    kwargs={
-                        "category_id": category.id,
-                        "stage_id": stage.id,
-                    },
-                )
-                + f"#group-{groups[0].id}"
-            ),
-        )
 
     def test_remove_league_entry_slot_view_removes_last_slot(self):
         category = Category.objects.create(
@@ -20965,13 +20535,6 @@ class CategoryManagementTests(TestCase):
         )
 
         self.assertNotContains(response, "+1枠を追加")
-        self.assertNotContains(
-            response,
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": groups[0].id},
-            ),
-        )
 
     def test_stage_pair_maintenance_hides_remove_slot_button_for_assigned_extra_group(self):
         category = Category.objects.create(
@@ -21122,355 +20685,6 @@ class CategoryManagementTests(TestCase):
         self.assertNotIn('data-role="unassign-form"', extra_row.group(0))
 
 
-    def test_add_league_entry_slot_view_rejects_already_added_group(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage = Stage.objects.create(
-            category=category,
-            code="STG1",
-            name="予選リーグ",
-            stage_type=Stage.TYPE_LEAGUE,
-            display_order=1,
-        )
-        group_a = Group.objects.create(
-            category=category,
-            stage=stage,
-            name="A",
-            display_order=1,
-        )
-        group_b = Group.objects.create(
-            category=category,
-            stage=stage,
-            name="B",
-            display_order=2,
-        )
-        participants = self._create_participants(category, 6)
-
-        for number in range(1, 5):
-            LeagueEntry.objects.create(
-                category=category,
-                group=group_a,
-                participant=participants[number - 1],
-                pair_code=str(number),
-                display_order=number,
-            )
-        for number in range(5, 7):
-            LeagueEntry.objects.create(
-                category=category,
-                group=group_b,
-                participant=participants[number - 1],
-                pair_code=str(number),
-                display_order=number - 4,
-            )
-
-        response = self.client.post(
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": group_a.id},
-            ),
-            follow=True,
-        )
-
-        self.assertEqual(LeagueEntry.objects.filter(group=group_a).count(), 4)
-        self.assertContains(
-            response,
-            "A は既に追加枠があるか、基本枠数と一致していません。",
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_adds_slot_and_assigns_participant(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group, group_size in zip(groups, [5, 3]):
-            for display_order in range(1, group_size + 1):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            ),
-            {
-                "participant_id": str(participants[8].id),
-            },
-        )
-
-        added_entry = LeagueEntry.objects.get(
-            group=groups[0],
-            display_order=6,
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(added_entry.participant, participants[8])
-        self.assertEqual(added_entry.pair_code, "6")
-        self.assertEqual(
-            response.json(),
-            {
-                "success": True,
-                "group_id": groups[0].id,
-                "entry_id": added_entry.id,
-                "participant_id": participants[8].id,
-                "participant_name": participants[8].display_name,
-            },
-        )
-        self.assertEqual(
-            list(
-                LeagueEntry.objects.filter(
-                    group=groups[1],
-                ).order_by(
-                    "display_order",
-                ).values_list(
-                    "pair_code",
-                    flat=True,
-                )
-            ),
-            ["7", "8", "9"],
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            9,
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_moves_source_entry(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        source_entry = LeagueEntry.objects.get(
-            group=groups[0],
-            display_order=1,
-        )
-        participant = source_entry.participant
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[1].id},
-            ),
-            {
-                "source_entry_id": str(source_entry.id),
-            },
-        )
-
-        added_entry = LeagueEntry.objects.get(
-            group=groups[1],
-            display_order=5,
-        )
-        source_entry.refresh_from_db()
-        self.assertEqual(response.status_code, 200)
-        self.assertIsNone(source_entry.participant)
-        self.assertEqual(added_entry.participant, participant)
-        self.assertEqual(
-            response.json(),
-            {
-                "success": True,
-                "group_id": groups[1].id,
-                "entry_id": added_entry.id,
-                "participant_id": participant.id,
-                "participant_name": participant.display_name,
-            },
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            9,
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_rejects_same_group_source_entry(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 9)
-        pair_code = 1
-
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        source_entry = LeagueEntry.objects.get(
-            group=groups[0],
-            display_order=1,
-        )
-        participant = source_entry.participant
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            ),
-            {
-                "source_entry_id": str(source_entry.id),
-            },
-        )
-
-        source_entry.refresh_from_db()
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(response.json()["success"])
-        self.assertEqual(source_entry.participant, participant)
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            8,
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_rolls_back_at_participant_limit(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        stage, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 8)
-        pair_code = 1
-
-        for group in groups:
-            for display_order in range(1, 5):
-                self._create_entry(
-                    category,
-                    group,
-                    pair_code,
-                    display_order,
-                    participants[pair_code - 1],
-                )
-                pair_code += 1
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            ),
-            {
-                "participant_id": str(participants[0].id),
-            },
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertFalse(response.json()["success"])
-        self.assertIn(
-            "参加者数の上限に達しているため",
-            response.json()["error"],
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group__stage=stage).count(),
-            8,
-        )
-        self.assertEqual(
-            LeagueEntry.objects.filter(group=groups[0]).count(),
-            4,
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_rejects_other_category(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        other_category = Category.objects.create(
-            tournament=self.tournament,
-            name="女子B",
-            display_order=2,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participant = Participant.objects.create(
-            category=other_category,
-            entry_code="P1",
-            player1_name="別カテゴリ1",
-            player2_name="別カテゴリ2",
-        )
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            ),
-            {
-                "participant_id": str(participant.id),
-            },
-        )
-
-        self.assertEqual(response.status_code, 404)
-
-    def test_group_add_league_entry_slot_and_assign_api_requires_participant(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-
-        response = self.client.post(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            )
-        )
-
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(
-            response.json(),
-            {
-                "success": False,
-                "error": "参加者を指定してください。",
-            },
-        )
-
-    def test_group_add_league_entry_slot_and_assign_api_rejects_get(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-
-        response = self.client.get(
-            reverse(
-                "group_add_league_entry_slot_and_assign",
-                kwargs={"group_id": groups[0].id},
-            )
-        )
-
-        self.assertEqual(response.status_code, 405)
-        self.assertFalse(response.json()["success"])
-
     def test_assign_league_entry_participant_api_assigns_participant(self):
         category = Category.objects.create(
             tournament=self.tournament,
@@ -21522,7 +20736,6 @@ class CategoryManagementTests(TestCase):
                 "success": True,
                 "entry_id": entry.id,
                 "group_id": group.id,
-                "group_can_add_slot": False,
                 "was_occupied": False,
                 "participant_id": participant.id,
                 "participant_name": "山田・田中",
@@ -21591,170 +20804,6 @@ class CategoryManagementTests(TestCase):
             ],
         )
 
-    def test_assign_league_entry_participant_api_returns_can_add_slot_true(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 5)
-        target_entry = self._create_entry(
-            category,
-            groups[0],
-            2,
-            2,
-        )
-        self._create_entry(
-            category,
-            groups[0],
-            1,
-            1,
-            participants[0],
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            3,
-            1,
-            participants[2],
-        )
-        self._create_entry(
-            category,
-            groups[0],
-            4,
-            3,
-            participants[4],
-        )
-        response = self.client.post(
-            reverse(
-                "assign_league_entry_participant",
-                kwargs={"entry_id": target_entry.id},
-            ),
-            {
-                "participant_id": str(participants[1].id),
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["group_id"], groups[0].id)
-        self.assertFalse(response.json()["was_occupied"])
-        self.assertTrue(response.json()["group_can_add_slot"])
-
-    def test_assign_league_entry_participant_api_returns_can_add_slot_false_for_empty_slot(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 7)
-        target_entry = self._create_entry(
-            category,
-            groups[0],
-            2,
-            2,
-        )
-        self._create_entry(
-            category,
-            groups[0],
-            1,
-            1,
-            participants[0],
-        )
-        self._create_entry(
-            category,
-            groups[0],
-            3,
-            3,
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            4,
-            1,
-            participants[3],
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            5,
-            2,
-            participants[4],
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            6,
-            3,
-            participants[5],
-        )
-
-        response = self.client.post(
-            reverse(
-                "assign_league_entry_participant",
-                kwargs={"entry_id": target_entry.id},
-            ),
-            {
-                "participant_id": str(participants[1].id),
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["group_id"], groups[0].id)
-        self.assertFalse(response.json()["was_occupied"])
-        self.assertFalse(response.json()["group_can_add_slot"])
-
-    def test_assign_league_entry_participant_api_returns_can_add_slot_false_at_participant_limit(self):
-        category = Category.objects.create(
-            tournament=self.tournament,
-            name="男子A",
-            display_order=1,
-        )
-        _, groups = self._create_league_stage(category, 2)
-        participants = self._create_participants(category, 4)
-        target_entry = self._create_entry(
-            category,
-            groups[0],
-            2,
-            2,
-        )
-        self._create_entry(
-            category,
-            groups[0],
-            1,
-            1,
-            participants[0],
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            3,
-            1,
-            participants[2],
-        )
-        self._create_entry(
-            category,
-            groups[1],
-            4,
-            2,
-            participants[3],
-        )
-
-        response = self.client.post(
-            reverse(
-                "assign_league_entry_participant",
-                kwargs={"entry_id": target_entry.id},
-            ),
-            {
-                "participant_id": str(participants[1].id),
-            },
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["group_id"], groups[0].id)
-        self.assertFalse(response.json()["was_occupied"])
-        self.assertFalse(response.json()["group_can_add_slot"])
 
     def test_assign_league_entry_participant_api_returns_organization(self):
         category = Category.objects.create(
@@ -22828,25 +21877,12 @@ class CategoryManagementTests(TestCase):
         self.assertContains(response, 'draggable="true"')
         self.assertContains(response, 'data-participant-id="')
         self.assertContains(response, 'data-participant-name="未割当4A・未割当4B"')
-        self.assertContains(response, "+1枠を追加")
-        self.assertContains(response, 'class="entry-ghost-row"')
-        self.assertContains(
-            response,
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": group_b.id},
-            ),
-        )
-        self.assertNotContains(
-            response,
-            reverse(
-                "add_league_entry_slot",
-                kwargs={"group_id": group_a.id},
-            ),
-        )
+        self.assertNotContains(response, "+1枠を追加")
+        self.assertNotContains(response, 'class="entry-ghost-row"')
+        self.assertNotContains(response, "data-add-slot-url")
         self.assertNotContains(response, "枠を解除")
 
-    def test_stage_pair_maintenance_add_slot_ghost_row_has_drop_target_data(self):
+    def test_stage_pair_maintenance_has_no_extra_slot_drop_target(self):
         category = Category.objects.create(
             tournament=self.tournament,
             name="男子A",
@@ -22887,55 +21923,9 @@ class CategoryManagementTests(TestCase):
                 },
             )
         )
-        content = response.content.decode()
-        group_a_add_slot_url = reverse(
-            "group_add_league_entry_slot_and_assign",
-            kwargs={"group_id": groups[0].id},
-        )
-        group_b_add_slot_url = reverse(
-            "group_add_league_entry_slot_and_assign",
-            kwargs={"group_id": groups[1].id},
-        )
-        group_b_ghost_row = re.search(
-            (
-                r"<tr(?=[^>]*class=\"entry-ghost-row\")"
-                + r"(?=[^>]*data-group-id=\""
-                + str(groups[1].id)
-                + r"\")[^>]*>"
-            ),
-            content,
-            re.S,
-        )
-        group_b_add_slot_form = re.search(
-            (
-                r"<form(?=[^>]*action=\""
-                + reverse(
-                    "add_league_entry_slot",
-                    kwargs={"group_id": groups[1].id},
-                )
-                + r"\")[^>]*>"
-            ),
-            content,
-            re.S,
-        )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertIsNotNone(group_b_ghost_row)
-        self.assertIsNotNone(group_b_add_slot_form)
-        self.assertIn(
-            f'data-group-id="{groups[1].id}"',
-            group_b_ghost_row.group(0),
-        )
-        self.assertIn(
-            f'data-add-slot-url="{group_b_add_slot_url}"',
-            group_b_ghost_row.group(0),
-        )
-        self.assertContains(response, 'colspan="7"')
-        self.assertContains(response, "+1枠を追加")
-        self.assertNotIn(
-            group_a_add_slot_url,
-            content,
-        )
+        self.assertNotContains(response, "+1枠を追加")
+        self.assertNotContains(response, 'class="entry-ghost-row"')
+        self.assertNotContains(response, "data-add-slot-url")
 
     def test_stage_pair_maintenance_shows_unassign_button_only_for_assigned_entries(self):
         category = Category.objects.create(
@@ -40659,15 +39649,11 @@ class LeagueSlotResultLockTests(TestCase):
     def test_services_reject_number_changes_with_results_only_in_later_group(self):
         from .services import remove_league_entry_slot
         from .services.participants import _delete_league_entry_and_renumber
-        from .services.stage_setup import _create_empty_league_entry_slot
 
         before = self.snapshot()
         actions = [
-            lambda: add_league_entry_slot(self.groups[1]),
             lambda: remove_league_entry_slot(self.entries[4]),
-            lambda: _create_empty_league_entry_slot(self.groups[1]),
             lambda: _delete_league_entry_and_renumber(self.entries[4]),
-            lambda: move_league_entry_participant_to_new_slot(self.entries[0], self.groups[1]),
         ]
         for action in actions:
             with self.subTest(action=action):
@@ -40680,11 +39666,6 @@ class LeagueSlotResultLockTests(TestCase):
     def test_http_number_change_paths_are_rejected(self):
         before = self.snapshot()
         requests = [
-            ("add_league_entry_slot", [self.groups[1].id], {}),
-            ("group_add_league_entry_slot_and_assign", [self.groups[1].id],
-             {"participant_id": self.participants[-1].id}),
-            ("group_add_league_entry_slot_and_assign", [self.groups[1].id],
-             {"source_entry_id": self.entries[0].id}),
             ("remove_league_entry_slot", [self.groups[0].id], {}),
         ]
         for name, args, data in requests:
@@ -40742,7 +39723,7 @@ class LeagueSlotResultLockTests(TestCase):
         self.assertNotContains(response, 'class="move-empty-slot-trigger"')
         self.assertNotContains(response, ">枠を解除</button>")
         for row in response.context["group_rows"]:
-            for key in ["can_add_slot", "can_remove_slot"]:
+            for key in ["can_remove_slot"]:
                 self.assertFalse(row[key])
 
     def test_assignment_api_does_not_reenable_add_slot(self):
@@ -40753,7 +39734,7 @@ class LeagueSlotResultLockTests(TestCase):
         response = self.client.post(reverse("assign_league_entry_participant", args=[target.id]),
                                     {"participant_id": self.participants[5].id})
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.json()["group_can_add_slot"])
+        self.assertNotIn("group_can_add_slot", response.json())
 
     def test_partial_scores_lock_slot_changes_and_preserve_unassigned_slot(self):
         from .services import remove_league_entry_slot
@@ -40769,9 +39750,7 @@ class LeagueSlotResultLockTests(TestCase):
                 before = self.snapshot()
                 self.entries[1].refresh_from_db()
                 for action in [
-                    lambda: add_league_entry_slot(self.groups[1]),
                     lambda: remove_league_entry_slot(self.entries[4]),
-                    lambda: move_league_entry_participant_to_new_slot(self.entries[1], self.groups[1]),
                 ]:
                     with self.assertRaisesMessage(ValidationError, "このStageには結果が入っているため"):
                         action()
@@ -40788,7 +39767,9 @@ class LeagueSlotResultLockTests(TestCase):
         from .services import remove_league_entry_slot
         stage, groups, entries = self.make_stage("L2", completed=False)
         locked_before = self.snapshot()
-        added = add_league_entry_slot(groups[1])
+        # 旧機能で作られた超過枠を再現する。
+        added = LeagueEntry.objects.create(category=self.category, group=groups[1],
+                                           pair_code="12", display_order=5)
         remove_league_entry_slot(added)
         self.assertEqual(len(self.snapshot(stage)), 11)
         # +1枠を持つグループからの解除は、結果未入力なら枠ごと削除する。
@@ -40836,7 +39817,7 @@ class PlannedLeagueGroupSizesTests(TestCase):
         self.assertEqual([g.leagueentry_set.count() for g in groups], sizes)
         self.assertEqual(list(LeagueEntry.objects.filter(group__stage=stage)
                               .order_by("group__display_order", "display_order")
-                              .values_list("pair_code", flat=True)), [str(i) for i in range(1, 11)])
+                              .values_list("pair_code", flat=True)), [str(i) for i in range(1, sum(sizes) + 1)])
         self.assertEqual([g.roundrobinmatch_set.count() for g in groups],
                          [size * (size - 1) // 2 for size in sizes])
 
@@ -40884,7 +39865,7 @@ class PlannedLeagueGroupSizesTests(TestCase):
         page_url = reverse("stage_pair_maintenance", args=[self.category.id, stage.id])
         response = self.client.get(page_url)
         rows = response.context["group_rows"]
-        self.assertEqual([row["can_add_slot"] for row in rows], [True, True, True])
+        self.assertTrue(all("can_add_slot" not in row for row in rows))
         self.assertEqual([row["can_remove_slot"] for row in rows], [False, False, False])
         self.assertNotContains(response, "別グループへ移動")
         self.assertNotContains(response, "move-empty-slot-dialog")
@@ -40893,7 +39874,9 @@ class PlannedLeagueGroupSizesTests(TestCase):
         self.assertIsNotNone(unassign_league_entry_participant(middle_entry))
         middle_entry.participant = self.participants[6]
         middle_entry.save(update_fields=["participant"])
-        extra = add_league_entry_slot(groups[1])
+        # 旧機能で作られた超過枠を再現する。
+        extra = LeagueEntry.objects.create(category=self.category, group=groups[1],
+                                           pair_code="11", display_order=5)
         response = self.client.get(page_url)
         rows = response.context["group_rows"]
         self.assertEqual([row["can_remove_slot"] for row in rows], [False, True, False])
@@ -40939,7 +39922,9 @@ class PlannedLeagueGroupSizesTests(TestCase):
             entry.participant = participant
             entry.save(update_fields=["participant"])
         Participant.objects.create(category=self.category, entry_code="EXTRA", player1_name="追加")
-        extra = add_league_entry_slot(groups[1])
+        # 旧機能で作られた超過枠を再現する。
+        extra = LeagueEntry.objects.create(category=self.category, group=groups[1],
+                                           pair_code="11", display_order=5)
         page = self.client.get(self.stage_url("edit_stage", stage))
         self.assertEqual(page.context["slot_form"]["pair_count"].value(), 10)
         self.assertEqual(page.context["slot_form"]["group_sizes"].value(), "3,4,3")
@@ -41161,10 +40146,11 @@ class KeepLeagueGroupSizesTests(TestCase):
         self.assertFalse(LeagueEntry.objects.filter(pk__in=[e.pk for e in entries]).exists())
         self.assert_sizes(stage, [3, 4, 3])
 
-    def test_keep_with_changed_pair_count_rebuilds(self):
+    def test_keep_with_changed_pair_count_preserves_groups(self):
         stage, groups, entries = self.assigned_stage()
         self.assertEqual(self.post_stage("4,4,3", stage, pair_count=11, league_group_change_mode="keep").status_code, 302)
-        self.assertFalse(Group.objects.filter(pk__in=[g.pk for g in groups]).exists())
+        self.assertEqual(Group.objects.filter(pk__in=[g.pk for g in groups]).count(), 3)
+        self.assert_sizes(stage, [4, 4, 3])
 
     def test_keep_with_changed_group_count_rebuilds(self):
         stage, groups, entries = self.assigned_stage()
@@ -41894,3 +40880,173 @@ from .environment_badge_tests import EnvironmentBadgeSettingsTests, EnvironmentB
 from .public_notice_tests import PublicNoticeTests  # noqa: E402,F401
 
 from .day_change_session_tests import DayChangeSessionTests, DayChangeURLClassificationTests  # noqa: E402,F401
+
+
+class LeaguePairCountResizeTests(TestCase):
+    """参加ペア総数を変えるときも差分更新とロックを守る。"""
+
+    setUp = PlannedLeagueGroupSizesTests.setUp
+    stage_url = PlannedLeagueGroupSizesTests.stage_url
+    post_stage = PlannedLeagueGroupSizesTests.post_stage
+    assert_sizes = PlannedLeagueGroupSizesTests.assert_sizes
+    schedules = KeepLeagueGroupSizesTests.schedules
+
+    def assigned_stage(self, sizes=(4, 4, 4, 4)):
+        for number in range(10, sum(sizes)):
+            self.participants.append(Participant.objects.create(
+                category=self.category, entry_code=f"P{number}", player1_name=f"選手{number}"))
+        stage = Stage.objects.create(category=self.category, code="L1", name="予選", stage_type="league")
+        groups = create_league_stage_groups(stage, sum(sizes), len(sizes), 7, group_sizes=list(sizes))
+        entries = list(LeagueEntry.objects.filter(group__stage=stage).order_by(
+            "group__display_order", "display_order"))
+        for entry, participant in zip(entries, self.participants):
+            entry.participant = participant
+            entry.save(update_fields=["participant"])
+        self.schedules(stage)
+        return stage, groups, entries
+
+    def state(self, stage):
+        return {
+            model.__name__: list(query.order_by("pk").values())
+            for model, query in (
+                (Stage, Stage.objects.filter(pk=stage.pk)),
+                (Group, Group.objects.filter(stage=stage)),
+                (LeagueEntry, LeagueEntry.objects.filter(group__stage=stage)),
+                (RoundRobinMatch, RoundRobinMatch.objects.filter(group__stage=stage)),
+                (Schedule, Schedule.objects.filter(round_robin_match__group__stage=stage)),
+            )
+        }
+
+    def resize(self, stage, sizes, mode="keep"):
+        return self.post_stage(",".join(map(str, sizes)), stage, pair_count=sum(sizes),
+                               group_count=len(sizes), league_group_change_mode=mode)
+
+    def test_16_to_17_keeps_assignments_matches_and_schedule_placements(self):
+        stage, groups, entries = self.assigned_stage()
+        before = self.state(stage)
+        self.assertEqual(self.resize(stage, [4, 4, 4, 5]).status_code, 302)
+        after = self.state(stage)
+        for model in (LeagueEntry, RoundRobinMatch, Schedule):
+            old_ids = {row["id"] for row in before[model.__name__]}
+            self.assertEqual([row for row in after[model.__name__] if row["id"] in old_ids],
+                             before[model.__name__])
+        self.assert_sizes(stage, [4, 4, 4, 5])
+        new_entry = groups[3].leagueentry_set.exclude(pk__in=[e.pk for e in entries]).get()
+        self.assertIsNone(new_entry.participant_id)
+        self.assertEqual(new_entry.pair_code, "17")
+        new_matches = RoundRobinMatch.objects.filter(Q(pair1=new_entry) | Q(pair2=new_entry))
+        self.assertEqual(new_matches.count(), 4)
+        self.assertEqual(set(new_matches.values_list("pair1_id", flat=True)), {e.pk for e in entries[-4:]})
+        self.assertFalse(Schedule.objects.filter(round_robin_match__in=new_matches).exists())
+        page = self.client.get(self.stage_url("edit_stage", stage))
+        self.assertEqual(page.context["slot_form"]["pair_count"].value(), 17)
+        self.assertEqual(page.context["slot_form"]["group_sizes"].value(), "4,4,4,5")
+
+    def test_adding_to_middle_group_shifts_only_later_numbers(self):
+        stage, groups, entries = self.assigned_stage()
+        before = self.state(stage)
+        self.assertEqual(self.resize(stage, [4, 5, 4, 4]).status_code, 302)
+        self.assert_sizes(stage, [4, 5, 4, 4])
+        for number, entry in enumerate(entries, 1):
+            entry.refresh_from_db()
+            self.assertEqual(entry.pair_code, str(number if number <= 8 else number + 1))
+            self.assertEqual(entry.participant_id, self.participants[number - 1].pk)
+        added = groups[1].leagueentry_set.exclude(pk__in=[e.pk for e in entries]).get()
+        self.assertEqual(added.pair_code, "9")
+        self.assertIsNone(added.participant_id)
+        self.assertEqual(RoundRobinMatch.objects.filter(Q(pair1=added) | Q(pair2=added)).count(), 4)
+        after = self.state(stage)
+        old_matches = {row["id"] for row in before["RoundRobinMatch"]}
+        self.assertEqual([row for row in after["RoundRobinMatch"] if row["id"] in old_matches], before["RoundRobinMatch"])
+        self.assertEqual(after["Schedule"], before["Schedule"])
+
+    def test_17_to_16_removes_only_last_entry_and_its_matches_and_schedules(self):
+        stage, groups, entries = self.assigned_stage((4, 4, 4, 5))
+        before = self.state(stage)
+        removed = entries[-1]
+        removed_matches = {row["id"] for row in before["RoundRobinMatch"]
+                           if removed.pk in (row["pair1_id"], row["pair2_id"])}
+        self.assertEqual(len(removed_matches), 4)
+        participant_id = removed.participant_id
+        self.assertEqual(self.resize(stage, [4, 4, 4, 4]).status_code, 302)
+        self.assert_sizes(stage, [4, 4, 4, 4])
+        after = self.state(stage)
+        self.assertEqual(after["LeagueEntry"], [row for row in before["LeagueEntry"] if row["id"] != removed.pk])
+        self.assertEqual(after["RoundRobinMatch"], [row for row in before["RoundRobinMatch"] if row["id"] not in removed_matches])
+        self.assertEqual(after["Schedule"], [row for row in before["Schedule"] if row["round_robin_match_id"] not in removed_matches])
+        self.assertTrue(Participant.objects.filter(pk=participant_id).exists())
+        self.assertFalse(LeagueEntry.objects.filter(group__stage=stage, participant_id=participant_id).exists())
+
+    def test_changed_group_count_cannot_keep_assignments(self):
+        stage, groups, entries = self.assigned_stage()
+        self.assertEqual(self.resize(stage, [6, 6, 5]).status_code, 302)
+        self.assertFalse(Group.objects.filter(pk__in=[g.pk for g in groups]).exists())
+        self.assertFalse(LeagueEntry.objects.filter(pk__in=[e.pk for e in entries]).exists())
+        self.assert_sizes(stage, [6, 6, 5])
+
+    def test_explicit_rebuild_still_discards_assignments_on_pair_count_change(self):
+        stage, groups, entries = self.assigned_stage()
+        self.assertEqual(self.resize(stage, [4, 4, 4, 5], mode="rebuild").status_code, 302)
+        self.assertFalse(Group.objects.filter(pk__in=[g.pk for g in groups]).exists())
+        self.assertFalse(Schedule.objects.filter(round_robin_match__group__stage=stage).exists())
+        self.assertFalse(LeagueEntry.objects.filter(group__stage=stage, participant__isnull=False).exists())
+        self.assert_sizes(stage, [4, 4, 4, 5])
+
+    def test_confirmation_and_results_block_pair_count_resize(self):
+        from django.utils import timezone
+        from .services.league_group_sizes import resize_league_groups
+        for lock in ("confirmed", "completed", "partial"):
+            with self.subTest(lock=lock):
+                stage, groups, entries = self.assigned_stage()
+                if lock == "confirmed":
+                    stage.draw_confirmed_at = timezone.now()
+                    stage.save(update_fields=["draw_confirmed_at"])
+                else:
+                    match = groups[0].roundrobinmatch_set.first()
+                    if lock == "completed":
+                        match.completed = True
+                    else:
+                        match.pair1_games = 0
+                    match.save()
+                before = self.state(stage)
+                page = self.client.get(self.stage_url("edit_stage", stage))
+                self.assertNotContains(page, 'id="league-group-change-dialog"')
+                self.assertIn(self.resize(stage, [4, 4, 4, 5]).status_code, [200, 302])
+                self.assertEqual(self.state(stage), before)
+                with self.assertRaises(ValidationError):
+                    resize_league_groups(stage, [4, 4, 4, 5], 7)
+                self.assertEqual(self.state(stage), before)
+                stage.delete()
+                ScheduleBlock.objects.filter(tournament=self.tournament).delete()
+                Court.objects.filter(tournament=self.tournament).delete()
+                self.participants = self.participants[:10]
+                Participant.objects.filter(category=self.category).exclude(pk__in=[p.pk for p in self.participants]).delete()
+
+    def test_removed_add_urls_do_not_resolve(self):
+        from django.urls import NoReverseMatch, Resolver404, resolve
+        from .middleware import TOURNAMENT_URL_LOOKUPS
+        for name, path in (("add_league_entry_slot", "/group/1/entries/add/"),
+                           ("group_add_league_entry_slot_and_assign", "/group/1/add-slot-and-assign/")):
+            with self.subTest(name=name):
+                with self.assertRaises(NoReverseMatch):
+                    reverse(name, args=[1])
+                with self.assertRaises(Resolver404):
+                    resolve(path)
+                self.assertEqual(self.client.post(path).status_code, 404)
+                self.assertNotIn(name, TOURNAMENT_URL_LOOKUPS)
+
+    def test_assignment_screen_never_offers_extra_slot_creation(self):
+        from django.utils import timezone
+        stage, groups, entries = self.assigned_stage()
+        Participant.objects.create(category=self.category, entry_code="EXTRA", player1_name="未割当")
+        for confirmed in (False, True):
+            with self.subTest(confirmed=confirmed):
+                if confirmed:
+                    stage.draw_confirmed_at = timezone.now()
+                    stage.save(update_fields=["draw_confirmed_at"])
+                page = self.client.get(reverse("stage_pair_maintenance", args=[self.category.pk, stage.pk]))
+                self.assertNotContains(page, "+1枠を追加")
+                self.assertNotContains(page, "＋1枠を追加")
+                self.assertNotContains(page, "data-add-slot-url")
+                self.assertNotContains(page, "entry-ghost-row")
+                self.assertContains(page, "Stage編集で参加ペア数・グループの組数を変更してください。")

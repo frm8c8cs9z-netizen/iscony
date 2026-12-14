@@ -32,7 +32,7 @@
         {% endif %}
         空き枠: {{ empty_slot_count }}件 →
         {% if slot_shortage %}
-            残り約{{ slot_shortage }}枠の追加が必要です
+            残り約{{ slot_shortage }}枠が不足しています。Stage編集で参加ペア数・グループの組数を変更してください。
         {% else %}
             すべての参加者ぶんの枠があります
         {% endif %}
@@ -147,23 +147,6 @@
                     </tr>
                     {% endfor %}
 
-                    {% if draw_confirmed %}
-                    <tr><td colspan="7"><button type="button" disabled title="{{ draw_confirmed_reason }}">+1枠を追加</button></td></tr>
-                    {% endif %}
-                    {% if row.can_add_slot %}
-                    <tr
-                        class="entry-ghost-row"
-                        data-group-id="{{ row.group.id }}"
-                        data-add-slot-url="{% url 'group_add_league_entry_slot_and_assign' row.group.id %}"
-                    >
-                        <td colspan="7">
-                            <form method="post" action="{% url 'add_league_entry_slot' row.group.id %}">
-                                {% csrf_token %}
-                                <button type="submit">+1枠を追加</button>
-                            </form>
-                        </td>
-                    </tr>
-                    {% endif %}
                 </table>
             {% endfor %}
         </div>
@@ -1049,14 +1032,6 @@
                             return;
                         }
 
-                        if (result.data.group_can_add_slot) {
-                            window.location.hash = (
-                                "group-" + result.data.group_id
-                            );
-                            window.location.reload();
-                            return;
-                        }
-
                         const nameCell = entry.querySelector(
                             "[data-entry-participant-name]"
                         );
@@ -1496,15 +1471,6 @@
                         return;
                     }
 
-                    const addSlotTarget = event.target.closest(
-                        "[data-add-slot-url]"
-                    );
-                    if (addSlotTarget) {
-                        event.preventDefault();
-                        setDropHighlight(addSlotTarget);
-                        return;
-                    }
-
                     setDropHighlight(null);
                 });
 
@@ -1569,65 +1535,6 @@
                         return;
                     }
 
-                    const addSlotTarget = event.target.closest(
-                        "[data-add-slot-url]"
-                    );
-                    if (!addSlotTarget) {
-                        return;
-                    }
-
-                    event.preventDefault();
-                    setDropHighlight(null);
-
-                    if (!data) {
-                        return;
-                    }
-
-                    const body = new URLSearchParams();
-                    if (data.type === "participant") {
-                        body.append("participant_id", data.participantId);
-                    } else if (data.type === "entry") {
-                        body.append("source_entry_id", data.entryId);
-                    } else {
-                        return;
-                    }
-
-                    fetch(addSlotTarget.dataset.addSlotUrl, {
-                        method: "POST",
-                        headers: {
-                            "Content-Type": (
-                                "application/x-www-form-urlencoded"
-                            ),
-                            "Accept": "application/json",
-                            "X-CSRFToken": csrfToken,
-                        },
-                        body: body,
-                    })
-                        .then(function(response) {
-                            return response.json().then(function(data) {
-                                return {
-                                    ok: response.ok,
-                                    data: data,
-                                };
-                            });
-                        })
-                        .then(function(result) {
-                            if (!result.ok || !result.data.success) {
-                                alert(
-                                    result.data.error
-                                    || "枠の作成・参加者の割当に失敗しました。"
-                                );
-                                return;
-                            }
-
-                            window.location.hash = (
-                                "group-" + result.data.group_id
-                            );
-                            window.location.reload();
-                        })
-                        .catch(function() {
-                            alert("枠の作成・参加者の割当に失敗しました。");
-                        });
                 });
 
                 entryList.addEventListener("click", function(event) {

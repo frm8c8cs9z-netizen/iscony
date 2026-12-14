@@ -1,3 +1,12 @@
+/* The form validates sizes before choosing whether to keep existing assignments. */
+function canKeepLeagueGroupSizes(sizes, pairCount, groupCount, initialSizes, initialPairCount) {
+    return sizes.length === groupCount
+        && sizes.every(size => Number.isInteger(size) && size >= 3)
+        && Math.max(...sizes) - Math.min(...sizes) <= 1
+        && sizes.reduce((total, size) => total + size, 0) === pairCount
+        && (pairCount !== initialPairCount || JSON.stringify(sizes) !== JSON.stringify(initialSizes));
+}
+
 /* League-only group-size confirmation; submission uses the form's deferred requestSubmit. */
 function chooseLeagueGroupChange(sizes) {
     const dialog = document.getElementById("league-group-change-dialog");
