@@ -4,28 +4,28 @@
 個々の機能の細かい仕様は2章以降に書きます。
 
 - 調査の基準: commit `2f7d8d9`
-- コードの位置はリポジトリのルートからのパスで書きます（例: `iscony/core/models.py:591`）。
+- コードの位置はリポジトリのルートからのパスで書きます（例: `iscony/core/models.py:593`）。
 
 ## 1.1 システムの目的
 
-- 【実装済】ソフトテニス大会の運営を支えるWebシステム。ロゴの代替テキストが「ソフトテニス大会管理」（`iscony/core/templates/core/base.html:2338-2339`）。
+- 【実装済】ソフトテニス大会の運営を支えるWebシステム。ロゴの代替テキストが「ソフトテニス大会管理」（`iscony/core/templates/core/base.html:2339-2340`）。
 - 【実装済】1つの大会（`Tournament`）の中に複数のカテゴリ（種目、例: 男子個人戦）を持ち、カテゴリごとにリーグとトーナメントを組み合わせて試合を進める（`iscony/core/models.py:67`, `:395`, `:484`）。
 - 主な機能は次のとおり。詳細は各章に書く。URL の行番号は `iscony/core/urls.py` のもの。
 
 | 機能 | 状態 | 根拠 | 詳細 |
 |---|---|---|---|
-| 組み合わせの準備（CSV取込） | 【実装済】 | `import_participants`（`urls.py:815`）、`import_stage_slots`（`urls.py:228`） | 14章 |
-| 組み合わせの準備（画面での枠割り当て） | 【実装済】 | `stage_pair_maintenance`（`urls.py:464`）、`tournament_pair_maintenance`（`urls.py:730`） | 5・6章 |
-| 試合の配置（コート・試合順） | 【実装済】 | `schedule_block_detail`（`urls.py:616`） | 9章 |
+| 組み合わせの準備（CSV取込） | 【実装済】 | `import_participants`（`urls.py:813`）、`import_stage_slots`（`urls.py:237`） | 14章 |
+| 組み合わせの準備（画面での枠割り当て） | 【実装済】 | `stage_pair_maintenance`（`urls.py:462`）、`tournament_pair_maintenance`（`urls.py:728`） | 5・6章 |
+| 試合の配置（コート・試合順） | 【実装済】 | `schedule_block_detail`（`urls.py:614`） | 9章 |
 | 当日の進行（呼出・開始・終了） | 【実装済】 | `Schedule.called` / `started` / `finished`（`iscony/core/models.py:2872-2882`） | 9章 |
-| 当日の試合の移動 | 【実装済】 | `day_schedule_move_api`（`urls.py:841`） | 9章 |
-| 結果入力 | 【実装済】 | `input_match_score`（`urls.py:294`）、`input_tournament_match_score`（`urls.py:718`） | 10章 |
+| 当日の試合の移動 | 【実装済】 | `day_schedule_move_api`（`urls.py:839`） | 9章 |
+| 結果入力 | 【実装済】 | `input_match_score`（`urls.py:297`）、`input_tournament_match_score`（`urls.py:716`） | 10章 |
 | 順位・勝ち上がり・次の Stage への進出 | 【実装済】 | `_calculate_group_ranks`（`iscony/core/services/operations.py:2810`）、`advance_tournament_winner`（`:3764`）、`auto_apply_stage_advancements_if_ready`（`:1040`） | 5〜7章 |
-| 公開（大会トップ・進行表・カテゴリ別結果） | 【実装済】 | `public_tournament_detail`（`urls.py:147`）、`public_schedule_view_token`（`urls.py:288`）、`public_category_results_token`（`urls.py:159`） | 12章 |
-| 印刷・スコアシートPDF | 【実装済】 | `schedule_print`（`urls.py:276`）、`league_stage_print`（`urls.py:92`）、`score_sheet_pdf`（`urls.py:335`） | 13章 |
-| バックアップとスナップショット | 【実装済】 | `tournament_backup_list`（`urls.py:166`）、`tournament_snapshot_list`（`urls.py:190`） | 15章 |
+| 公開（大会トップ・進行表・カテゴリ別結果） | 【実装済】 | `public_tournament_detail`（`urls.py:156`）、`public_schedule_view_token`（`urls.py:291`）、`public_category_results_token`（`urls.py:168`） | 12章 |
+| 印刷・スコアシートPDF | 【実装済】 | `schedule_print`（`urls.py:279`）、`league_stage_print`（`urls.py:101`）、`score_sheet_pdf`（`urls.py:333`） | 13章 |
+| バックアップとスナップショット | 【実装済】 | `tournament_backup_list`（`urls.py:175`）、`tournament_snapshot_list`（`urls.py:199`） | 15章 |
 
-- 【実装済】今のスコアの数え方はソフトテニスに合わせてある。試合はゲーム数で数え（`match_games` の既定値7、`iscony/core/models.py:1430`, `:2469`）、参加者は選手2名（ダブルス）を前提にしている（`Participant.player1_name` / `player2_name`）。
+- 【実装済】今のスコアの数え方はソフトテニスに合わせてある。試合はゲーム数で数え（`match_games` の既定値7、`iscony/core/models.py:1430`, `:2469`。新しい Stage・グループの試合を作るときの既定値は大会の基本ゲーム数 `Tournament.default_match_games`（既定7）。2026-12-08 から。詳しくは 02章 2.3 RoundRobinMatch の `match_games`）、参加者は選手2名（ダブルス）を前提にしている（`Participant.player1_name` / `player2_name`）。
 - 【未実装】**他の競技への拡張を前提にする**（[Q1](open_questions.md#q1-対象とする競技の範囲) の回答）。再構築では、スコアの数え方や1組の人数を競技ごとに切り替えられる構造にする。どの競技・方式を対象にするかの具体的な範囲は [17_roadmap.md](17_roadmap.md) で整理する。ソフトテニスに固定されている箇所は [I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) にまとめる。
 
 ## 1.2 利用者と役割
@@ -38,10 +38,10 @@
 | 結果入力係 | スコアシートを受け取って結果を入力する | 試合選択、QR / キー検索、スコア入力 | ログインユーザー（本部と同じ） |
 | 一般閲覧者（選手・保護者・観客） | 進行状況と結果を見る | 公開画面（大会トップ、進行表、カテゴリ別結果） | ログインしない |
 
-- 【実装済】公開画面とログイン画面以外は、すべてログインが必要（`iscony/core/middleware.py:9`）。ログインなしで開けるのは次のものだけ（詳細は [16_security.md](16_security.md)）。
+- 【実装済】公開画面とログイン画面以外は、すべてログインが必要（`iscony/core/middleware.py:17`）。ログインなしで開けるのは次のものだけ（詳細は [16_security.md](16_security.md)）。
   - 公開画面: `@login_not_required` が付いた4つの view
-  - ログイン画面 `/login/`（`iscony/core/urls.py:38`。Django の `LoginView` 自体に `login_not_required` が付いている）
-- 【実装済】一般閲覧者が公開画面を見られるのは、大会が公開中（`Tournament.is_public=True`）のときだけ。公開トークンが正しくても、公開を止めている大会は表示しない（`iscony/core/views/dashboard.py:165-169`, `:1164-1168`, `iscony/core/views/stage.py:1967-1971`）。公開の停止・再開は大会設定画面で行う（`iscony/core/views/dashboard.py:1647-1648`, `iscony/core/templates/core/tournament_settings.html:282-297`）。
+  - ログイン画面 `/login/`（`iscony/core/urls.py:47`。Django の `LoginView` 自体に `login_not_required` が付いている）
+- 【実装済】一般閲覧者が公開画面を見られるのは、大会が公開中（`Tournament.is_public=True`）のときだけ。公開トークンが正しくても、公開を止めている大会は表示しない（`iscony/core/views/dashboard.py:165-169`, `:1169-1173`, `iscony/core/views/stage.py:1977-1981`）。公開の停止・再開は大会設定画面で行う（`iscony/core/views/dashboard.py:1652-1653`, `iscony/core/templates/core/tournament_settings.html:282-297`）。
 - 【実装済】アプリの画面では、ログインした利用者のあいだに **権限の区別はない**。どのログインユーザーでも、どの大会のどの操作もできる。根拠: `iscony/core` の views・services に `has_perm` / `is_staff` / 大会ごとの所有者の確認が無い（`grep` で確認）。
 - 【実装済】Django 管理画面（`/isconyadm/`、`iscony/config/urls.py:22`）だけは Django 標準の権限が効く。入れるのはスタッフ権限（`is_staff`）のある有効なユーザーだけで、各モデルの追加・変更もユーザーごとのモデル権限で制限される（Django 標準の `AdminSite.has_permission` / `ModelAdmin` の権限確認）。大会の新規作成はここで行うため、大会を作れるのはスタッフ権限のあるユーザーに限られる。
 - 【未実装】主催者・共同管理者・当日スタッフ（パスコードで入る）という役割分け（出典: `docs/design_tournament_access.md`。12/19 の大会の反応を見てから着手する方針）。
@@ -65,11 +65,11 @@
   - 表記は、リーグはリーグの試合の表記、トーナメントは「マッチラベル優先、無ければマッチコード」（`iscony/core/views/progress_map.py:164`, `:168`）。終了は斜線の模様だけで示し、「✓」は付けない（`iscony/core/templates/core/_schedule_map_cell.html:14`）。
   - 全部のコートの列を同じ幅に揃え、入りきらない表記は折り返してその行だけ高くする。文字は 12.5px のまま縮めない（`iscony/core/static/core/schedule_map_layout.css:3-8`）。
   - 本部の2画面には「列の幅」のスライダー（58〜140px、初期値 72px）がある。値はブラウザの localStorage に大会ごとに記憶し、2画面で共有する。DB には保存しない（`iscony/core/templates/core/schedule_progress_map.html:15`, `schedule.html:55`, `iscony/core/static/core/js/schedule_map_width.js:4`）。公開マップにはスライダーがなく、58px 固定（`schedule_map_layout.css:12`）。
-  - 進行状況マップの印刷設定には「文字の最小サイズ」（8・9・10・11・12.5px、初期値 10px、localStorage に記憶）がある。印刷時は、用紙に合わせた縮小で文字がこれを下回るなら、列の幅を 2px ずつ 58px まで狭めて組み直す。画面の列の幅は変えない。結果（印刷時の文字の大きさ・列の幅・ページ数）を設定欄の下に1行で出し、守れないときは赤い知らせで「複数ページ」や A3・横向きを勧める。印刷は止めない（`iscony/core/static/core/js/schedule_progress_map.js:65-68`, `:148-160`, `schedule_progress_map.html:16`, `:18`）。
+  - 進行状況マップの印刷設定には「文字の最小サイズ」（8・9・10・11・12.5px、初期値 10px、localStorage に記憶）がある。印刷時は、用紙に合わせた縮小で試合の表記（基準 12.5px）の文字がこれを下回るなら、列の幅を 2px ずつ 58px まで狭めて組み直す。画面の列の幅は変えない。結果（印刷時の文字の大きさ・列の幅・ページ数）を設定欄の下に1行で出し、守れないときは赤い知らせで「複数ページ」や A3・横向きを勧める。判定の対象は試合の表記だけで、移動の印（8〜9px）や日程名（自分で縮める）は対象外。印刷は止めない（`iscony/core/static/core/js/schedule_progress_map.js:65-68`, `:148-160`, `schedule_progress_map.html:16`, `:18`）。
 - 【一部実装】本部・結果入力の画面のスマホ・タブレット対応
   - できていること:
     - スコア入力は、数字キーボードを出す入力欄（`inputmode="numeric"`、`iscony/core/templates/core/input_score.html:216`）と、画面上のボタンで入力できる。
-    - ドラッグ&ドロップを使う画面は、どれも「タップで選んでから、置き先をタップ」でも操作できる。試合の配置画面（`iscony/core/templates/core/schedule_block_detail.html:215`）、本部の進行表マップ（`iscony/core/static/core/js/schedule_headquarters_map.js:124`）、リーグの枠の割り当て（`iscony/core/templates/core/pair_maintenance.html:1704-1749`, `:1836-1888`）、トーナメントの枠の割り当て（`tournament_pair_maintenance.html`）、参加者フォームの所属のセット（`participant_form.html` のボタンの click）。
+    - ドラッグ&ドロップを使う画面は、どれも「タップで選んでから、置き先をタップ」でも操作できる。試合の配置画面（`iscony/core/templates/core/schedule_block_detail.html:215`）、本部の進行表マップ（`iscony/core/static/core/js/schedule_headquarters_map.js:124`）、リーグの枠の割り当て（`iscony/core/templates/core/pair_maintenance.html:1711-1756`, `:1844-1896`）、トーナメントの枠の割り当て（`tournament_pair_maintenance.html`）、参加者フォームの所属のセット（`participant_form.html` のボタンの click）。
   - 足りないこと:
     - 管理側の画面は viewport の指定をしていない（`base.html:5` の `viewport_meta` ブロックは既定で空）。そのためスマホでは PC と同じ幅で縮小表示される。`base.html` には幅 820px / 700px 以下向けのスタイル（`base.html:1976`, `:2237`）があるが、viewport の指定がないとスマホでは効かない。
     - → [I7](improvements.md#i7-スマホタブレット対応が画面ごとにばらばら)
@@ -92,7 +92,7 @@ flowchart TD
         K --> L[順位計算・勝ち上がり]
         L --> M[次の Stage へ進出を反映]
         M --> J
-        N[当日の変更<br/>選手変更・追加・棄権・試合の移動] -.-> J
+        N[当日の変更<br/>選手変更・追加・リーグの組み替え・棄権・試合の移動] -.-> J
     end
     subgraph 公開
         P[公開進行表・結果]
@@ -107,17 +107,17 @@ flowchart TD
 | 段階 | 状態 | 根拠 |
 |---|---|---|
 | 大会を作る | 【一部実装】 | 下の「大会の作成」を参照 |
-| カテゴリを作る | 【実装済】 | `add_category`（`urls.py:853`） |
-| 参加者名簿を登録 | 【実装済】 | `import_participants`（`urls.py:815`）、`add_participant`（`urls.py:419`） |
-| Stage を作る（空の枠と試合も同時に生成） | 【実装済】 | `add_stage`（`urls.py:116`、`iscony/core/views/stage.py:1007`）。リーグは、グループ・空の枠・総当たりの試合を作る（`views/stage.py:1067-1075` → `create_league_stage_groups`、`iscony/core/services/stage_setup.py:49`, `:72-89`）。トーナメントは、ブラケットと試合を作る（`views/stage.py:1101-1112`, `:1129-1139`） |
-| 組み合わせ（枠に参加者を入れる） | 【実装済】 | `import_stage_slots`（`urls.py:228`）、`stage_pair_maintenance`（`urls.py:464`）、`tournament_pair_maintenance`（`urls.py:730`） |
-| 試合の再生成（手動） | 【実装済】 | Stage 作成時に試合は自動で作られる。後から作り直す手動の操作もある。リーグ: `generate_group_matches`（`urls.py:257`）。トーナメント: `generate_tournament_bracket_matches`（`iscony/core/services/stage_setup.py`）。手動の操作の扱いは 5・6章で書く |
-| 組み合わせ確定 | 【実装済】 | `set_stage_draw_confirmation`（`urls.py:119`） |
-| コート・日程区分を作り、試合を配置する | 【実装済】 | `court_order_maintenance`（`urls.py:604`）、`schedule_block_maintenance`（`urls.py:610`）、`schedule_block_detail`（`urls.py:616`） |
-| スコアシート・進行表を印刷 | 【実装済】 | `score_sheet_pdf`（`urls.py:335`）、`schedule_print`（`urls.py:276`） |
-| 呼出・開始 → 結果入力 | 【実装済】 | `Schedule.called` / `started`（`models.py:2872-2878`）、`result_input_select`（`urls.py:71`）、`reception_match_search`（`urls.py:434`） |
-| 順位計算・勝ち上がり・進出 | 【実装済】 | `calculate_category_ranking`（`urls.py:299`）、`apply_stage_results`（`urls.py:452`）、1.1節の表 |
-| 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:404`）、追加 `day_addition_category_select`（`urls.py:24`）、棄権 `retire_pair`（`urls.py:317`）、試合の移動 `day_schedule_move_api`（`urls.py:841`） |
+| カテゴリを作る | 【実装済】 | `add_category`（`urls.py:851`） |
+| 参加者名簿を登録 | 【実装済】 | `import_participants`（`urls.py:813`）、`add_participant`（`urls.py:417`） |
+| Stage を作る（空の枠と試合も同時に生成） | 【実装済】 | `add_stage`（`urls.py:125`、`iscony/core/views/stage.py:1015`）。リーグは、グループ・空の枠・総当たりの試合を作る（`views/stage.py:1075-1083` → `create_league_stage_groups`、`iscony/core/services/stage_setup.py:49`, `:72-89`）。トーナメントは、ブラケットと試合を作る（`views/stage.py:1109-1120`, `:1137-1147`） |
+| 組み合わせ（枠に参加者を入れる） | 【実装済】 | `import_stage_slots`（`urls.py:237`）、`stage_pair_maintenance`（`urls.py:462`）、`tournament_pair_maintenance`（`urls.py:728`） |
+| 試合の再生成（手動） | 【実装済】（トーナメントだけ） | Stage 作成時に試合は自動で作られる。リーグには、後から作り直す手動の入り口は無い（メニューから辿れない古い入り口 `generate_group_matches` は 2026-12-14 `9f75f2b` で削除した）。トーナメント: `generate_tournament_matches`（`urls.py:788`、中身は `generate_tournament_bracket_matches`、`iscony/core/services/stage_setup.py`）。扱いは 6章で書く |
+| 組み合わせ確定 | 【実装済】 | `set_stage_draw_confirmation`（`urls.py:128`） |
+| コート・日程区分を作り、試合を配置する | 【実装済】 | `court_order_maintenance`（`urls.py:602`）、`schedule_block_maintenance`（`urls.py:608`）、`schedule_block_detail`（`urls.py:614`） |
+| スコアシート・進行表を印刷 | 【実装済】 | `score_sheet_pdf`（`urls.py:333`）、`schedule_print`（`urls.py:279`） |
+| 呼出・開始 → 結果入力 | 【実装済】 | `Schedule.called` / `started`（`models.py:2872-2878`）、`result_input_select`（`urls.py:80`）、`reception_match_search`（`urls.py:432`） |
+| 順位計算・勝ち上がり・進出 | 【実装済】 | 順位はスコアの保存などのたびに自動で計算する（`update_group_ranking`、`iscony/core/services/operations.py:2861`。05_league.md 5.6）。手で直すのは `edit_group_ranking`（`urls.py:303`）。進出の反映は `apply_stage_results`（`urls.py:450`）、1.1節の表。カテゴリ単位の一括の「順位計算」の入り口は 2026-12-14 `9f75f2b` で削除した |
+| 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:402`）、追加・リーグの組み替え `day_addition_category_select`（`urls.py:30`。管理メニューの「当日の追加・組み替え」。「当日の変更を始める」で大会の書き込みを止めてから行う。終える・取りやめるは `day_change_session_detail`、`urls.py:23`）、棄権 `retire_pair`（`urls.py:315`）、試合の移動 `day_schedule_move_api`（`urls.py:839`） |
 | 公開 | 【実装済】 | 1.1節の表 |
 
 大会の作成と、画面だけでの準備:
@@ -141,37 +141,40 @@ flowchart TD
 | 画面での呼び名 | コード上の名前 | 意味 | 状態 |
 |---|---|---|---|
 | 大会 | `Tournament`（`:67`） | 1回の大会。`code`（英大文字、一意）でURLを作る | 【実装済】 |
-| カテゴリ | `Category`（`:392`） | 種目。例: 男子個人戦。個人戦 / 団体戦（星取）を持つ（`scoring_mode`、`:397-402`） | 【実装済】 |
-| Stage（予選・決勝など） | `Stage`（`:481`） | カテゴリの中の1つの競技段階。**1 Stage = 1競技方式**（リーグかトーナメントのどちらか、`stage_type`、`:488`） | 【実装済】 |
-| リーグ / グループ | `Group`（`:1072`） | リーグ Stage の中の1つの組（例: Aリーグ） | 【実装済】 |
-| トーナメント / ブラケット | `TournamentBracket`（`:1726`） | トーナメント Stage の中の1つの山。1つの Stage に複数持てる | 【実装済】 |
-| 参加者・ペア・組 | `Participant`（`:590`） | **出場枠**。選手個人ではない。選手1・選手2の2名を持つ（ダブルス） | 【実装済】 |
-| 枠（リーグ） | `LeagueEntry`（`:1116`、テーブル名 `core_pair`） | グループの中の1つの位置。参加者が入るか、進出元（例: Aリーグ1位）が入る。テーブル名・項目名に旧い呼び名 pair が残る（下の「呼び名の揺れ」） | 【実装済】 |
-| 枠（トーナメント） | `TournamentEntry`（`:2135`） | ブラケットの中の1つの位置。項目名に pair が残る（`pair_code`、`source_pair`） | 【実装済】 |
-| 対戦（リーグ） | `RoundRobinMatch`（`:1364`） | リーグ内の1試合。roundrobin は旧い呼び名で、再構築では league の名前にする | 【実装済】 |
-| 試合（トーナメント） | `TournamentMatch`（`:2398`） | トーナメントの1試合。勝者が次の試合（`next_match`）へ進む | 【実装済】 |
-| 進出元 | `AdvancementSource`（`:2623`） | 後の Stage の枠に「どこの何位 / どの試合の勝者・敗者」が入るかの定義 | 【実装済】 |
+| カテゴリ | `Category`（`:395`） | 種目。例: 男子個人戦。個人戦 / 団体戦（星取）を持つ（`scoring_mode`、`:400-406`） | 【実装済】 |
+| Stage（予選・決勝など） | `Stage`（`:484`） | カテゴリの中の1つの競技段階。**1 Stage = 1競技方式**（リーグかトーナメントのどちらか、`stage_type`、`:491`） | 【実装済】 |
+| リーグ / グループ | `Group`（`:1075`） | リーグ Stage の中の1つの組（例: Aリーグ） | 【実装済】 |
+| トーナメント / ブラケット | `TournamentBracket`（`:1729`） | トーナメント Stage の中の1つの山。1つの Stage に複数持てる | 【実装済】 |
+| 参加者・ペア・組 | `Participant`（`:593`） | **出場枠**。選手個人ではない。選手1・選手2の2名を持つ（ダブルス） | 【実装済】 |
+| 枠（リーグ） | `LeagueEntry`（`:1119`、テーブル名 `core_pair`） | グループの中の1つの位置。参加者が入るか、進出元（例: Aリーグ1位）が入る。テーブル名・項目名に旧い呼び名 pair が残る（下の「呼び名の揺れ」） | 【実装済】 |
+| 枠（トーナメント） | `TournamentEntry`（`:2138`） | ブラケットの中の1つの位置。項目名に pair が残る（`pair_code`、`source_pair`） | 【実装済】 |
+| 対戦（リーグ） | `RoundRobinMatch`（`:1367`） | リーグ内の1試合。roundrobin は旧い呼び名で、再構築では league の名前にする | 【実装済】 |
+| 試合（トーナメント） | `TournamentMatch`（`:2401`） | トーナメントの1試合。勝者が次の試合（`next_match`）へ進む | 【実装済】 |
+| 進出元 | `AdvancementSource`（`:2626`） | 後の Stage の枠に「どこの何位 / どの試合の勝者・敗者」が入るかの定義 | 【実装済】 |
 
 ### 日程・進行
 
 | 画面での呼び名 | コード上の名前 | 意味 | 状態 |
 |---|---|---|---|
-| コート | `Court`（`:1614`） | 試合をするコート。大会ごと | 【実装済】 |
-| 日程区分 | `ScheduleBlock`（`:1655`） | 日や時間帯で分けた進行表の単位。既定は「本日程」（`get_default`、`:1696`） | 【実装済】 |
-| 進行表・試合順 | `Schedule`（`:2832`） | 1試合を「日程区分・コート・何試合目」に置いたもの。呼出・開始・終了の状態を持つ（`:2869-2877`） | 【実装済】 |
-| 審判 | `Schedule.referee_*`（`:2881` 以下） | 各コートで試合を裁く審判（ソフトテニスでは umpire）。コード上は `referee` という名前 → [I2](improvements.md#i2-審判を-referee-と呼んでいる) | 【実装済】 |
+| コート | `Court`（`:1617`） | 試合をするコート。大会ごと | 【実装済】 |
+| 日程区分 | `ScheduleBlock`（`:1658`） | 日や時間帯で分けた進行表の単位。既定は「本日程」（`get_default`、`:1699`） | 【実装済】 |
+| 進行表・試合順 | `Schedule`（`:2835`） | 1試合を「日程区分・コート・何試合目」に置いたもの。呼出・開始・終了の状態を持つ（`:2872-2882`） | 【実装済】 |
+| 審判 | `Schedule.referee_*`（`:2884` 以下） | 各コートで試合を裁く審判（ソフトテニスでは umpire）。コード上は `referee` という名前 → [I2](improvements.md#i2-審判を-referee-と呼んでいる) | 【実装済】 |
 
 ### 番号・キー
 
 | 呼び名 | コード上の名前 | 意味 | 状態 |
 |---|---|---|---|
-| 番号・抽選番号 | `Participant.entry_code`（`:597`） | 参加者を見分ける番号。カテゴリ内で一意（`Participant.Meta.unique_together`、`:935-936`） | 【実装済】 |
-| 枠名 | `slot_label`（`:1199-1203`, `:2385-2389`） | Stage の中の位置を表す名前。保存項目ではなく、`pair_code`（空なら `display_order`）から作る読み取り専用のプロパティ | 【実装済】 |
-| 枠コード | `LeagueEntry.pair_code`（`:1126`） / `TournamentEntry.pair_code`（`:2183`） | Stage / ブラケットの中で枠を見分けるコード。項目名の pair は旧い呼び名 | 【実装済】 |
-| 試合コード | `TournamentMatch.match_code`（`:2424`） | ブラケット内の試合のコード。`M{n}` は通常の試合、`S{n}` は片側が空く試合（シードの通過用、`iscony/core/services/stage_setup.py`） | 【実装済】 |
-| 試合キー | `match_key`（`:1411`, `:2476`、`iscony/core/match_keys.py`） | スコアシートや QR から試合を特定する数字。種別（1=リーグ、2=トーナメント）＋通し番号＋ Damm 法のチェックディジット。表示は `1-123-4` の形 | 【実装済】 |
-| レッグ番号 | `TournamentEntry.leg_number`（`:2127`） | トーナメントの組み合わせ表に印刷する通し番号。当日の追加分は「12の2」のように枝番を付ける（`leg_number_label`、`:2155`） | 【実装済】 |
-| 公開トークン | `Tournament.public_token`（`:216`） / `Category.public_token`（`:414`） | 公開URLに使う推測しにくい文字列 | 【実装済】 |
+| 番号・抽選番号 | `Participant.entry_code`（`:600`） | 参加者を見分ける番号。カテゴリ内で一意（`Participant.Meta.unique_together`、`:953-956`） | 【実装済】 |
+| 枠名 | `slot_label`（`:1202-1206`, `:2388-2392`） | Stage の中の位置を表す名前。保存項目ではなく、`pair_code`（空なら `display_order`）から作る読み取り専用のプロパティ | 【実装済】 |
+| 枠コード | `LeagueEntry.pair_code`（`:1143`） / `TournamentEntry.pair_code`（`:2196`） | Stage / ブラケットの中で枠を見分けるコード。項目名の pair は旧い呼び名 | 【実装済】 |
+| 試合コード | `TournamentMatch.match_code`（`:2433`） | ブラケット内の試合のコード。`M{n}` は通常の試合、`S{n}` は片側が空く試合（シードの通過用、`iscony/core/services/stage_setup.py`） | 【実装済】 |
+| 試合キー | `match_key`（`:1414`, `:2479`、`iscony/core/match_keys.py`） | スコアシートや QR から試合を特定する数字。種別（1=リーグ、2=トーナメント）＋通し番号＋ Damm 法のチェックディジット。表示は `1-123-4` の形 | 【実装済】 |
+| レッグ番号 | `TournamentEntry.leg_number`（`:2140`） | トーナメントの組み合わせ表に印刷する通し番号。当日の追加分は「12の2」のように枝番を付ける（`leg_number_label`、`:2168`） | 【実装済】 |
+| 当日の変更中 | `DayChangeSession`（`:3283`） | 当日の追加・組み替えをするあいだ、大会の書き込み（結果入力・名簿・Stage など）を止めた状態。「当日の変更を始める」で始め、始めたときに大会全体のバックアップを自動で取る。本部の画面の上に赤い帯が出る（05_league.md 5.9） | 【実装済】 |
+| 終える / すべて取りやめる | `day_change_session_finish` / `day_change_session_rollback` | 当日の変更中の終わり方。「終える」は変更を残して書き込みを再開する。「すべて取りやめる」は始めたときのバックアップに戻してから再開する | 【実装済】 |
+| 当日の変更の記録 | `DayChangeRecord`（`:3305`） | 当日の追加・取り消し（リーグ・トーナメント）、リーグの移す・入れ替える、組み合わせの確定・解除の記録。捨てるスコアシート（消した試合）と新しくできた試合を、その時点の文字で残す。追加・取り消し・移す・入れ替えるの記録がある Stage は組み合わせ確定を解除できない（05_league.md 5.9） | 【実装済】 |
+| 公開トークン | `Tournament.public_token`（`:219`） / `Category.public_token`（`:417`） | 公開URLに使う推測しにくい文字列 | 【実装済】 |
 | 申込番号 | （無い） | 参加申し込みの受付番号。将来、申込の側に持たせる（出典: `docs/design_numbering.md`, `docs/design_entry_system.md`） | 【未実装】 |
 
 番号の使い分けについて:
@@ -181,11 +184,11 @@ flowchart TD
 
 ### 呼び名の揺れ
 
-- 【実装済】開発の初めの頃の呼び名が、コードに残っている。画面に出る文言はおもに「リーグ」「枠」で、「ラウンドロビン」は画面に出ない。「ペア（枠の意味）」も画面にはほぼ出ないが、例外がある（当日の追加の画面の説明文「ペア割り付け画面で外しても枠と番号は残ります」、`iscony/core/templates/core/day_addition_form.html:27`）。
-  - **roundrobin（リーグのこと）**: モデル `RoundRobinMatch` / `RoundRobinMatchLeg`（`models.py:1367`, `:1529`）、`Schedule.round_robin_match`（`:2858`）、テンプレート `_round_robin_*.html` など7つ、URL `/round-robin-match/…`（`iscony/core/urls.py:268`）、スナップショットの JSON のキー `round_robin_matches`（`iscony/core/services/snapshots.py:81`）。コード全体で `round_robin` / `RoundRobin` が約1,100か所（テストとマイグレーションを除く）。
+- 【実装済】開発の初めの頃の呼び名が、コードに残っている。画面に出る文言はおもに「リーグ」「枠」で、「ラウンドロビン」は画面に出ない。「ペア（枠の意味）」も画面にはほぼ出ないが、例外がある（当日の追加・組み替えの画面の説明文「ペア割り付け画面で外しても枠と番号は残ります」、`iscony/core/templates/core/day_addition_form.html:35`）。
+  - **roundrobin（リーグのこと）**: モデル `RoundRobinMatch` / `RoundRobinMatchLeg`（`models.py:1367`, `:1529`）、`Schedule.round_robin_match`（`:2858`）、テンプレート `_round_robin_*.html` など7つ、URL `/round-robin-match/…`（`iscony/core/urls.py:271`）、スナップショットの JSON のキー `round_robin_matches`（`iscony/core/services/snapshots.py:81`）。コード全体で `round_robin` / `RoundRobin` が約1,100か所（テストとマイグレーションを除く）。
   - **pair（枠・対戦する側のこと）**: リーグの枠のテーブル名 `core_pair`（`models.py:1173`）、`pair_code`（リーグ・トーナメントの両方、`:1143`, `:2196`）、試合の両側 `pair1` / `pair2`（`RoundRobinMatch`、`TournamentMatch`、逆参照名 `rr_pair1` / `rr_pair2`）、`pair1_games` / `pair2_games`、`GroupRanking.pair`、`TournamentEntry.source_pair`（`:2204`）、団体戦の勝者側の値 `"pair1"` / `"pair2"`（`:1534-1537`）、URL `/pair/<id>/…`（`urls.py` に13本）、CSV の英語の別名 `pair1` / `pair2`（`iscony/core/csv_headers.py:69-70`）。コード全体で約3,000か所（71ファイル）。
   - 画面では参加者（Participant）を「ペア」と呼ぶこともあり、「pair」が出場枠（参加者）と Stage の中の位置（枠）の両方の意味で使われている。
-  - バックアップの JSON はモデルのラベル（`_meta.label_lower`。例: `core.roundrobinmatch`、`core.leagueentry`）を使って中身を持つ（`iscony/core/services/backups.py:25-26`, `:74`）。名前を変えると、古いバックアップ・スナップショットの読み込みに変換が要る。
+  - バックアップの JSON はモデルのラベル（`_meta.label_lower`。例: `core.roundrobinmatch`、`core.leagueentry`）を使って中身を持つ（`iscony/core/services/backups.py:25-26`, `:79`）。名前を変えると、古いバックアップ・スナップショットの読み込みに変換が要る。
 - 【未実装】再構築では、**roundrobin という名前は使わず league に統一する**。**枠・対戦する側の名前に pair は使わない**（2026-12-03 の決定）。新しい名前は再構築の設計のときに決め、この仕様書では候補として [I1](improvements.md#i1-リーグとトーナメントまわりの名前の揺れpair--roundrobin) に挙げるだけにする。
 - 【実装済】画面に出る文言は「スコアシート」に揃っている。根拠: `iscony/core/templates/` に「採点票」という文字列は無く、「スコアシート」は13ファイルにある（`grep` で確認）。
 - 【実装済】一方、コードの中には「採点票」が残っている。画面には出ない部分なので、動作には影響しない。
@@ -200,11 +203,11 @@ flowchart TD
 | 原則 | 状態 | 根拠・補足 |
 |---|---|---|
 | `Participant` は選手個人ではなく出場枠として扱う | 【実装済】 | 1件に選手1・選手2を持ち、選手の交代は `current_player*` で表す（`models.py:593` 以下）。選手個人のマスタはない |
-| 1 Stage = 1競技方式。リーグとトーナメントを同じ Stage に混ぜない | 【一部実装】 | できていること: `Stage.stage_type` は league / tournament のどちらか一方（`models.py:491`）。アプリの Stage 追加画面は方式に応じてグループかブラケットの一方だけを作る（`views/stage.py:1050`）。足りないこと: モデルでは保証していない。`Group.stage` と `TournamentBracket.stage` は方式を問わずどの Stage も参照でき（`models.py:1086-1091`, `:1845-1850`）、Django 管理画面でも方式の一致を確かめていない（GroupAdmin `iscony/core/admin.py:164-180`、TournamentBracketAdmin `:407-435`、共通の確認 `iscony/core/draw_confirmation_admin.py:49-61`）。→ [I5](improvements.md#i5-stage-の方式とグループブラケットの対応をdbで保証していない) |
-| DB上の Stage は分け、運営の流れは画面の導線と表示順でつなぐ | 【実装済】 | Stage の順は `display_order`。カテゴリの Stage を並べて見せる画面 `category_stage_overview`（`iscony/core/urls.py:104`）。Stage 間のつながりは `Stage.advancement_source_stage` と `AdvancementSource` |
-| 管理メニューと当日運営の導線を分ける | 【実装済】 | ロゴ下の常設メニュー（試合選択・QR/キー検索・進行表）と、管理メニュー（運営ハブ / 構成管理 / 危険操作・初期化）（`base.html:2391-2397`, `maintenance_menu.html:30`, `:84`, `:193`） |
+| 1 Stage = 1競技方式。リーグとトーナメントを同じ Stage に混ぜない | 【一部実装】 | できていること: `Stage.stage_type` は league / tournament のどちらか一方（`models.py:491`）。アプリの Stage 追加画面は方式に応じてグループかブラケットの一方だけを作る（`views/stage.py:1058`）。足りないこと: モデルでは保証していない。`Group.stage` と `TournamentBracket.stage` は方式を問わずどの Stage も参照でき（`models.py:1086-1091`, `:1845-1850`）、Django 管理画面でも方式の一致を確かめていない（GroupAdmin `iscony/core/admin.py:164-180`、TournamentBracketAdmin `:407-435`、共通の確認 `iscony/core/draw_confirmation_admin.py:49-61`）。→ [I5](improvements.md#i5-stage-の方式とグループブラケットの対応をdbで保証していない) |
+| DB上の Stage は分け、運営の流れは画面の導線と表示順でつなぐ | 【実装済】 | Stage の順は `display_order`。カテゴリの Stage を並べて見せる画面 `category_stage_overview`（`iscony/core/urls.py:113`）。Stage 間のつながりは `Stage.advancement_source_stage` と `AdvancementSource` |
+| 管理メニューと当日運営の導線を分ける | 【実装済】 | ロゴ下の常設メニュー（試合選択・QR/キー検索・進行表）と、管理メニュー（運営ハブ / 構成管理 / 危険操作・初期化）（`base.html:2392-2398`, `maintenance_menu.html:30`, `:84`, `:193`） |
 | 結果入力係と、組み合わせや Stage を変更できる係を分ける | 【未実装】 | 権限の仕組みがない（1.2節）。出典: `docs/design_tournament_access.md`, `docs/manual_tournament_setup_flow.md` |
-| CSV は初期投入、画面編集は確認・微修正・当日対応 | 【一部実装】 | できていること: 参加者・Stage枠・進行表の CSV 取込と、画面での微修正・当日対応（選手変更、当日の追加、試合の移動）。足りないこと: 画面だけで最初から作る流れ（1.3節） |
+| CSV は初期投入、画面編集は確認・微修正・当日対応 | 【一部実装】 | できていること: 参加者・Stage枠・進行表の CSV 取込と、画面での微修正・当日対応（選手変更、当日の追加・組み替え、試合の移動）。足りないこと: 画面だけで最初から作る流れ（1.3節） |
 | `Stage` は内部の概念で、運営者には前面に出しすぎない | 【一部実装】 | できていること: 公開画面のテンプレート（`templates/core/public*.html`）には Stage という言葉が出てこない（`grep` で確認）。足りないこと: 管理画面には「Stage管理」「Stage進行」など Stage という言葉がそのまま出ている（11章で詳しく書く） |
 | トーナメント表の片山表示と両山表示の違いを無理に潰さず、部品単位で共通化する | 【実装済】 | `iscony/core/rendering/` を部品（ジオメトリ、ラベル、テキストブロック、決勝、優勝者表示、分割）に分けている（13章） |
 

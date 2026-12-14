@@ -3,15 +3,15 @@
 この章では、iscony のデータの持ち方を、ER図・項目・制約・削除時の動き・保存時の副作用に分けてまとめます。
 業務ルール（順位の決め方、勝ち上がりなど）は 4〜10章に書き、この章では「どのデータがどこにあるか」に絞ります。
 
-- 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:591`）は、このファイルの行番号です。
+- 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:593`）は、このファイルの行番号です。
 - 項目の一覧は、Django のモデル定義（`_meta`）から取り出して確認しました（DB には接続していません）。
-- マイグレーションは `0001`〜`0075` の75本（`iscony/core/migrations/`）。
+- マイグレーションは `0001`〜`0081` の81本（2026-12-14、`2820ec8` 時点。`iscony/core/migrations/`）。
 
 ## 2.1 全体像
 
-【実装済】モデルは25個。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
+【実装済】モデルは30個（2026-12-11 に当日の変更の記録の4つ、2026-12-14 に当日の変更中の `DayChangeSession` を足した）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
 
-大きく次の6つの領域に分かれます。
+大きく次の7つの領域に分かれます。
 
 | 領域 | モデル | 節 |
 |---|---|---|
@@ -21,6 +21,7 @@
 | 進出元 | AdvancementSource | 2.5 |
 | 日程 | Court, ScheduleBlock, Schedule, ScheduleMoveHistory, ScheduleReplacementHistory | 2.6 |
 | 運用（復元） | OperationSnapshot, TournamentBackup | 2.7 |
+| 当日の変更の記録 | DayChangeSession, DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch | 2.7 |
 
 主なモデルの親子関係（項目は省略）:
 
@@ -33,8 +34,10 @@ erDiagram
     Tournament ||--o{ TournamentOrganizationField : "所属の項目"
     Tournament ||--o{ OperationSnapshot : "スナップショット"
     Tournament |o--o{ TournamentBackup : "バックアップ"
+    Tournament ||--o{ DayChangeSession : "当日の変更中"
     Category ||--o{ Participant : "参加者"
     Category ||--o{ Stage : "Stage"
+    Stage ||--o{ DayChangeRecord : "当日の変更の記録"
     Stage |o--o{ Group : "リーグ（stage は null可）"
     Stage |o--o{ TournamentBracket : "ブラケット（stage は null可）"
     Stage |o--o{ Stage : "進出元のStage"
@@ -117,7 +120,7 @@ erDiagram
 | `score_sheet_template` | → ScoreSheetTemplate（SET_NULL） | 使うスコアシートの帳票 | 【実装済】 |
 | `score_sheet_print_match_code` | 真偽（既定 true） | スコアシートに試合コードを印刷するか | 【実装済】 |
 | `default_match_games` | 整数（既定7） | 基本ゲーム数。新しく作る試合（Stage 作成画面・Stage 枠 CSV・当日の追加で既存の試合が無いとき）のゲーム数。3〜9 の奇数（大会の設定画面で確かめる）。変えても作成済みの試合は変わらない。星取方式（団体戦）のカテゴリには使わず、対戦数3を既定にする（`iscony/core/services/match_defaults.py`）。2026-12-08 追加（マイグレーション 0077）。→ `docs/design_default_match_games.md` | 【実装済】 |
-| `public_notice` | 文字列（複数行、既定は空） | 一般向けのお知らせ（例「テスト運用中のシステムです。…必ず張り出しでご確認ください。」）。空でなければ、公開トップ・公開進行表・公開の結果画面の見出しの下に、赤系の注意書きとして出す（改行はそのまま。HTML は効かない。`iscony/core/templates/core/_public_notice.html`）。本部の画面と印刷物には出さない。大会の設定画面で書く（前後の空白は取る）。複製で写し、バックアップに含む。2026-12-09 追加（マイグレーション 0078） | 【実装済】 |
+| `public_notice` | 文字列（複数行、既定は空） | 一般向けのお知らせ（例「テスト運用中のシステムです。…必ず張り出しでご確認ください。」）。空でなければ、公開トップ・公開進行表・公開の結果画面の見出しの下に、赤系の注意書きとして出す（改行はそのまま。HTML は効かない。`iscony/core/templates/core/_public_notice.html`）。本部の画面と、専用の印刷画面・PDF には出さない（公開画面をブラウザで印刷すると出る。印刷で隠す指定は無い）。大会の設定画面で書く（前後の空白は取る）。複製で写し、バックアップに含む。2026-12-09 追加（マイグレーション 0078） | 【実装済】 |
 | `default_*`（17項目） | 選択・文字列 | 表示の既定値。下の表を参照 | 【実装済】（一部はレガシー） |
 | `created_at` | 日時 | 作成日時 | 【実装済】 |
 
@@ -141,7 +144,7 @@ erDiagram
 | `default_league_score_color_mode` | colored, **none** | リーグのスコアに色を付けるか |
 
 - 【実装済】大会を作ると、`post_save` シグナルで色のパレット（TournamentColor）を作る（`iscony/core/color_signals.py`、`iscony/core/apps.py:8`）。fixture の読み込み（`raw=True`）のときは作らない。
-- 【推測】`default_champion_display_mode` / `default_champion_text_layout` は、片山用・両山用に分ける前の旧項目。根拠: ブラケットの実際の表示を決める処理（`get_effective_champion_display_mode`、`:2033`）は `default_single_*` / `default_split_*` を読み、旧項目を読まない。旧項目を参照しているのは、Django 管理画面（`iscony/core/admin.py:82-97`）、大会の複製（`iscony/core/services/operations.py:145`, `:150`）、バックアップの旧形式からの変換（`iscony/core/services/backups.py:283`）だけ。→ [I13](improvements.md#i13-使われていないまたは役目を終えた項目が残っている)
+- 【推測】`default_champion_display_mode` / `default_champion_text_layout` は、片山用・両山用に分ける前の旧項目。根拠: ブラケットの実際の表示を決める処理（`get_effective_champion_display_mode`、`:2033`）は `default_single_*` / `default_split_*` を読み、旧項目を読まない。旧項目を参照しているのは、Django 管理画面（`iscony/core/admin.py:82-97`）、大会の複製（`iscony/core/services/operations.py:145`, `:150`）、バックアップの旧形式からの変換（`iscony/core/services/backups.py:291`）だけ。→ [I13](improvements.md#i13-使われていないまたは役目を終えた項目が残っている)
 - 表示の既定値が大会の列として17個並んでいることについて → [I14](improvements.md#i14-表示設定が大会とブラケットの列として並んでいる)
 
 ### TournamentColor（大会の色、`:382`）
@@ -322,7 +325,7 @@ erDiagram
 
 - 【実装済】(group, pair_code) で一意（DB の制約）。
 - 【実装済】さらに、**同じ Stage の中で** `pair_code` が重ならないことを `save()` で確かめ、重なれば `ValidationError` を出す（`:1175-1194`）。これは DB の制約ではないので、`save()` を通らない一括更新（`update()` など）では守られない。→ [I10](improvements.md#i10-一意であるべき値をdbの制約で守っていない)
-- 【実装済】表示名（`display_name`、`:1207-1223`）は、参加者 → 進出元のラベル → 「未定」の順に決める。所属（`display_organization`、`:1328-1333`）は、参加者がいなければ空文字。
+- 【実装済】表示名（`display_name`、`:1208-1223`）は、参加者 → 進出元のラベル → 「未定」の順に決める。所属（`display_organization`、`:1328-1333`）は、参加者がいなければ空文字。
 - 【実装済】`formal_organization`（`:1321-1325`）は、参加者がいないとき `source_pair` を探すが、LeagueEntry には `source_pair` という項目が無いので常に空文字を返す。TournamentEntry の同名のプロパティ（`:2354-2358`）を写したものと読める。→ [I13](improvements.md#i13-使われていないまたは役目を終えた項目が残っている)
 - 【実装済】`slot_label` は保存項目ではなく、`pair_code`（空なら `display_order`）を返すプロパティ（`:1202-1206`）。
 
@@ -338,7 +341,7 @@ erDiagram
 | `result_type` | 選択（**normal** / retirement） | 結果の種類（通常 / 棄権） | 【実装済】 |
 | `match_key` | 文字列(20)・索引あり（一意ではない） | 試合キー | 【実装済】 |
 | `pair1_games` / `pair2_games` | 整数・null可 | 取ったゲーム数。null は未入力。**団体戦では勝った対戦の数（星の数）を入れる** | 【実装済】 |
-| `match_games` | 整数（既定7） | 試合のゲーム数（7ゲームマッチなど）。**団体戦では総対戦数**（Stage 作成画面では「対戦数」と表示、`iscony/core/form_defs/setup.py:255`）。試合を作るときは大会の基本ゲーム数（`Tournament.default_match_games`）が入る。試合ごとに変えるのは進行表 CSV の「ゲーム数」（空欄なら今の値を残す。リーグも 2026-12-08 から）。Stage 枠 CSV ではゲーム数を指定できない（値があるとエラー。2026-12-08 から。それまではトーナメントにだけ反映され、リーグには反映されていなかった） | 【実装済】 |
+| `match_games` | 整数（既定7） | 試合のゲーム数（7ゲームマッチなど）。**団体戦では総対戦数**（Stage 作成画面では「対戦数」と表示、`iscony/core/form_defs/setup.py:255`）。新しい Stage・グループの試合を作るときの既定値は大会の基本ゲーム数（`Tournament.default_match_games`。Stage 作成画面では初期値で、変えられる。星取方式は3。`match_defaults.default_match_games`）。当日の追加と追加試合は、同じグループ・ブラケットの既存の試合の値を引き継ぐ（追加試合で既存の試合が無いときは、大会の値ではなく7。`iscony/core/services/operations.py:1777-1787`）。試合ごとに変えるのは進行表 CSV の「ゲーム数」（空欄なら今の値を残す。リーグも 2026-12-08 から）。Stage 枠 CSV ではゲーム数を指定できない（値があるとエラー。2026-12-08 から。それまではトーナメントにだけ反映され、リーグには反映されていなかった） | 【実装済】 |
 | `completed` | 真偽 | 結果が確定したか | 【実装済】 |
 | `created_at` | 日時 | 作成日時 | 【実装済】 |
 
@@ -679,7 +682,7 @@ erDiagram
 |---|---|---|---|
 | `tournament` | → Tournament（**SET_NULL**、`backups`）・null可 | 大会を消してもバックアップは残る | 【実装済】 |
 | `tournament_code` / `tournament_name` | 文字列 | 大会を消した後も分かるように写しておく | 【実装済】 |
-| `kind` | 選択（**manual** / auto_before_delete / auto_before_restore / auto_before_day_addition） | 手動か、どの操作の前の自動か | 【実装済】 |
+| `kind` | 選択（**manual** / auto_before_delete / auto_before_restore / auto_before_day_addition / auto_before_day_change_session） | 手動か、どの操作の前の自動か。画面の名前は「手動」「削除前自動」「復元前自動」「当日追加前自動」「当日の変更開始前自動」 | 【実装済】 |
 | `label` / `note` | 文字列(200) / テキスト | 名前・メモ | 【実装済】 |
 | `schema_version` | 文字列(255) | 取ったときのデータ構造の版 | 【実装済】 |
 | `object_count` | 正の整数 | 含まれるデータの件数 | 【実装済】 |
@@ -687,6 +690,69 @@ erDiagram
 | `created_at` | 日時 | 並びは新しい順 | 【実装済】 |
 
 中身と復元の方法は 15章。
+
+- 【実装済】`auto_before_day_addition` は、当日の追加に加えて、当日の移す・入れ替えるの前にも取る（2026-12-11 から。`iscony/core/services/day_addition.py:348-350`）。当日の追加の取り消しの前には取らない。
+- 【実装済】`auto_before_day_change_session` は、当日の変更を始めるときに取る（2026-12-14 から。`iscony/core/services/day_change_session.py:28-35`）。「すべて取りやめる」は、このバックアップに戻す。
+
+### DayChangeSession（当日の変更中、`:3283`）
+
+大会の「当日の変更中」（05_league.md 5.9）の1回ごとに1行を残します（2026-12-14、マイグレーション `0080`）。終わっていない行（`ended_at` が空）があれば、その大会は変更中です。
+
+| 項目 | 型 | 説明 | 状態 |
+|---|---|---|---|
+| `tournament` | → Tournament（CASCADE） | | 【実装済】 |
+| `started_at` / `started_by` | 日時（作成時に自動） / → User（SET_NULL）・null可 | 始めた時刻・人 | 【実装済】 |
+| `start_backup` | → TournamentBackup（SET_NULL）・null可 | 始めたときに取ったバックアップ。「すべて取りやめる」はここへ戻す | 【実装済】 |
+| `ended_at` / `ended_by` | 日時・null可 / → User（SET_NULL）・null可 | 終えた・取りやめた時刻と人 | 【実装済】 |
+| `outcome` | 選択（`""` 変更中 / finished 終えた / rolled_back 取りやめた） | 結果 | 【実装済】 |
+
+- 【実装済】1つの大会に、終わっていない行は1つまで（`ended_at` が空の行の部分一意制約 `unique_active_day_change_session`）。
+- 【実装済】大会のバックアップに **含めない**（OperationSnapshot・TournamentBackup と同じ扱い。`iscony/core/services/backups.py:73`, `:144`, `:207`, `:341`）。バックアップに戻しても消えず、取りやめた記録として残る。バックアップの中にこのモデルの行があれば、壊れたバックアップとして断る。
+- 【実装済】DayChangeRecord からこの行への参照は持たない（バックアップの戻し先で参照先がなくなるのを避けるため。`docs/design_day_change_session.md`「5. 記録」）。どの回の記録かは、時刻（`created_at` が `started_at` 以降）で決める（`iscony/core/views/day_change_session.py:49-52`）。
+
+### DayChangeRecord ほか（当日の変更の記録、`:3305` / `:3315` / `:3331` / `:3347`）
+
+当日の追加・取り消し・移す・入れ替える（05_league.md 5.9）と、組み合わせの確定・解除のたびに、1件の記録と、その中身の行を残します（2026-12-11、マイグレーション `0079`。確定・解除とトーナメントの追加・取り消しは 2026-12-14、`0080`・`0081`）。中身は、操作した時点の文字（番号・名前・リーグ名・試合キー・進行表の位置）で写して持ちます。後で組や試合が消えても、記録は読めます。
+
+```mermaid
+erDiagram
+    Stage ||--o{ DayChangeRecord : "day_changes（CASCADE）"
+    DayChangeRecord ||--o{ DayChangeEntry : "entries"
+    DayChangeRecord ||--o{ DayChangeDiscardedMatch : "discarded_matches"
+    DayChangeRecord ||--o{ DayChangeNewMatch : "new_matches"
+    LeagueEntry |o--o{ DayChangeEntry : "SET_NULL"
+    RoundRobinMatch |o--o{ DayChangeNewMatch : "SET_NULL"
+    TournamentMatch |o--o{ DayChangeNewMatch : "SET_NULL"
+```
+
+| モデル | 項目 | 型 | 説明 | 状態 |
+|---|---|---|---|---|
+| DayChangeRecord | `stage` | → Stage（CASCADE、`day_changes`） | 対象の Stage | 【実装済】 |
+| | `action` | 選択（add / cancel / move / swap / confirm / release） | 追加・取り消し・移動・入れ替え・確定・解除 | 【実装済】 |
+| | `created_at` | 日時 | いつ。誰がしたかは持たない | 【実装済】 |
+| | `summary` | テキスト | 「5番 山田・佐藤 を A → B」のような説明 | 【実装済】 |
+| DayChangeEntry | `record` | → DayChangeRecord（CASCADE、`entries`） | | 【実装済】 |
+| | `entry` | → LeagueEntry（SET_NULL）・null可 | 対象の枠。取り消しで枠を消すと null。トーナメントの記録では使わない（null） | 【実装済】 |
+| | `pair_code` / `pair_name` | 文字列(20) / 文字列(1000) | その時点の番号・名前 | 【実装済】 |
+| | `from_group` / `to_group` | → Group（SET_NULL）・null可 | 移動元・移動先。追加では移動元が、取り消しでは移動先が null。トーナメントの記録では使わない | 【実装済】 |
+| | `from_group_name` / `to_group_name` | 文字列(1000) | その時点のリーグ名。トーナメントでは表の名前（追加は `to_group_name`、取り消しは `from_group_name`） | 【実装済】 |
+| | `display_order` | 正の整数 | 並び順 | 【実装済】 |
+| DayChangeDiscardedMatch | `record` | → DayChangeRecord（CASCADE、`discarded_matches`） | 消した試合（捨てるスコアシート） | 【実装済】 |
+| | `schedule_block_name` / `court_name` / `order` | 文字列(1000) / 文字列(1000) / 整数・null可 | 消す前の日程・コート・試合目。進行表に置いていなければ空と null | 【実装済】 |
+| | `match_key` | 文字列(20) | 消した試合のキー | 【実装済】 |
+| | `pair1_code` / `pair1_name` / `pair2_code` / `pair2_name` | 文字列 | 両側の番号・名前 | 【実装済】 |
+| | `display_order` | 正の整数 | 並び順 | 【実装済】 |
+| DayChangeNewMatch | `record` | → DayChangeRecord（CASCADE、`new_matches`） | 新しくできた試合 | 【実装済】 |
+| | `round_robin_match` | → RoundRobinMatch（SET_NULL）・null可 | その試合（リーグ） | 【実装済】 |
+| | `tournament_match` | → TournamentMatch（SET_NULL）・null可 | その試合（トーナメント。2026-12-14、`0081`） | 【実装済】 |
+| | `match_key` / `pair1_code` / `pair1_name` / `pair2_code` / `pair2_name` | 文字列 | その時点のキー・両側の番号と名前 | 【実装済】 |
+| | `filled_by_retirement` | 真偽 | リタイアの不戦で埋めたか | 【実装済】 |
+| | `display_order` | 正の整数 | 並び順 | 【実装済】 |
+
+- 【実装済】DayChangeEntry・DayChangeDiscardedMatch・DayChangeNewMatch の並びは `display_order`, `pk`。DayChangeRecord には並び順の既定が無く、画面で新しい順に並べる。
+- 【実装済】追加・取り消し・移動・入れ替えの記録が1件でもある Stage は、組み合わせ確定を解除できない。確定・解除の記録は数えない（`stage_has_day_changes`、`iscony/core/services/day_addition.py:186-187`。05_league.md 5.9、8章）。
+- 【実装済】確定・解除の記録は、中身の行を持たない（`summary` だけ）。
+- 【実装済】大会のバックアップに含まれる（`iscony/core/services/backups.py:42-45`, `:275`）。
 
 ## 2.8 削除の連鎖（on_delete）
 
@@ -706,6 +772,10 @@ erDiagram
 | Schedule（移動先の行） | その行の抜け殻 | `Schedule.ghost_of`（CASCADE） |
 | Court / ScheduleBlock | そこに置いた進行表の行、移動・差し替え履歴 | 各 FK（CASCADE） |
 | Tournament | 下のすべてと、スナップショット。バックアップは残る | `TournamentBackup.tournament`（SET_NULL） |
+| Stage（当日の変更の記録） | その Stage の当日の変更の記録と、その中身 | `DayChangeRecord.stage`、各行の `record`（CASCADE） |
+| LeagueEntry / Group / RoundRobinMatch / TournamentMatch（記録から見て） | 記録は残り、参照だけ外れる（文字で写してあるので読める） | `DayChangeEntry.entry` / `from_group` / `to_group`、`DayChangeNewMatch.round_robin_match` / `tournament_match`（SET_NULL） |
+| Tournament（当日の変更中） | その大会の当日の変更中の行 | `DayChangeSession.tournament`（CASCADE） |
+| TournamentBackup（当日の変更中から見て） | 行は残り、始めたときのバックアップへの参照だけ外れる | `DayChangeSession.start_backup`（SET_NULL） |
 
 - 【推測】Stage を消したときに後の Stage まで消すのは、進出元を失った後の Stage が中途半端に残らないようにするため。根拠: `advancement_source_stage` を CASCADE にしている。画面での確認方法（削除の影響を見せる）は 8章で書く。
 - 【実装済】アプリの大会削除（`delete_tournament`、`iscony/core/services/operations.py:4189-4195`）は、削除の前に自動でバックアップを取る（`kind=auto_before_delete`）。これは削除の処理の中で行っていて、モデルや Django 管理画面には同じ仕組みが無い。**Django 管理画面から大会を消すとバックアップは取られない**。→ [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)。詳細は 15章。
