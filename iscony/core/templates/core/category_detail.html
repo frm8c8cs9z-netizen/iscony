@@ -27,20 +27,6 @@
     （大会デフォルト）
 </p>
 
-<p>
-
-    <a href="{% url 'calculate_category_ranking' category.id %}">
-        順位計算
-    </a>
-
-</p>
-<p>
-
-    <a href="{% url 'generate_group_matches' category.id %}">
-        リーグ戦生成
-    </a>
-
-</p>
 {% for data in group_data %}
 
 <div class="group-box" id="group-{{ data.group.id }}">
@@ -60,47 +46,7 @@
 
         {% include "core/_round_robin_extra_matches.html" with extra_matches=data.extra_matches title="追加試合" link_kind="input" input_url_name="input_match_score" next_url=data.group_score_link_next_url group_id=data.group.id table_border=True %}
 
-        {% if data.replacement_histories %}
-            <h4>進行枠の差し替え</h4>
-            <table>
-                <tr>
-                    <th>進行位置</th>
-                    <th>元の試合</th>
-                    <th>追加試合</th>
-                    <th>操作</th>
-                </tr>
-                {% for history in data.replacement_histories %}
-                    <tr>
-                        <td>
-                            {{ history.original_schedule_block.name }} /
-                            {{ history.original_court.name }} /
-                            第{{ history.original_order }}試合
-                        </td>
-                        <td>
-                            {{ history.original_match.pair1.pair_code }}
-                            vs
-                            {{ history.original_match.pair2.pair_code }}
-                        </td>
-                        <td>
-                            {{ history.replacement_match.pair1.pair_code }}
-                            vs
-                            {{ history.replacement_match.pair2.pair_code }}
-                        </td>
-                        <td>
-                            <form method="post" action="{% url 'undo_extra_match_replacement' history.id %}">
-                                {% csrf_token %}
-                                <button
-                                    type="submit"
-                                    onclick="return confirm('追加試合を削除して、元の進行枠へ戻しますか？');"
-                                >
-                                    差し替えを取り消す
-                                </button>
-                            </form>
-                        </td>
-                    </tr>
-                {% endfor %}
-            </table>
-        {% endif %}
+        {% include "core/_schedule_replacement_histories.html" with histories=data.replacement_histories next_url="" %}
 
         <p>
             <a href="{% url 'edit_group_ranking' data.group.id %}">

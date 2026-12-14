@@ -37930,6 +37930,76 @@ class ExtraRoundRobinMatchEditTests(TestCase):
             original_finished=True,
         )
 
+    def test_stage_overview_shows_replacement_history_with_return_url(self):
+        history = self.history(self.schedule(self.extra))
+        next_url = reverse("category_stage_overview", args=[self.category.pk]) + f"#group-{self.group.pk}"
+        response = self.client.get(next_url.split("#")[0])
+
+        self.assertContains(response, "<h4>進行枠の差し替え</h4>", html=True)
+        for heading in ("進行位置", "元の試合", "追加試合", "操作"):
+            self.assertContains(response, f"<th>{heading}</th>", html=True)
+        self.assertContains(response, "差し替えを取り消す")
+        self.assertContains(response, f'action="{reverse("undo_extra_match_replacement", args=[history.pk])}"')
+        self.assertContains(response, f'<input type="hidden" name="next" value="{next_url}">', html=True)
+        self.assertContains(response, "追加試合を削除して、元の進行枠へ戻しますか？")
+
+        detail = self.client.get(reverse("category_detail", args=[self.category.pk]))
+        self.assertContains(detail, "進行枠の差し替え")
+        self.assertContains(detail, "差し替えを取り消す")
+        self.assertNotContains(detail, 'name="next"')
+
+        public = self.client.get(reverse("public_category_results_id_token", kwargs={
+            "public_token": self.tournament.public_token, "category_id": self.category.pk,
+        }))
+        self.assertEqual(public.status_code, 200)
+        self.assertNotContains(public, "進行枠の差し替え")
+        self.assertNotContains(public, "差し替えを取り消す")
+
+    def test_stage_overview_hides_replacement_history_when_absent(self):
+        response = self.client.get(reverse("category_stage_overview", args=[self.category.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "進行枠の差し替え")
+        self.assertNotContains(response, "差し替えを取り消す")
+        self.assertNotContains(response, 'name="next"')
+
+    def test_stage_overview_hides_replacement_history_for_other_group(self):
+        self.history(self.schedule(self.extra))
+        other = Group.objects.create(category=self.category, stage=self.stage, name="B")
+        response = self.client.get(reverse("category_stage_overview", args=[self.category.pk]))
+        self.assertContains(response, f'id="group-{other.pk}"')
+        self.assertContains(response, "<h4>進行枠の差し替え</h4>", count=1, html=True)
+        self.assertContains(response, "差し替えを取り消す", count=1)
+
+    def _assert_undo_replacement_redirect(self, *, data=None, query="", expected=None):
+        schedule = self.schedule(self.extra)
+        history = self.history(schedule)
+        extra_id = self.extra.pk
+        url = reverse("undo_extra_match_replacement", args=[history.pk]) + query
+        response = self.client.post(url, data or {})
+        self.assertRedirects(response, expected or self.back, fetch_redirect_response=False)
+        schedule.refresh_from_db()
+        history.refresh_from_db()
+        self.assertEqual(schedule.round_robin_match, self.base)
+        self.assertTrue(schedule.called)
+        self.assertTrue(schedule.started)
+        self.assertTrue(schedule.finished)
+        self.assertIsNotNone(history.reverted_at)
+        self.assertFalse(RoundRobinMatch.objects.filter(pk=extra_id).exists())
+
+    def test_undo_replacement_returns_to_posted_stage_overview(self):
+        next_url = reverse("category_stage_overview", args=[self.category.pk]) + f"#group-{self.group.pk}"
+        self._assert_undo_replacement_redirect(data={"next": next_url}, expected=next_url)
+
+    def test_undo_replacement_returns_to_get_stage_overview(self):
+        next_url = reverse("category_stage_overview", args=[self.category.pk]) + f"#group-{self.group.pk}"
+        self._assert_undo_replacement_redirect(query="?" + urlencode({"next": next_url}), expected=next_url)
+
+    def test_undo_replacement_without_next_returns_to_category_detail(self):
+        self._assert_undo_replacement_redirect()
+
+    def test_undo_replacement_rejects_external_posted_next(self):
+        self._assert_undo_replacement_redirect(data={"next": "//example.com/"})
+
     def test_note_preserves_manual_ranks_and_toggle_recalculates_wins(self):
         self.finish(self.base)
         self.finish(self.extra)

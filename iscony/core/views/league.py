@@ -6,8 +6,6 @@ LeagueEntry モデルは当面「リーグ枠/LeagueEntry」として扱って�
 表示・検索・リタイア処理もここに集約する。
 """
 
-from itertools import combinations
-
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -627,44 +625,6 @@ def category_detail(request, category_id):
 
 
 
-def generate_group_matches(request, category_id):
-    """
-    カテゴリ内の各リーグについて総当たり試合を生成する。
-
-    CSV取込でも自動生成するが、画面から生成したい場合の入口。
-    """
-
-    category = get_object_or_404(
-        Category,
-        id=category_id
-    )
-
-    groups = Group.objects.filter(
-        category=category
-    )
-
-    for group in groups:
-
-        pairs = list(
-            LeagueEntry.objects.filter(group=group)
-        )
-
-        for pair1, pair2 in combinations(
-            pairs,
-            2
-        ):
-            RoundRobinMatch.objects.get_or_create(
-                group=group,
-                pair1=pair1,
-                pair2=pair2,
-            )
-
-    return redirect(
-        "category_detail",
-        category_id=category.id
-    )
-
-
 def add_extra_round_robin_match(request, group_id):
     """同じGroup内の2枠に追加対戦を作り、必要なら進行へ挿入する。"""
 
@@ -867,6 +827,11 @@ def undo_extra_match_replacement(request, history_id):
         else:
             messages.success(request, "追加対戦の差し替えを取り消しました。")
 
+    # 他画面と同じく GET next を優先し、部品の hidden next も受け付ける。
+    next_url = safe_next_url(request) or request.POST.get("next", "")
+    if next_url.startswith("/") and not next_url.startswith("//"):
+        return redirect(next_url)
+
     return redirect(
         f"{reverse('category_detail', kwargs={'category_id': category_id})}"
         f"#group-{group_id}"
@@ -1018,34 +983,6 @@ def input_match_score(request, match_id):
         winning_games=match.winning_games(),
         mode="round_robin",
         back_url=back_url,
-    )
-
-
-def calculate_category_ranking(request, category_id):
-    """
-    カテゴリ内の全リーグについて勝敗数などの順位情報を再計算する。
-
-    同率時の最終順位は運営判断なので、ここでは補助情報の更新に留める。
-    """
-
-    category = get_object_or_404(
-        Category,
-        id=category_id
-    )
-
-    groups = Group.objects.filter(
-        category=category
-    )
-
-    for group in groups:
-        update_group_ranking(
-            group,
-            reset_rank=False
-        )
-
-    return redirect(
-        "category_detail",
-        category_id=category.id
     )
 
 

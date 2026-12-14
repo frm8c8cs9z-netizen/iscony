@@ -256,12 +256,6 @@ urlpatterns = [
     # =====================================================
 
     path(
-        'category/<int:category_id>/generate-matches/',
-        league.generate_group_matches,
-        name='generate_group_matches'
-    ),
-
-    path(
         'group/<int:group_id>/extra-match/',
         league.add_extra_round_robin_match,
         name='add_extra_round_robin_match'
@@ -295,11 +289,6 @@ urlpatterns = [
         "match/<int:match_id>/score/",
         league.input_match_score,
         name="input_match_score",
-    ),
-    path(
-        "category/<int:category_id>/ranking/",
-        league.calculate_category_ranking,
-        name="calculate_category_ranking",
     ),
     
     path(
