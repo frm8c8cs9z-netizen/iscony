@@ -92,7 +92,7 @@ def schedule_import_lock_reason(schedule):
     return ""
 
 
-def clone_tournament_without_results(source, *, name, code):
+def clone_tournament_without_results(source, *, name, code, owner=None):
     """大会構成を複製し、結果・進行状態は未入力へ戻す。"""
 
     if not isinstance(source, Tournament):
@@ -129,6 +129,7 @@ def clone_tournament_without_results(source, *, name, code):
 
     with transaction.atomic():
         clone = Tournament.objects.create(
+            owner=owner,
             name=name,
             code=code,
             start_date=source.start_date,

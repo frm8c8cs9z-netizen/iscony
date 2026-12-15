@@ -3,13 +3,13 @@
 from django.conf import settings
 from django.contrib.auth.middleware import LoginRequiredMiddleware
 from django.core.exceptions import ObjectDoesNotExist
-from django.http import JsonResponse
-from django.shortcuts import render
+from django.http import Http404, JsonResponse
+from django.shortcuts import redirect, render
 from django.urls import Resolver404, resolve
 from django.utils.deprecation import MiddlewareMixin
 
 from .models import (Category, Court, Group, LeagueEntry, OperationSnapshot, RoundRobinMatch,
-                     Schedule, ScheduleReplacementHistory, Stage, Tournament, TournamentBackup, TournamentEntry)
+                     Schedule, ScheduleReplacementHistory, Stage, Tournament, TournamentBackup, TournamentEntry, UserAccountState)
 from .selectors.tournament_leg_numbers import leg_number_display_request
 from .services.day_change_session import active_session
 
@@ -82,6 +82,7 @@ TOURNAMENT_URL_LOOKUPS = {
 
 TOURNAMENT_UNRELATED_URLS = frozenset({
     "login", "logout", "tournament_list", "tournament_backup_import",
+    "password_change", "password_change_done",
 })
 DAY_CHANGE_ALLOWED_URLS = frozenset({
     "day_addition_edit", "day_addition_change_confirm",
@@ -139,3 +140,54 @@ class DayChangeSessionMiddleware(MiddlewareMixin):
             return JsonResponse({"success": False, "error": DAY_CHANGE_BLOCKED_MESSAGE}, status=423)
         return render(request, "core/day_change_blocked.html",
                       {"tournament": tournament, "error": DAY_CHANGE_BLOCKED_MESSAGE}, status=423)
+
+
+PASSWORD_CHANGE_ALLOWED_URLS = frozenset({"password_change", "password_change_done", "logout"})
+
+
+class InitialPasswordChangeMiddleware(MiddlewareMixin):
+    def process_request(self, request):
+        # process_request also covers admin URLs and unresolved paths.
+        if not request.user.is_authenticated:
+            return None
+        static_url = settings.STATIC_URL
+        if static_url and request.path_info.startswith("/" + static_url.lstrip("/")):
+            return None
+        if not UserAccountState.objects.filter(user=request.user, must_change_password=True).exists():
+            return None
+        try:
+            match = resolve(request.path_info)
+        except Resolver404:
+            match = None
+        if match and (
+            (not match.namespace and match.url_name in PASSWORD_CHANGE_ALLOWED_URLS)
+            or match.view_name == "admin:logout"
+        ):
+            return None
+        return redirect("password_change")
+
+
+class TournamentAccessMiddleware(MiddlewareMixin):
+    def process_view(self, request, view_func, view_args, view_kwargs):
+        if not settings.ISCONY_TOURNAMENT_ACCESS_CHECK:
+            return None
+        if request.user.is_superuser:
+            return None
+        match = request.resolver_match
+        name = match.url_name or ""
+        if (request.path_info.startswith("/isconyadm/")
+                or name.startswith("public_") or "public_token" in view_kwargs
+                or name in TOURNAMENT_UNRELATED_URLS):
+            return None
+        if not request.user.is_authenticated:
+            raise Http404
+        if name == "tournament_backup_revive":
+            if not TournamentBackup.objects.filter(
+                pk=view_kwargs.get("backup_id"), owner=request.user,
+            ).exists():
+                raise Http404
+            return None
+        tournament = resolve_request_tournament(name, view_kwargs)
+        if tournament is None or tournament.owner_id != request.user.pk:
+            raise Http404
+        return None

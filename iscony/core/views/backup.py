@@ -118,7 +118,7 @@ def tournament_backup_revive(request, backup_id):
     backup = get_object_or_404(TournamentBackup, pk=backup_id, tournament__isnull=True)
     if request.method == "POST":
         try:
-            result = revive_tournament_from_backup(backup)
+            result = revive_tournament_from_backup(backup, owner=request.user if request.user.is_authenticated else None)
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             return redirect("tournament_backup_revive", backup_id=backup.pk)
@@ -151,7 +151,7 @@ def tournament_backup_import(request):
         messages.error(request, "バックアップファイルを選択してください。")
         return redirect("tournament_list")
     try:
-        backup = import_backup_file(uploaded)
+        backup = import_backup_file(uploaded, owner=request.user if request.user.is_authenticated else None)
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
         return redirect("tournament_list")

@@ -5,11 +5,11 @@
 
 - 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:593`）は、このファイルの行番号です。
 - 項目の一覧は、Django のモデル定義（`_meta`）から取り出して確認しました（DB には接続していません）。
-- マイグレーションは `0001`〜`0083` の83本（2026-12-15。0083 は `Tournament.score_sheet_print_match_key` の追加。`iscony/core/migrations/`）。
+- マイグレーションは `0001`〜`0084` の84本（2026-12-15。0084 は大会・バックアップの所有者、初回パスワード変更の状態、既存データへの所有者投入。`iscony/core/migrations/`）。
 
 ## 2.1 全体像
 
-【実装済】モデルは30個（2026-12-11 に当日の変更の記録の4つ、2026-12-14 に当日の変更中の `DayChangeSession` を足した）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
+【実装済】モデルは31個（2026-12-15 に `UserAccountState` を追加）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
 
 大きく次の7つの領域に分かれます。
 
@@ -20,6 +20,7 @@
 | トーナメント | TournamentBracket, TournamentEntry, TournamentMatch, TournamentMatchLeg | 2.4 |
 | 進出元 | AdvancementSource | 2.5 |
 | 日程 | Court, ScheduleBlock, Schedule, ScheduleMoveHistory, ScheduleReplacementHistory | 2.6 |
+| 利用者の状態 | UserAccountState | 2.7 |
 | 運用（復元） | OperationSnapshot, TournamentBackup | 2.7 |
 | 当日の変更の記録 | DayChangeSession, DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch | 2.7 |
 
@@ -27,6 +28,9 @@
 
 ```mermaid
 erDiagram
+    User |o--o{ Tournament : "所有 PROTECT"
+    User |o--o{ TournamentBackup : "所有 PROTECT"
+    User ||--o| UserAccountState : "初回パスワード変更 CASCADE"
     Tournament ||--o{ Category : "カテゴリ"
     Tournament ||--o{ Court : "コート"
     Tournament ||--o{ ScheduleBlock : "日程区分"
@@ -108,6 +112,7 @@ erDiagram
 
 | 項目 | 型 | 説明 | 状態 |
 |---|---|---|---|
+| `owner` | → User（PROTECT）・null/blank可 | 所有者1人。0084。逆参照 owned_tournaments | 【実装済】 |
 | `code` | 文字列(20)・一意 | 大会コード。URL に使う。保存時に英大文字にする（`:356-362`） | 【実装済】 |
 | `name` | 文字列(100) | 大会名 | 【実装済】 |
 | `start_date` | 日付・空可 | 開始日 | 【実装済】 |
@@ -623,7 +628,7 @@ erDiagram
 | `ghost` | → Schedule（SET_NULL）・null可 | 元の位置に残した抜け殻 | 【実装済】 |
 | `from_schedule_block` / `from_court` / `from_order` | → 各モデル（CASCADE） / 整数 | 移動元 | 【実装済】 |
 | `to_schedule_block` / `to_court` / `to_order` | → 各モデル（CASCADE） / 整数 | 移動先 | 【実装済】 |
-| `created_at` / `created_by` | 日時 / → User（SET_NULL） | いつ・誰が。`created_by` はユーザーを参照する唯一の項目 | 【実装済】 |
+| `created_at` / `created_by` | 日時 / → User（SET_NULL） | いつ・誰が。大会の所有者とは別に操作者を記録する | 【実装済】 |
 | `reverted_at` | 日時・null可 | 取り消した日時 | 【実装済】 |
 
 並びは新しい順（`-created_at`, `-id`）。
@@ -678,10 +683,20 @@ erDiagram
 - 【実装済】`clean()`（`:3212`）: 範囲に合った対象（カテゴリ / 日程区分）が必要。
 - 【実装済】大会を消すとスナップショットも消える（CASCADE）。中身と復元の方法は 15章。
 
-### TournamentBackup（バックアップ、`:3237`）
+### 所有者と初回パスワード変更（0084）
+
+- `Tournament.owner` と `TournamentBackup.owner`: AUTH_USER_MODEL への ForeignKey、null/blank 許可、on_delete=PROTECT、表示名「所有者」。逆参照は `owned_tournaments` / `owned_tournament_backups`。大会・バックアップを持つアカウントは管理画面から削除できない。
+- `UserAccountState.user`: AUTH_USER_MODEL への OneToOneField、on_delete=CASCADE。`must_change_password`: BooleanField、既定 False。行がなければ変更を要求しない。
+- 0084 の `seed_tournament_owners` は apps.get_model とマイグレーションの DB alias を使用。isconyadm がなければ active/staff/superuser、初期パスワード P@ssw0rd（ハッシュ）、変更必須の状態行を作る。既存ユーザーのパスワード・権限・状態は変えない。owner が空の大会・バックアップだけを割り当て、reverse は noop。
+- 複製・管理画面での大会新規作成は操作した人を owner にする（管理画面では指定可能）。バックアップ作成は大会の owner、取り込みは取り込んだ人。復活はバックアップの owner（なければ操作した人）。
+- バックアップの Tournament の fields から owner を除き、payload に指定されても無視する。復元は現在の owner を維持。大会スナップショットも owner を保存・復元しない。
+- 根拠: `core/models.py` の各モデル、`core/migrations/0084_tournament_ownership.py`、`core/services/backups.py`、`operations.py` の `clone_tournament_without_results`。
+
+### TournamentBackup（バックアップ、`core/models.py` の同名モデル）
 
 | 項目 | 型 | 説明 | 状態 |
 |---|---|---|---|
+| `owner` | → User（PROTECT）・null/blank可 | バックアップの所有者。逆参照 owned_tournament_backups | 【実装済】 |
 | `tournament` | → Tournament（**SET_NULL**、`backups`）・null可 | 大会を消してもバックアップは残る | 【実装済】 |
 | `tournament_code` / `tournament_name` | 文字列 | 大会を消した後も分かるように写しておく | 【実装済】 |
 | `kind` | 選択（**manual** / auto_before_delete / auto_before_restore / auto_before_day_addition / auto_before_day_change_session） | 手動か、どの操作の前の自動か。画面の名前は「手動」「削除前自動」「復元前自動」「当日追加前自動」「当日の変更開始前自動」 | 【実装済】 |
@@ -857,7 +872,7 @@ erDiagram
 | 予定 | 状態 | データモデルへの影響 | 出典 |
 |---|---|---|---|
 | 他の競技への拡張 | 【未実装】 | スコアの持ち方（ゲーム数 / セット / 得点）、1組の人数、勝敗の決め方を競技ごとに選べる構造にする。今の `pair1_games` / `match_games` / `player1_name` / `player2_name` が影響を受ける | open_questions.md Q1 の回答、[I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) |
-| 大会の個人所有・共同管理者・当日スタッフ | 【未実装】 | 大会と User の関係（所有者・共同管理者）、スタッフ用のパスコードなど。今は User を参照するのは `ScheduleMoveHistory.created_by` だけ | `docs/design_tournament_access.md`、Q2 の回答 |
+| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は3回目、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
 | 参加申し込み | 【未実装】 | Participant とは別の「申込」を持ち、Participant から申込を参照する | `docs/design_entry_system.md`, `docs/design_numbering.md` |
 | 団体戦（チーム・オーダー） | 【一部実装】 | できていること: 各対戦の勝者側（`*MatchLeg`）。足りないこと: チーム・所属・登録選手・オーダー表 | `docs/design_team_competition.md` |
 | 参加者の変更履歴 | 【未実装】 | 選手変更・所属変更の履歴と取り消し | `docs/participant_db_design.md` |

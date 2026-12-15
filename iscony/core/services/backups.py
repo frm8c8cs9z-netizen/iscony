@@ -103,9 +103,13 @@ def create_tournament_backup(
 ):
     objects = collect_tournament_objects(tournament)
     payload = serializers.serialize("python", objects)
+    for item in payload:
+        if item["model"] == "core.tournament":
+            item["fields"].pop("owner", None)
     payload = json.loads(json.dumps(payload, default=_json_default))
     return TournamentBackup.objects.create(
         tournament=tournament,
+        owner=tournament.owner,
         tournament_code=tournament.code,
         tournament_name=tournament.name,
         kind=kind,
@@ -127,11 +131,24 @@ def current_model_counts(tournament):
     ).items()))
 
 
+def _without_tournament_owner(payload):
+    """所有者はファイルでは移さない。元の JSON は変更しない。"""
+    clean = []
+    for item in payload:
+        if not isinstance(item, dict) or not isinstance(item.get("fields"), dict):
+            raise ValidationError("バックアップのデータが壊れています。")
+        if item.get("model") == "core.tournament":
+            item = dict(item, fields={k: v for k, v in item["fields"].items() if k != "owner"})
+        clean.append(item)
+    return clean
+
+
 def _deserialize_backup(backup, using, *, tournament_pk=None):
     """削除前に形式・対象大会・重複IDを確認する。"""
     if not isinstance(backup.payload, list):
         raise ValidationError("バックアップのデータが壊れています。")
-    objects = list(serializers.deserialize("python", backup.payload, using=using))
+    payload = _without_tournament_owner(backup.payload)
+    objects = list(serializers.deserialize("python", payload, using=using))
     _number_legacy_backup_entries(objects, backup.payload)
     _upgrade_legacy_champion_layouts(objects, backup.schema_version)
     keys = set()
@@ -174,6 +191,9 @@ def restore_tournament_backup(backup):
                     f" (バックアップ: {backup.schema_version} / 現在: {version})"
                 )
             objects, keys = _deserialize_backup(backup, using)
+            for item in objects:
+                if isinstance(item.object, Tournament):
+                    item.object.owner_id = tournament.owner_id
             current = collect_tournament_objects(tournament)
             current_keys = {(obj._meta.label_lower, obj.pk) for obj in current}
             # 別大会などに使われているIDを上書きしない。
@@ -277,6 +297,7 @@ def _compatible_schema_version(saved, current):
         "0081_daychangenewmatch_tournament_match",
         "0082_seed_score_sheet_templates",
         "0083_tournament_score_sheet_print_match_key",
+        "0084_tournament_ownership",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -340,7 +361,7 @@ def _validate_schema_version(version):
 def _validate_payload_models(payload):
     allowed = {
         model._meta.label_lower for model in apps.get_app_config("core").get_models()
-    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession"}
+    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession", "core.useraccountstate"}
     if not isinstance(payload, list) or any(
         not isinstance(item, dict) or not isinstance(item.get("model"), str)
         or item["model"] not in allowed
@@ -349,7 +370,7 @@ def _validate_payload_models(payload):
         raise ValidationError("大会のデータ以外が含まれているため読み込めません。")
 
 
-def revive_tournament_from_backup(backup):
+def revive_tournament_from_backup(backup, *, owner=None):
     using = router.db_for_write(Tournament)
     try:
         with transaction.atomic(using=using):
@@ -359,6 +380,9 @@ def revive_tournament_from_backup(backup):
             _validate_payload_models(backup.payload)
             pk, code, name = backup_tournament_identity(backup.payload)
             objects, keys = _deserialize_backup(backup, using, tournament_pk=pk)
+            for item in objects:
+                if isinstance(item.object, Tournament):
+                    item.object.owner_id = backup.owner_id or (owner.pk if owner else None)
             if Tournament.objects.using(using).filter(code=code).exists():
                 raise ValidationError(f"同じ大会コード({code})の大会が既にあります。")
             by_model = defaultdict(list)
@@ -385,7 +409,7 @@ def revive_tournament_from_backup(backup):
             if restored_keys != keys:
                 raise ValidationError("バックアップに大会外または不整合なデータが含まれています。")
             relinked = TournamentBackup.objects.using(using).filter(
-                tournament__isnull=True,
+                tournament__isnull=True, owner_id=backup.owner_id,
                 payload__contains=[{"model": "core.tournament", "pk": pk}],
             ).update(tournament=tournament)
             return {
@@ -400,7 +424,7 @@ def revive_tournament_from_backup(backup):
         ) from error
 
 
-def import_backup_file(uploaded_file):
+def import_backup_file(uploaded_file, *, owner=None):
     limit = 20 * 1024 * 1024
     if uploaded_file.size > limit:
         raise ValidationError("バックアップファイルは20MB以内にしてください。")
@@ -418,6 +442,7 @@ def import_backup_file(uploaded_file):
     _validate_schema_version(data.get("schema_version"))
     payload = data.get("objects")
     _validate_payload_models(payload)
+    payload = _without_tournament_owner(payload)
     pk, code, name = backup_tournament_identity(payload)
     # 表示用メタデータと実際の復元対象が異なるファイルを受け付けない。
     if data.get("tournament_code") != code or data.get("tournament_name") != name:
@@ -428,11 +453,14 @@ def import_backup_file(uploaded_file):
     except Exception as error:
         raise ValidationError("バックアップのデータが壊れています。") from error
     tournament = Tournament.objects.filter(pk=pk).first()
+    if tournament and owner and not owner.is_superuser and tournament.owner_id != owner.pk:
+        raise ValidationError("この大会のバックアップは取り込めません。")
     if tournament and tournament.code != code:
         raise ValidationError(
             f"このファイルの大会IDは、別の大会(コード: {tournament.code})で使われているため読み込めません。"
         )
     return TournamentBackup.objects.create(
+        owner=owner,
         tournament=tournament, tournament_code=code, tournament_name=name,
         schema_version=data["schema_version"], kind=TournamentBackup.KIND_MANUAL,
         label=f"ファイル読み込み: {data.get('label', '')}"[:200],

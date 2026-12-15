@@ -1,6 +1,7 @@
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeDoneView
 from django.urls import path
 
+from .views.account import InitialPasswordChangeView
 from .helpers.cache import public_view_cache
 from .views import (
     advancement,
@@ -20,6 +21,9 @@ from .views import (
 
 
 urlpatterns = [
+    path("password/change/", InitialPasswordChangeView.as_view(), name="password_change"),
+    path("password/change/done/", PasswordChangeDoneView.as_view(
+        template_name="registration/password_change_done.html"), name="password_change_done"),
     path("tournament/<str:code>/day-change-session/", day_change_session.detail, name="day_change_session_detail"),
     path("tournament/<str:code>/day-change-session/start/", day_change_session.start, name="day_change_session_start"),
     path("tournament/<str:code>/day-change-session/finish/", day_change_session.finish, name="day_change_session_finish"),

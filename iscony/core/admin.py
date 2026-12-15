@@ -2,10 +2,13 @@
 # core/admin.py
 
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin
 from .draw_confirmation_admin import DrawConfirmationAdminMixin
 
 from .models import (
     Tournament,
+    UserAccountState,
     Participant,
     Category,
     Stage,
@@ -69,11 +72,16 @@ class ScheduleReplacementHistoryAdmin(admin.ModelAdmin):
 # =========================================================
 @admin.register(Tournament)
 class TournamentAdmin(admin.ModelAdmin):
+    def save_model(self, request, obj, form, change):
+        if not change and obj.owner_id is None:
+            obj.owner = request.user
+        super().save_model(request, obj, form, change)
 
     list_display = (
         "name",
         "code",
         "public_token",
+        "owner",
         "start_date",
         "is_public",
         "default_league_entry_display_mode",
@@ -596,3 +604,16 @@ admin.site.register(ScoreSheetTemplate)
 @admin.register(Participant)
 class ParticipantAdmin(DrawConfirmationAdminMixin, admin.ModelAdmin):
     pass
+
+
+admin.site.unregister(get_user_model())
+
+
+@admin.register(get_user_model())
+class IsconyUserAdmin(UserAdmin):
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if not change:
+            UserAccountState.objects.update_or_create(
+                user=obj, defaults={"must_change_password": True},
+            )

@@ -31,7 +31,7 @@
 ```mermaid
 flowchart TD
     URL["core/urls.py<br/>URL と view の対応・公開画面のキャッシュ"]
-    MW["core/middleware.py<br/>ログイン必須・足番号の判定キャッシュ・当日の変更中の書き込み止め"]
+    MW["core/middleware.py<br/>初回パスワード変更・ログイン・所有者確認・足番号キャッシュ・当日の変更中の書き込み止め"]
     V["core/views/<br/>画面の処理"]
     F["core/form_defs/<br/>入力フォーム"]
     S["core/services/<br/>DB を更新する業務処理"]
@@ -140,7 +140,11 @@ sequenceDiagram
 
 ### ミドルウェア
 
-- 【実装済】ミドルウェアの順番は、Django 標準のもの（Security、Session、Common、Csrf、Authentication）のあとに `IsconyLoginRequiredMiddleware`、その後ろに Messages、`DayChangeSessionMiddleware`、XFrameOptions です（`config/settings.py:45-56`）。
+- 【実装済】順番は Security、Session、Common、Csrf、Authentication、`InitialPasswordChangeMiddleware`、`IsconyLoginRequiredMiddleware`、`TournamentAccessMiddleware`、Messages、`DayChangeSessionMiddleware`、XFrameOptions（`config/settings.py` の `MIDDLEWARE`）。
+- `InitialPasswordChangeMiddleware.process_request` は変更必須のログイン済みユーザーをパスワード変更へ移す。URL 未解決・管理画面・公開画面も対象。通すのは変更・完了・ログアウト・静的ファイルだけ。`core/views/account.py` の `InitialPasswordChangeView` は Django の PasswordChangeView を使い、変更成功時に印を外し、標準の update_session_auth_hash でログインを保つ。管理画面の `IsconyUserAdmin.save_model` が新規ユーザーに印を付ける。
+- `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。公開（public_ または public_token）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
+- それ以外は `resolve_request_tournament` で大会を引き、owner_id が本人と違う場合・大会を引けない場合は404。削除済みバックアップの復活だけは TournamentBackup.owner_id で確かめる。全 URL の分類は `core/test_tournament_ownership.py` の `TournamentURLClassificationTests` で検証する。
+- `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。
   - ログインしていないと、`LOGIN_URL`（`login`）へ飛ばします（`config/settings.py:146`）。
   - `@login_not_required` を付けた view は除外します。付いているのは、公開の大会トップ（`core/views/dashboard.py:161`）、公開進行表（`dashboard.py:1165`）、公開カテゴリ結果2つ（`core/views/stage.py:1968`, `:1981`）、それとログイン画面（Django の `LoginView`、`core/urls.py:47`）です。
@@ -212,6 +216,7 @@ sequenceDiagram
 |---|---|---|---|
 | `ENABLE_AUTO_OPERATION_SNAPSHOT` | `True` | 後続 Stage へ結果を反映する直前に、大会全体のスナップショットを自動で作る。増えすぎるなら `False` | 【実装済】`config/settings.py:136-138`、説明は `docs/settings.md`。動きは 7章・15章 |
 | `PUBLIC_VIEW_CACHE_SECONDS` | `5` | 公開画面のキャッシュ秒数。0 でキャッシュしない。負荷が高ければ 10 | 【実装済】`config/settings.py:140-142`, `core/helpers/cache.py:25`、説明は `docs/settings.md` |
+| `ISCONY_TOURNAMENT_ACCESS_CHECK` | `ISCONY_LOGIN_REQUIRED` と同じ | 大会の所有者確認。テストでは明示的に有効化 | 【実装済】`config/settings.py`、`TournamentAccessMiddleware` |
 | `ISCONY_LOGIN_REQUIRED` | `manage.py test` のとき偽、それ以外は真 | ミドルウェアでログインを求めるか。偽にしても、`@login_required` を個別に付けた view（進行表の印刷 `core/views/dashboard.py:395`、進行マップ `core/views/progress_map.py:19`, `:111`、本部コメントの保存 `core/views/hq_comment.py:12`）は、ログインを求めたまま | 【実装済】`config/settings.py:144-145`, `core/middleware.py:28-31` |
 | `ISCONY_ENVIRONMENT_LABEL` | `""`（空） | 環境の名前（例「検証環境」）。空でなければ、全画面（本部・ログイン・公開・進行マップ）の上に色付きの帯、画面のまわりに同じ色の枠、タブ名の頭に「[名前]」を出す。印刷では帯と枠を出さず、各ページの上の余白（`@page` の `@top-center`）に小さく名前を入れる。サーバ側で作る PDF（スコアシートなど）には出ない。2026-12-09 から | 【実装済】`config/settings.py:150-152`, `core/context_processors.py`, `core/templates/core/_environment_badge.html` |
 | `ISCONY_ENVIRONMENT_COLOR` | `"#c0392b"`（赤系） | 帯・枠・印刷の名前の色。`#` と16進3桁か6桁だけを受け付け、それ以外は既定の色にする | 【実装済】`core/context_processors.py` |
@@ -314,7 +319,7 @@ sequenceDiagram
 | 規模 | 1大会で 500 ペア程度（全カテゴリの合計） | 【推測】満たしている。ただし負荷の測定や負荷テストはリポジトリにない（根拠: 108 組を1つのブラケットで作った大会を、表示・印刷まで確かめている。`docs/design_irregular_tournament.md`） |
 | 同時に使う人数 | 本部 5 名程度。公開画面の閲覧者数は特に想定しない | 下の「同時操作」と「公開画面の負荷」 |
 | 端末 | PC が基本。結果入力と本部の作業はスマホ・タブレットでも | 【一部実装】01章「想定する規模と端末」と [I7](improvements.md#i7-スマホタブレット対応が画面ごとにばらばら) |
-| アカウント | 今は共有。将来は大会を個人所有にして共有不可（予定） | 【実装済】共有アカウントで使える（権限の区別なし）。【未実装】個人所有（16章・17章） |
+| アカウント | 個人アカウントで所有し、共有しない運用 | 【実装済】所有者・superuser の大会アクセス制御と初回パスワード変更（0084）。本部作業者は3回目 |
 
 ### 同時操作
 
@@ -330,7 +335,7 @@ sequenceDiagram
     - どちらも、確認と更新は同じ1回のリクエストの中で続けて行われるので、問題が起きるのは2つの送信が数ミリ秒の差で重なったときだけです。【推測】当日の運用で起きる確率は低い（根拠: 範囲移動は本部が事前準備で使う画面で、本部 5 名程度の運用）。
     - どの処理がどこまで守られているかは 8章で整理します。→ [I26](improvements.md#i26-行ロックとトランザクションの掛け方が処理ごとにまちまち)
 - 【実装済】画面を開いてから保存するまでの間に、ほかの人が同じデータを変えたかを確かめる仕組み（版番号や更新日時での比較）はありません。あとから保存した内容で上書きされます（根拠: モデルに版番号・更新日時の項目がない）。ただし、結果入力や進行の操作には、状態に応じたロック（組み合わせ確定、結果入力済みの Stage の変更禁止、進行表の再取込のロックなど）があります（8章・9章）。
-- 【実装済】試合移動の履歴（`ScheduleMoveHistory`）は、操作した人（`created_by`）を記録します。アカウントを共有しているので、実際の人までは分かりません（2章、16章）。
+- 【実装済】試合移動の履歴（`ScheduleMoveHistory`）は、操作した人（`created_by`）を記録します。個人アカウントで使う運用です。共有した過去の履歴では実際の人までは分かりません（2章、16章）。
 
 ### 公開画面の負荷
 
@@ -352,7 +357,7 @@ sequenceDiagram
 
 ## 3.8 To-Be（この章に関わる予定）
 
-- 【未実装】個人アカウントと大会の個人所有（予定）。権限・所有者を扱う層が必要になる。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
+- 【実装済】個人アカウントと大会の個人所有。初回パスワード変更と所有者確認のミドルウェアを追加（0084）。本部作業者の許可範囲は3回目。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
 - 【未実装】ほかの競技への拡張（[Q1](open_questions.md#q1-対象とする競技の範囲)）。採点の方式を差し替えられる構成が必要になる。→ [I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている)
 - 【未実装】`docs/view_helper_refactor_plan.md` の最終構成（views を画面の領域ごとに、services を業務ごとに分ける）。今の構成から少しずつ寄せている途中（3.2）。
 - 【未実装】配置の例を README などに置く（[I27](improvements.md#i27-配置の例がリポジトリにない)）。

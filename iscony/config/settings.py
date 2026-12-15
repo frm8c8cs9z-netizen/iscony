@@ -48,7 +48,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'core.middleware.InitialPasswordChangeMiddleware',
     'core.middleware.IsconyLoginRequiredMiddleware',
+    'core.middleware.TournamentAccessMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'core.middleware.DayChangeSessionMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
@@ -168,3 +170,7 @@ if not DEBUG and "STORAGES" not in globals():
             "BACKEND": "django.contrib.staticfiles.storage.ManifestStaticFilesStorage",
         },
     }
+
+# A deployment may explicitly override this independently of login enforcement.
+if "ISCONY_TOURNAMENT_ACCESS_CHECK" not in globals():
+    ISCONY_TOURNAMENT_ACCESS_CHECK = ISCONY_LOGIN_REQUIRED

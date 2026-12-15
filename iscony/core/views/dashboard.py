@@ -10,6 +10,7 @@ from urllib.parse import urlencode
 from collections import defaultdict
 
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_not_required, login_required
 from django.utils import timezone
@@ -119,15 +120,22 @@ def tournament_list(request):
     """管理側の大会一覧を表示する。"""
 
     tournaments = Tournament.objects.all().order_by("-start_date")
+    deleted_backups = TournamentBackup.objects.filter(tournament__isnull=True)
+    if request.user.is_authenticated and not request.user.is_superuser:
+        tournaments = tournaments.filter(owner=request.user)
+        deleted_backups = deleted_backups.filter(owner=request.user)
+    elif not request.user.is_authenticated:
+        # Anonymous access is retained only for the existing test opt-out.
+        if settings.ISCONY_TOURNAMENT_ACCESS_CHECK:
+            tournaments = tournaments.none()
+            deleted_backups = deleted_backups.none()
 
     return render(
         request,
         "core/tournament_list.html",
         {
             "tournaments": tournaments,
-            "deleted_backups": TournamentBackup.objects.filter(
-                tournament__isnull=True,
-            ).defer("payload").order_by("-created_at", "-pk"),
+            "deleted_backups": deleted_backups.defer("payload").order_by("-created_at", "-pk"),
         }
     )
 
@@ -1751,6 +1759,7 @@ def clone_tournament_view(request, code):
                     tournament,
                     name=form.cleaned_data["name"],
                     code=form.cleaned_data["code"],
+                    owner=request.user if request.user.is_authenticated else None,
                 )
             except ValidationError as error:
                 form.add_error(None, " ".join(error.messages))

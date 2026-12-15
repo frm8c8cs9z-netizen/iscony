@@ -38058,6 +38058,7 @@ class LoginRequiredTests(TestCase):
             username="weekend_operator", password="operator-test-password",
         )
         cls.tournament = Tournament.objects.create(
+            owner=cls.user,
             name="認証確認大会", code="LOGINTEST", is_public=True,
         )
         cls.category = Category.objects.create(tournament=cls.tournament, name="一般")

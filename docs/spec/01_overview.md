@@ -30,23 +30,24 @@
 
 ## 1.2 利用者と役割
 
-- 【推測】利用者は次の3種類に分かれる。コードには「本部」「結果入力係」という役割は無く、画面の構成（管理メニューと、ロゴ下の当日用メニューの分け方）と `AGENTS.md` の「結果入力係と、組み合わせやStageを変更できる係は分ける」から分けたもの。アプリの画面でコードが区別しているのは「ログインしている人」と「ログインしていない人（公開画面だけ見る）」の2種類だけ（Django 管理画面は別。下記）。
+- 【実装済】アプリは大会の所有者・superuser・一般閲覧者を区別する。本部作業者（パスコードで入る係）は3回目に実装する。共同管理者は置かない（将来変更の可能性あり）。
 
 | 利用者 | 主な作業 | 主に使う画面 | コード上の区別 |
 |---|---|---|---|
-| 本部（運営責任者・準備担当） | 大会・カテゴリ・Stage の準備、組み合わせ、進行表の作成、当日の進行管理、結果の確定 | 管理メニュー、Stage管理、日程区分の配置画面、進行表 | ログインユーザー |
-| 結果入力係 | スコアシートを受け取って結果を入力する | 試合選択、QR / キー検索、スコア入力 | ログインユーザー（本部と同じ） |
+| 大会の所有者 | 自分の大会の準備・運営・結果入力 | 管理メニュー・当日運営画面 | Tournament.owner とログインユーザーの一致 |
+| superuser | すべての大会の運営・所有者の指定 | 全大会・管理画面 | is_superuser |
+| 本部作業者（予定） | 許可されたメニューでの当日作業 | 3回目に実装 | 今回は未実装 |
 | 一般閲覧者（選手・保護者・観客） | 進行状況と結果を見る | 公開画面（大会トップ、進行表、カテゴリ別結果） | ログインしない |
 
 - 【実装済】公開画面とログイン画面以外は、すべてログインが必要（`iscony/core/middleware.py:17`）。ログインなしで開けるのは次のものだけ（詳細は [16_security.md](16_security.md)）。
   - 公開画面: `@login_not_required` が付いた4つの view
   - ログイン画面 `/login/`（`iscony/core/urls.py:47`。Django の `LoginView` 自体に `login_not_required` が付いている）
 - 【実装済】一般閲覧者が公開画面を見られるのは、大会が公開中（`Tournament.is_public=True`）のときだけ。公開トークンが正しくても、公開を止めている大会は表示しない（`iscony/core/views/dashboard.py:165-169`, `:1169-1173`, `iscony/core/views/stage.py:1989-1993`）。公開の停止・再開は大会設定画面で行う（`iscony/core/views/dashboard.py:1652-1653`, `iscony/core/templates/core/tournament_settings.html:282-297`）。
-- 【実装済】アプリの画面では、ログインした利用者のあいだに **権限の区別はない**。どのログインユーザーでも、どの大会のどの操作もできる。根拠: `iscony/core` の views・services に `has_perm` / `is_staff` / 大会ごとの所有者の確認が無い（`grep` で確認）。
+- 【実装済】大会は所有者と superuser だけが見て操作できる。他人の大会は URL の大会コード・番号の両方で404。GET・POSTとも確認し、大会を特定できない場合も404（`core/middleware.py` の `TournamentAccessMiddleware`）。大会一覧・削除済みバックアップ一覧も所有者で絞る。
 - 【実装済】Django 管理画面（`/isconyadm/`、`iscony/config/urls.py:22`）だけは Django 標準の権限が効く。入れるのはスタッフ権限（`is_staff`）のある有効なユーザーだけで、各モデルの追加・変更もユーザーごとのモデル権限で制限される（Django 標準の `AdminSite.has_permission` / `ModelAdmin` の権限確認）。大会の新規作成はここで行うため、大会を作れるのはスタッフ権限のあるユーザーに限られる。
-- 【未実装】主催者・共同管理者・当日スタッフ（パスコードで入る）という役割分け（出典: `docs/design_tournament_access.md`。12/19 の大会の反応を見てから着手する方針）。
-- 【実装済】アカウントを共有して使える。ユーザーごとに区別しているものは、試合の移動履歴の `ScheduleMoveHistory.created_by` の1か所だけ（`iscony/core/models.py:3092`）。運用上も、今はアカウントを共有している（[Q2](open_questions.md#q2-想定する運用規模と端末) の回答）。
-- 【未実装】大会を個人の所有にし、そのときはアカウントの共有をやめる（[Q2](open_questions.md#q2-想定する運用規模と端末) の回答。**まだ予定の段階**）。出典: `docs/design_tournament_access.md`。共有アカウントから個人アカウントに移るときの課題（今ある大会の所有者を誰にするか、履歴の記録者の扱い）は [16_security.md](16_security.md) で扱う。
+- 【未実装】本部作業者は3回目に実装。所有者1人・共同管理者なしと決定（`docs/design_tournament_access.md`）。
+- 【実装済】個人アカウントで大会を所有する。所有者には管理画面の権限を与えない運用。管理画面でのユーザー作成時に初回パスワード変更を必須にする。
+- 【実装済】0084 で所有者が空の大会・バックアップを isconyadm に割り当てる。同名ユーザーがなければ superuser として作成し、初回パスワード変更を強制する。変更まで管理画面を含め利用できない。既存の同名ユーザーの設定は変えない。
 
 ### 想定する規模と端末
 
@@ -208,7 +209,7 @@ flowchart TD
 | 1 Stage = 1競技方式。リーグとトーナメントを同じ Stage に混ぜない | 【一部実装】 | できていること: `Stage.stage_type` は league / tournament のどちらか一方（`models.py:491`）。アプリの Stage 追加画面は方式に応じてグループかブラケットの一方だけを作る（`views/stage.py:1058`）。足りないこと: モデルでは保証していない。`Group.stage` と `TournamentBracket.stage` は方式を問わずどの Stage も参照でき（`models.py:1086-1091`, `:1845-1850`）、Django 管理画面でも方式の一致を確かめていない（GroupAdmin `iscony/core/admin.py:164-180`、TournamentBracketAdmin `:407-435`、共通の確認 `iscony/core/draw_confirmation_admin.py:49-61`）。→ [I5](improvements.md#i5-stage-の方式とグループブラケットの対応をdbで保証していない) |
 | DB上の Stage は分け、運営の流れは画面の導線と表示順でつなぐ | 【実装済】 | Stage の順は `display_order`。カテゴリの Stage を並べて見せる画面 `category_stage_overview`（`iscony/core/urls.py:113`）。Stage 間のつながりは `Stage.advancement_source_stage` と `AdvancementSource` |
 | 管理メニューと当日運営の導線を分ける | 【実装済】 | ロゴ下の常設メニュー（試合選択・QR/キー検索・進行表）と、管理メニュー（運営ハブ / 構成管理 / 危険操作・初期化）（`base.html:2371-2377`, `maintenance_menu.html:30`, `:84`, `:193`） |
-| 結果入力係と、組み合わせや Stage を変更できる係を分ける | 【未実装】 | 権限の仕組みがない（1.2節）。出典: `docs/design_tournament_access.md`, `docs/manual_tournament_setup_flow.md` |
+| 結果入力係と、組み合わせや Stage を変更できる係を分ける | 【未実装】 | 本部作業者のメニュー別許可は3回目（1.2節）。出典: `docs/design_tournament_access.md`, `docs/manual_tournament_setup_flow.md` |
 | CSV は初期投入、画面編集は確認・微修正・当日対応 | 【一部実装】 | できていること: 参加者・Stage枠・進行表の CSV 取込と、画面での微修正・当日対応（選手変更、当日の追加・組み替え、試合の移動）。足りないこと: 画面だけで最初から作る流れ（1.3節） |
 | `Stage` は内部の概念で、運営者には前面に出しすぎない | 【一部実装】 | できていること: 公開画面のテンプレート（`templates/core/public*.html`）には Stage という言葉が出てこない（`grep` で確認）。足りないこと: 管理画面には「Stage管理」「Stage進行」など Stage という言葉がそのまま出ている（11章で詳しく書く） |
 | トーナメント表の片山表示と両山表示の違いを無理に潰さず、部品単位で共通化する | 【実装済】 | `iscony/core/rendering/` を部品（ジオメトリ、ラベル、テキストブロック、決勝、優勝者表示、分割）に分けている（13章） |
@@ -217,13 +218,13 @@ flowchart TD
 
 詳細と依存関係は [17_roadmap.md](17_roadmap.md) にまとめます。
 
-- 【未実装】大会ごとの所有者・共同管理者と、当日スタッフの役割（`docs/design_tournament_access.md`）
+- 【実装済】大会の所有者1人と superuser のアクセス制御。【未実装】本部作業者のメニュー別許可（3回目）。
 - 【未実装】オンラインでの参加申し込み（`docs/design_entry_system.md`）
 - 【一部実装】団体戦。詳細は [17_roadmap.md](17_roadmap.md) に書く。
   - できていること: カテゴリの星取スコアの設定（`scoring_mode` / `star_entry_mode`）と、星取スコアの検証・入力（`iscony/core/validators.py:58`, `iscony/core/views/tournament.py:249`）
   - 足りないこと: チーム・所属・オーダー表の管理（`docs/design_team_competition.md`）
 - 【未実装】他の競技への拡張（[Q1](open_questions.md#q1-対象とする競技の範囲) の回答で、拡張を前提にすることが決まった）。関連する記述: `TODO.md:148`（スコアシートの帳票を他競技にも流用できる設計にしたい）。対象とする競技・方式（セット制、得点制、シングルスなど）の範囲は 17章で整理する。
-- 【未実装】大会の個人所有と、アカウント共有の禁止（Q2 の回答。予定の段階）
+- 【実装済】大会の個人所有（0084）。個人アカウントを使い、共有しない運用とする。
 - 【一部実装】本部・結果入力の画面のスマホ・タブレット対応（1.2節「想定する規模と端末」を参照）
 - 【一部実装】画面だけで大会を作る流れ（`docs/manual_tournament_setup_flow.md`）。1.3節「大会の作成と、画面だけでの準備」と同じ範囲。
   - できていること: カテゴリ・Stage・参加者の追加画面と、枠への割り当て

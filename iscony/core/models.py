@@ -65,6 +65,10 @@ class ScoreSheetTemplate(models.Model):
 # 大会
 # =========================================================
 class Tournament(models.Model):
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="owned_tournaments", verbose_name="所有者",
+    )
 
     default_match_games = models.PositiveSmallIntegerField("基本ゲーム数", default=7)
     public_notice = models.TextField("一般向けのお知らせ", blank=True, default="")
@@ -3243,6 +3247,11 @@ class OperationSnapshot(models.Model):
 class TournamentBackup(models.Model):
     """大会に紐づく全データ(構造+結果)を丸ごと保存するバックアップ。"""
 
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="owned_tournament_backups", verbose_name="所有者",
+    )
+
     KIND_MANUAL = "manual"
     KIND_AUTO_BEFORE_DELETE = "auto_before_delete"
     KIND_AUTO_BEFORE_RESTORE = "auto_before_restore"
@@ -3364,3 +3373,8 @@ class DayChangeNewMatch(models.Model):
 
     class Meta:
         ordering = ["display_order", "pk"]
+
+
+class UserAccountState(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    must_change_password = models.BooleanField("パスワードの変更が必要", default=False)

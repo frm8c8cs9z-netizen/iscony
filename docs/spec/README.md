@@ -126,6 +126,8 @@
 
 ## 更新の記録
 
+- 2026-12-15 大会の所有者(Tournament.owner・TournamentBackup.owner、0084)、所有者と superuser 以外は 404、初回パスワード変更の強制、isconyadm をマイグレーションで作成 → 01_overview.md、02_data_model.md、03_architecture.md、improvements.md、open_questions.md
+
 仕様書を直したときは、ここに1行追記します（新しいものを上）。仕様書に関係しない変更でも、モデル・URL・画面・業務ロジックに触れたときは「仕様書の変更なし」と残します。
 
 - 2026-12-15 大会設定に「スコアシートにQRと検索キーを印字する」(score_sheet_print_match_key、既定オン、0083)を追加。外すとスコアシートのQRと検索キーを印字しない → 01章・02章・03章
