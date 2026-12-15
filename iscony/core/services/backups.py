@@ -276,6 +276,7 @@ def _compatible_schema_version(saved, current):
         "0080_day_change_session",
         "0081_daychangenewmatch_tournament_match",
         "0082_seed_score_sheet_templates",
+        "0083_tournament_score_sheet_print_match_key",
     ]
     return saved == current or (
         saved in compatible and current in compatible

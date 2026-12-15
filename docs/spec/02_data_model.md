@@ -5,7 +5,7 @@
 
 - 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:593`）は、このファイルの行番号です。
 - 項目の一覧は、Django のモデル定義（`_meta`）から取り出して確認しました（DB には接続していません）。
-- マイグレーションは `0001`〜`0081` の81本（2026-12-14、`2820ec8` 時点。`iscony/core/migrations/`）。
+- マイグレーションは `0001`〜`0083` の83本（2026-12-15。0083 は `Tournament.score_sheet_print_match_key` の追加。`iscony/core/migrations/`）。
 
 ## 2.1 全体像
 
@@ -119,6 +119,7 @@ erDiagram
 | `organization_display_mode` | 選択（formal / abbreviation） | 所属を正式名で出すか略称で出すか | 【実装済】 |
 | `score_sheet_template` | → ScoreSheetTemplate（SET_NULL） | 使うスコアシートの帳票 | 【実装済】 |
 | `score_sheet_print_match_code` | 真偽（既定 true） | スコアシートに試合コードを印刷するか | 【実装済】 |
+| `score_sheet_print_match_key` | 真偽（既定 true） | 大会設定「スコアシートにQRと検索キーを印字する」。外すと右上のQRコードと検索キーをまとめて印字しない（0083） | 【実装済】 |
 | `default_match_games` | 整数（既定7） | 基本ゲーム数。新しく作る試合（Stage 作成画面・Stage 枠 CSV・当日の追加で既存の試合が無いとき）のゲーム数。3〜9 の奇数（大会の設定画面で確かめる）。変えても作成済みの試合は変わらない。星取方式（団体戦）のカテゴリには使わず、対戦数3を既定にする（`iscony/core/services/match_defaults.py`）。2026-12-08 追加（マイグレーション 0077）。→ `docs/design_default_match_games.md` | 【実装済】 |
 | `public_notice` | 文字列（複数行、既定は空） | 一般向けのお知らせ（例「テスト運用中のシステムです。…必ず張り出しでご確認ください。」）。空でなければ、公開トップ・公開進行表・公開の結果画面の見出しの下に、赤系の注意書きとして出す（改行はそのまま。HTML は効かない。`iscony/core/templates/core/_public_notice.html`）。本部の画面と、専用の印刷画面・PDF には出さない（公開画面をブラウザで印刷すると出る。印刷で隠す指定は無い）。大会の設定画面で書く（前後の空白は取る）。複製で写し、バックアップに含む。2026-12-09 追加（マイグレーション 0078） | 【実装済】 |
 | `default_*`（17項目） | 選択・文字列 | 表示の既定値。下の表を参照 | 【実装済】（一部はレガシー） |

@@ -327,6 +327,7 @@ def build_tournament_snapshot_payload(tournament):
         "created_at": timezone.now().isoformat(),
         "categories": categories,
         "score_sheet_print_match_code": tournament.score_sheet_print_match_code,
+        "score_sheet_print_match_key": tournament.score_sheet_print_match_key,
         "schedule_ghosts": _serialize_schedule_records(Schedule.all_objects.filter(
             schedule_block__tournament=tournament, is_ghost=True,
         ).order_by("id")),
@@ -770,6 +771,7 @@ def restore_tournament_snapshot(snapshot):
                 _validate_category_day_addition(categories[category_payload["category_id"]], category_payload)
             Tournament.objects.filter(pk=snapshot.tournament_id).update(
                 score_sheet_print_match_code=payload.get("score_sheet_print_match_code", True),
+                score_sheet_print_match_key=payload.get("score_sheet_print_match_key", True),
             )
             ScheduleMoveHistory.objects.filter(tournament=snapshot.tournament).delete()
             Schedule.all_objects.filter(

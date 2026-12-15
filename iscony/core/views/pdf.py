@@ -183,6 +183,15 @@ def _match_key_qr_url(request, tournament_code, match_key):
     return normalize_match_key(match_key)
 
 
+def _score_sheet_match_key(request, tournament, match):
+    if not tournament.score_sheet_print_match_key:
+        return "", ""
+    return (
+        format_match_key_display(match.match_key),
+        _match_key_qr_url(request, tournament.code, match.match_key),
+    )
+
+
 def _scope_counts(schedules, total_matches, include_undecided=False):
     scheduled_count = schedules.count()
     printable_count = sum(
@@ -713,12 +722,7 @@ def _add_schedule_score_sheet_page(writer, schedule, settings_tuple, request, *,
     pair2_data = get_score_sheet_entry_data(
         match.pair2, tournament=tournament
     )
-    match_key = format_match_key_display(match.match_key)
-    qr_url = _match_key_qr_url(
-        request,
-        schedule.court.tournament.code,
-        match.match_key,
-    )
+    match_key, qr_url = _score_sheet_match_key(request, tournament, match)
 
     if schedule.is_round_robin:
         category_name = match.group.category.name
@@ -819,12 +823,7 @@ def score_sheet_pdf(request, schedule_id):
     pair2_data = get_score_sheet_entry_data(
         match.pair2, tournament=tournament
     )
-    match_key = format_match_key_display(match.match_key)
-    qr_url = _match_key_qr_url(
-        request,
-        tournament.code,
-        match.match_key,
-    )
+    match_key, qr_url = _score_sheet_match_key(request, tournament, match)
 
     (
         position_key,
@@ -966,12 +965,7 @@ def court_score_sheets_pdf(request, court_id):
         pair2_data = get_score_sheet_entry_data(
             match.pair2, tournament=tournament
         )
-        match_key = format_match_key_display(match.match_key)
-        qr_url = _match_key_qr_url(
-            request,
-            tournament.code,
-            match.match_key,
-        )
+        match_key, qr_url = _score_sheet_match_key(request, tournament, match)
 
         if schedule.is_round_robin:
 
@@ -1080,12 +1074,7 @@ def tournament_match_score_sheet_pdf(
     pair2_data = get_score_sheet_entry_data(
         match.pair2, tournament=tournament
     )
-    match_key = format_match_key_display(match.match_key)
-    qr_url = _match_key_qr_url(
-        request,
-        tournament.code,
-        match.match_key,
-    )
+    match_key, qr_url = _score_sheet_match_key(request, tournament, match)
 
     writer = PdfWriter()
 
@@ -1169,12 +1158,7 @@ def tournament_first_round_score_sheets_pdf(request, code, bracket_id):
         pair2_data = get_score_sheet_entry_data(
             match.pair2, tournament=tournament
         )
-        match_key = format_match_key_display(match.match_key)
-        qr_url = _match_key_qr_url(
-            request,
-            tournament.code,
-            match.match_key,
-        )
+        match_key, qr_url = _score_sheet_match_key(request, tournament, match)
 
         page = create_score_sheet_page(
             **_preprint_details(request, tournament, match),

@@ -233,6 +233,12 @@ class Tournament(models.Model):
         help_text="トーナメントスコアシートの欄外に、試合名とマッチコードを併記します。",
     )
 
+    score_sheet_print_match_key = models.BooleanField(
+        default=True,
+        verbose_name="スコアシートにQRと検索キーを印字する",
+        help_text="外すと、スコアシート右上のQRコードと検索キーを印字しません。",
+    )
+
     score_sheet_template = models.ForeignKey(
         ScoreSheetTemplate,
         null=True,

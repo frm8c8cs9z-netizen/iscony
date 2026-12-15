@@ -236,39 +236,123 @@ class ScoreSheetPreprintTests(TestCase):
             for match in context.matches.values():
                 context.details(match)
 
+    def test_match_key_print_setting_at_every_pdf_entry_point(self):
+        bracket = self.bracket(4)
+        schedules = self.schedule(bracket)
+        group = Group.objects.create(category=self.category, name="予選")
+        a, b = [LeagueEntry.objects.create(category=self.category, group=group, pair_code=str(i), display_order=i)
+                for i in (1, 2)]
+        league_match = RoundRobinMatch.objects.create(group=group, pair1=a, pair2=b)
+        league_schedule = Schedule.objects.create(court=self.court, schedule_block=self.block,
+                                                   order=4, round_robin_match=league_match)
+        routes = [
+            ("score_sheet_pdf", [schedules[0].pk], {}),
+            ("score_sheet_pdf", [league_schedule.pk], {}),
+            ("court_score_sheets_pdf", [self.court.pk], {"schedule_block": self.block.pk}),
+            ("tournament_match_score_sheet_pdf", [self.tournament.code, schedules[0].tournament_match_id], {}),
+            ("tournament_first_round_score_sheets_pdf", [self.tournament.code, bracket.pk], {}),
+            ("tournament_first_round_scheduled_score_sheets_pdf", [self.tournament.code], {}),
+            ("league_score_sheets_pdf", [self.tournament.code], {}),
+            # Preprinting must also hide the key for opponents that are not yet decided.
+            ("court_score_sheets_pdf", [self.court.pk], {"include_undecided": "1"}),
+            ("tournament_first_round_scheduled_score_sheets_pdf", [self.tournament.code], {"round": "all"}),
+        ]
+        self.assertTrue(self.tournament.score_sheet_print_match_key)
+        enabled_margins = []
+        printed_keys = []
+        for enabled in (True, False):
+            if not enabled:
+                self.tournament.score_sheet_print_match_key = False
+                self.tournament.save(update_fields=["score_sheet_print_match_key"])
+            for index, (name, args, query) in enumerate(routes):
+                with self.subTest(enabled=enabled, route=name, query=query):
+                    with patch("core.views.pdf._draw_qr") as qr, patch(
+                        "core.views.pdf.draw_score_sheet_content", wraps=draw_score_sheet_content
+                    ) as draw:
+                        pdf = self.pdf(name, args, query)
+                    self.assertGreater(len(pdf.pages), 0)
+                    self.assertEqual(draw.call_count, len(pdf.pages))
+                    text = "\n".join(page.extract_text() for page in pdf.pages)
+                    margins = [call.kwargs["outside_text"] for call in draw.call_args_list]
+                    if enabled:
+                        self.assertEqual(qr.call_count, len(pdf.pages))
+                        enabled_margins.append(margins)
+                        printed_keys.append([call.kwargs["match_key"] for call in draw.call_args_list])
+                    else:
+                        qr.assert_not_called()
+                        self.assertEqual(margins, enabled_margins[index])
+                    for call in draw.call_args_list:
+                        self.assertEqual(bool(call.kwargs["match_key"]), enabled)
+                        self.assertEqual(bool(call.kwargs["qr_url"]), enabled)
+                    for key in printed_keys[index]:
+                        if enabled:
+                            self.assertIn(key, text)
+                        else:
+                            self.assertNotIn(key, text)
+
+    def test_match_key_setting_can_be_saved_from_settings_page(self):
+        from django.contrib.auth import get_user_model
+        user = get_user_model().objects.create_user(username="score-sheet-operator")
+        self.client.force_login(user)
+        url = reverse("tournament_settings", args=[self.tournament.code])
+        for enabled in (False, True):
+            page = self.client.get(url)
+            self.assertContains(page, 'name="score_sheet_print_match_key"')
+            self.assertContains(page, "スコアシートにQRと検索キーを印字する")
+            form = page.context["form"]
+            data = {name: form[name].value() for name in form.fields}
+            data = {name: value for name, value in data.items() if value is not None}
+            if enabled:
+                data["score_sheet_print_match_key"] = "on"
+            else:
+                data.pop("score_sheet_print_match_key", None)
+            response = self.client.post(url, data)
+            self.assertEqual(response.status_code, 302)
+            self.tournament.refresh_from_db()
+            self.assertEqual(self.tournament.score_sheet_print_match_key, enabled)
+
     def test_settings_form_copy_backup_snapshot_and_legacy_default(self):
         self.bracket(4)
+        print_fields = ("score_sheet_print_match_code", "score_sheet_print_match_key")
         form = TournamentSettingsForm(instance=self.tournament)
-        data = {name: form[name].value() for name in form.fields if name != "score_sheet_print_match_code"}
+        data = {name: form[name].value() for name in form.fields if name not in print_fields}
         data = {key: value for key, value in data.items() if value is not None}
         submitted = TournamentSettingsForm(data, instance=self.tournament)
         self.assertTrue(submitted.is_valid(), submitted.errors)
         submitted.save()
         self.tournament.refresh_from_db()
         self.assertFalse(self.tournament.score_sheet_print_match_code)
+        self.assertFalse(self.tournament.score_sheet_print_match_key)
         clone = clone_tournament_without_results(self.tournament, name="複製", code="PRECOPY")
         self.assertFalse(clone.score_sheet_print_match_code)
+        self.assertFalse(clone.score_sheet_print_match_key)
         backup = create_tournament_backup(self.tournament, label="保存")
         snapshot = create_tournament_snapshot(self.tournament, label="保存")
         for restore, saved in ((restore_tournament_backup, backup), (restore_tournament_snapshot, snapshot)):
-            Tournament.objects.filter(pk=self.tournament.pk).update(score_sheet_print_match_code=True)
+            Tournament.objects.filter(pk=self.tournament.pk).update(**dict.fromkeys(print_fields, True))
             restore(saved)
             self.tournament.refresh_from_db()
             self.assertFalse(self.tournament.score_sheet_print_match_code)
+            self.assertFalse(self.tournament.score_sheet_print_match_key)
         # A category-only restore must not overwrite a tournament-wide preference.
-        Tournament.objects.filter(pk=self.tournament.pk).update(score_sheet_print_match_code=True)
+        Tournament.objects.filter(pk=self.tournament.pk).update(**dict.fromkeys(print_fields, True))
         restore_category_from_tournament_snapshot(snapshot, self.category)
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.score_sheet_print_match_code)
+        self.assertTrue(self.tournament.score_sheet_print_match_key)
         for item in backup.payload:
             if item["model"] == "core.tournament":
-                item["fields"].pop("score_sheet_print_match_code")
+                for field in print_fields:
+                    item["fields"].pop(field)
         backup.schema_version = "0064_tournament_leg_numbers"
         restore_tournament_backup(backup)
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.score_sheet_print_match_code)
-        snapshot.snapshot_json.pop("score_sheet_print_match_code")
-        Tournament.objects.filter(pk=self.tournament.pk).update(score_sheet_print_match_code=False)
+        self.assertTrue(self.tournament.score_sheet_print_match_key)
+        for field in print_fields:
+            snapshot.snapshot_json.pop(field)
+        Tournament.objects.filter(pk=self.tournament.pk).update(**dict.fromkeys(print_fields, False))
         restore_tournament_snapshot(snapshot)
         self.tournament.refresh_from_db()
         self.assertTrue(self.tournament.score_sheet_print_match_code)
+        self.assertTrue(self.tournament.score_sheet_print_match_key)

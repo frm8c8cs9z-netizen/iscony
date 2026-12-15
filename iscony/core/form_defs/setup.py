@@ -564,6 +564,7 @@ class TournamentSettingsForm(forms.ModelForm):
             "public_notice",
             "score_sheet_template",
             "score_sheet_print_match_code",
+            "score_sheet_print_match_key",
             "organization_display_mode",
             "default_league_entry_display_mode",
             "default_league_score_color_mode",

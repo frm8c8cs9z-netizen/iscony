@@ -120,6 +120,8 @@ flowchart TD
 | 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:402`）、追加・リーグの組み替え `day_addition_category_select`（`urls.py:30`。管理メニューの「当日の追加・組み替え」。「当日の変更を始める」で大会の書き込みを止めてから行う。終える・取りやめるは `day_change_session_detail`、`urls.py:23`）、棄権 `retire_pair`（`urls.py:315`）、試合の移動 `day_schedule_move_api`（`urls.py:827`） |
 | 公開 | 【実装済】 | 1.1節の表 |
 
+【実装済】大会設定の「スコアシートにQRと検索キーを印字する」（`score_sheet_print_match_key`、既定オン）で、スコアシート右上のQRコードと検索キーをまとめて切り替えます。外すと、1枚出力・日程区分ごとの出力・まとめ刷り・相手未定の事前印刷で両方を印字しません。欄外の「○コート第○試合」の位置、結果入力画面などの検索キー表示は変わりません（`iscony/core/form_defs/setup.py` の `TournamentSettingsForm`、`iscony/core/views/pdf.py` の `_score_sheet_match_key`）。
+
 大会の作成と、画面だけでの準備:
 
 - 【実装済】大会は、Django 管理画面（`/isconyadm/`、`iscony/core/admin.py:70`）で作るか、既存の大会を複製して作る（`clone_tournament_without_results`、`iscony/core/services/operations.py:131`）。

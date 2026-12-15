@@ -154,7 +154,7 @@ class TournamentDayAdditionTests(TestCase):
         saved = self.stage.day_changes.get(action="add").new_matches.get()
         payload = next(row for row in backup.payload if row["model"] == "core.daychangenewmatch")
         self.assertEqual(payload["fields"]["tournament_match"], saved.tournament_match_id)
-        self.assertEqual(backup.schema_version, "0082_seed_score_sheet_templates")
+        self.assertEqual(backup.schema_version, "0083_tournament_score_sheet_print_match_key")
         self.assertTrue(_compatible_schema_version("0081_daychangenewmatch_tournament_match", backup.schema_version))
         self.assertTrue(_compatible_schema_version("0080_day_change_session", backup.schema_version))
         service.cancel(bracket, first.pk)
