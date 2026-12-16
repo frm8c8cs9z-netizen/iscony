@@ -26,6 +26,8 @@ class IsconyLoginRequiredMiddleware(LoginRequiredMiddleware):
             return await super().__acall__(request)
 
     def process_view(self, request, view_func, view_args, view_kwargs):
+        if getattr(request, "hq_worker", None):
+            return None
         if not settings.ISCONY_LOGIN_REQUIRED:
             return None
         return super().process_view(request, view_func, view_args, view_kwargs)
@@ -85,7 +87,7 @@ PUBLIC_URLS = frozenset({
 
 TOURNAMENT_UNRELATED_URLS = frozenset({
     "login", "logout", "tournament_list", "tournament_backup_import",
-    "password_change", "password_change_done",
+    "password_change", "password_change_done", "hq_worker_entry", "hq_worker_logout",
 })
 DAY_CHANGE_ALLOWED_URLS = frozenset({
     "day_addition_edit", "day_addition_change_confirm",
@@ -170,8 +172,41 @@ class InitialPasswordChangeMiddleware(MiddlewareMixin):
         return redirect("password_change")
 
 
+class HqWorkerMiddleware(MiddlewareMixin):
+    def process_request(self, request):
+        from .hq_worker_access import WORKER_SESSION_KEY, VERSION_SESSION_KEY, clear_worker_session
+        from .models import HqWorker
+        request.hq_worker = None
+        if request.user.is_authenticated:
+            return None
+        worker_id = request.session.get(WORKER_SESSION_KEY)
+        if worker_id is None:
+            return None
+        # Reject malformed session values as well as deleted/stopped credentials.
+        if not isinstance(worker_id, int):
+            clear_worker_session(request)
+            return None
+        worker = HqWorker.objects.select_related("tournament").filter(pk=worker_id, is_active=True).first()
+        if worker is None or worker.session_version != request.session.get(VERSION_SESSION_KEY):
+            clear_worker_session(request)
+        else:
+            request.hq_worker = worker
+
+
 class TournamentAccessMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
+        worker = getattr(request, "hq_worker", None)
+        if worker:
+            from .hq_worker_access import MENU_URLS, allowed_urls
+            name = request.resolver_match.url_name or ""
+            if name in PUBLIC_URLS or name in {"hq_worker_entry", "hq_worker_logout"}:
+                return None
+            tournament = resolve_request_tournament(name, view_kwargs)
+            if (request.resolver_match.namespace or name not in allowed_urls(worker)
+                    or (name in MENU_URLS["view"] and request.method not in {"GET", "HEAD"})
+                    or tournament is None or tournament.pk != worker.tournament_id):
+                raise Http404
+            return None
         if not settings.ISCONY_TOURNAMENT_ACCESS_CHECK:
             return None
         if request.user.is_superuser:

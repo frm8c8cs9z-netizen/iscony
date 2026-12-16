@@ -5,11 +5,11 @@
 
 - 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:593`）は、このファイルの行番号です。
 - 項目の一覧は、Django のモデル定義（`_meta`）から取り出して確認しました（DB には接続していません）。
-- マイグレーションは `0001`〜`0084` の84本（2026-12-15。0084 は大会・バックアップの所有者、初回パスワード変更の状態、既存データへの所有者投入。`iscony/core/migrations/`）。
+- マイグレーションは `0001`〜`0085` の85本（2026-12-16。0085 は本部作業者と移動履歴の作業者名。`iscony/core/migrations/`）。
 
 ## 2.1 全体像
 
-【実装済】モデルは31個（2026-12-15 に `UserAccountState` を追加）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
+【実装済】モデルは32個（2026-12-16 に `HqWorker` を追加）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
 
 大きく次の7つの領域に分かれます。
 
@@ -20,7 +20,7 @@
 | トーナメント | TournamentBracket, TournamentEntry, TournamentMatch, TournamentMatchLeg | 2.4 |
 | 進出元 | AdvancementSource | 2.5 |
 | 日程 | Court, ScheduleBlock, Schedule, ScheduleMoveHistory, ScheduleReplacementHistory | 2.6 |
-| 利用者の状態 | UserAccountState | 2.7 |
+| 利用者の状態 | UserAccountState, HqWorker | 2.7 |
 | 運用（復元） | OperationSnapshot, TournamentBackup | 2.7 |
 | 当日の変更の記録 | DayChangeSession, DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch | 2.7 |
 
@@ -630,6 +630,7 @@ erDiagram
 | `from_schedule_block` / `from_court` / `from_order` | → 各モデル（CASCADE） / 整数 | 移動元 | 【実装済】 |
 | `to_schedule_block` / `to_court` / `to_order` | → 各モデル（CASCADE） / 整数 | 移動先 | 【実装済】 |
 | `created_at` / `created_by` | 日時 / → User（SET_NULL） | いつ・誰が。大会の所有者とは別に操作者を記録する | 【実装済】 |
+| `created_by_worker_name` | CharField(50)、blank、既定空文字 | 操作時の本部作業者名。削除後も保持。アカウント操作時は空（0085） | 【実装済】 |
 | `reverted_at` | 日時・null可 | 取り消した日時 | 【実装済】 |
 
 並びは新しい順（`-created_at`, `-id`）。
@@ -683,6 +684,27 @@ erDiagram
 
 - 【実装済】`clean()`（`:3212`）: 範囲に合った対象（カテゴリ / 日程区分）が必要。
 - 【実装済】大会を消すとスナップショットも消える（CASCADE）。中身と復元の方法は 15章。
+
+### HqWorker（本部作業者、0085）
+
+| 項目 | 型 | 説明 |
+|---|---|---|
+| `tournament` | → Tournament（CASCADE） | 大会ごとに管理。バックアップ・複製・スナップショット対象外 |
+| `name` | CharField(50) | 大会内で一意。重複エラーは日本語 |
+| `entry_token` | CharField(64)、unique | secrets.token_urlsafe(24) で生成する入口 |
+| `passcode` | CharField(8) | secrets で数字8桁を生成。平文保存し所有者が確認する |
+| `menus` | JSONField、default=list | メニューキーの一覧。見るは常に許可。未知キーは無視 |
+| `is_active` | BooleanField、default=True | 有効/停止 |
+| `session_version` | PositiveIntegerField、default=1 | 作り直し・停止/再開で加算し既存端末を失効 |
+| `failed_attempts` | PositiveIntegerField、default=0 | 10回で15分ロック。成功で0 |
+| `locked_until` | DateTimeField、null/blank | ロック終了時刻 |
+| `created_at` / `updated_at` | DateTimeField | 自動作成/更新日時 |
+
+同じ大会へのバックアップ復元ではこの行を削除しない。大会自体の削除ではCASCADEで削除する。
+
+許可メニューは「見る」（常に許可）、「結果入力」、「採点票の印刷」、「進行表の操作」、「当日の変更」の5つ。「結果入力」にはスコア入力・順位編集・進行状態の更新に加え、リーグ枠のリタイア操作画面・リタイア・取り消しを含む。「当日の変更」の開始・終了・取りやめは所有者だけが行い、許可された作業者は所有者が始めてから当日の追加・組み替えを行う。追加試合の追加・編集、差し替え取消、本部コメント保存、公開URLのQR PDFは所有者専用。
+
+作業者として入っている端末では退出するまでログイン画面も404になる。所有者がその端末でログインするには、先に作業者として退出する。
 
 ### 所有者と初回パスワード変更（0084）
 
@@ -873,7 +895,7 @@ erDiagram
 | 予定 | 状態 | データモデルへの影響 | 出典 |
 |---|---|---|---|
 | 他の競技への拡張 | 【未実装】 | スコアの持ち方（ゲーム数 / セット / 得点）、1組の人数、勝敗の決め方を競技ごとに選べる構造にする。今の `pair1_games` / `match_games` / `player1_name` / `player2_name` が影響を受ける | open_questions.md Q1 の回答、[I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) |
-| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は3回目、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
+| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は0085で実装（画面内の表示制御は3b）、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
 | 参加申し込み | 【未実装】 | Participant とは別の「申込」を持ち、Participant から申込を参照する | `docs/design_entry_system.md`, `docs/design_numbering.md` |
 | 団体戦（チーム・オーダー） | 【一部実装】 | できていること: 各対戦の勝者側（`*MatchLeg`）。足りないこと: チーム・所属・登録選手・オーダー表 | `docs/design_team_competition.md` |
 | 参加者の変更履歴 | 【未実装】 | 選手変更・所属変更の履歴と取り消し | `docs/participant_db_design.md` |

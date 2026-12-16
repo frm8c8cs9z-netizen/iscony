@@ -12,7 +12,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connections, router, transaction
 from django.db.migrations.recorder import MigrationRecorder
 
-from ..models import DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
+from ..models import HqWorker, DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
 
 
 MODEL_DISPLAY_NAMES = {
@@ -133,7 +133,7 @@ def collect_tournament_objects(tournament):
         (
             obj
             for model, objects in collector.data.items()
-            if model not in (OperationSnapshot, TournamentBackup, DayChangeSession)
+            if model not in (OperationSnapshot, TournamentBackup, DayChangeSession, HqWorker)
             for obj in objects
         ),
         key=lambda obj: (
@@ -384,6 +384,7 @@ def _compatible_schema_version(saved, current):
         "0082_seed_score_sheet_templates",
         "0083_tournament_score_sheet_print_match_key",
         "0084_tournament_ownership",
+        "0085_hq_worker",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -447,7 +448,7 @@ def _validate_schema_version(version):
 def _validate_payload_models(payload):
     allowed = {
         model._meta.label_lower for model in apps.get_app_config("core").get_models()
-    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession", "core.useraccountstate"}
+    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession", "core.useraccountstate", "core.hqworker"}
     if not isinstance(payload, list) or any(
         not isinstance(item, dict) or not isinstance(item.get("model"), str)
         or item["model"] not in allowed

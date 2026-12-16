@@ -28,6 +28,8 @@ User = get_user_model()
 
 class TournamentURLClassificationTests(SimpleTestCase):
     def test_every_non_admin_url_has_exactly_one_classification(self):
+        from .hq_worker_access import MENU_URLS, OWNER_ONLY_URLS
+        tournament_names = set()
         def visit(patterns, prefix="", converters=frozenset()):
             for pattern in patterns:
                 path = prefix + str(pattern.pattern)
@@ -45,11 +47,20 @@ class TournamentURLClassificationTests(SimpleTestCase):
                         "公開": pattern.name in PUBLIC_URLS,
                         "大会と無関係": pattern.name in TOURNAMENT_UNRELATED_URLS,
                     }
+                    if classifications["大会コード"] or classifications["ID参照"]:
+                        tournament_names.add(pattern.name)
+                        self.assertEqual(int(any(pattern.name in urls for urls in MENU_URLS.values()))
+                                         + int(pattern.name in OWNER_ONLY_URLS), 1,
+                                         f"作業者/所有者の分類漏れ・重複: {pattern.name}")
                     self.assertEqual(
                         sum(classifications.values()), 1,
                         f"URL {path} ({pattern.name}): {classifications}",
                     )
         visit(get_resolver().url_patterns)
+        for key, urls in MENU_URLS.items():
+            self.assertLessEqual(urls, tournament_names, f"実在しない・大会につながらないメニュー: {key}")
+        self.assertLessEqual(OWNER_ONLY_URLS - {"tournament_list"}, tournament_names)
+
 
 
 @override_settings(ISCONY_LOGIN_REQUIRED=True, ISCONY_TOURNAMENT_ACCESS_CHECK=True,

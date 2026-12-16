@@ -180,6 +180,7 @@
 </style>
 
 <h2>{{ tournament.name }} 大会設定</h2>
+<p><a href="{% url 'hq_worker_list' tournament.code %}">本部作業者の管理</a></p>
 
 <details class="settings-section">
     <summary>略称が未入力: {{ missing_abbreviations|length }}人</summary>

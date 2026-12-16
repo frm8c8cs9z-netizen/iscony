@@ -1,0 +1,8 @@
+{% extends "core/base.html" %}
+{% block title %}本部作業者を編集{% endblock %}
+{% block content %}
+<h2>{{ worker.name }} 本部作業者を編集</h2>
+<p>「見る」は常に許可されます。許可メニューの変更は、使っている端末の次の操作から効きます。</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>保存</button></form>
+<p><a href="{% url 'hq_worker_list' tournament.code %}">本部作業者の管理へ戻る</a></p>
+{% endblock %}

@@ -12,7 +12,8 @@ from collections import defaultdict
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_not_required, login_required
+from django.contrib.auth.decorators import login_not_required
+from ..hq_worker_access import account_or_worker_required
 from django.utils import timezone
 from django.core.cache import cache
 from django.db import transaction
@@ -400,7 +401,7 @@ def schedule_view(
     )
 
 
-@login_required
+@account_or_worker_required
 def schedule_print(request, tournament_code):
     """進行表と同じ情報を日程単位の読取専用印刷画面へ渡す。"""
     tournament = get_object_or_404(Tournament, code=tournament_code)
@@ -4604,7 +4605,11 @@ def day_schedule_move_api(request, code):
         schedule = Schedule.all_objects.get(pk=values["schedule_id"], schedule_block__tournament=tournament)
         block = ScheduleBlock.objects.get(pk=values["target_block_id"], tournament=tournament)
         court = Court.objects.get(pk=values["target_court_id"], tournament=tournament)
-        move_schedule_with_ghost(schedule, block, court, values["target_order"], user=request.user)
+        move_schedule_with_ghost(
+            schedule, block, court, values["target_order"],
+            user=request.user if request.user.is_authenticated else None,
+            worker_name=getattr(getattr(request, "hq_worker", None), "name", ""),
+        )
     except (ValueError, KeyError, TypeError, UnicodeDecodeError):
         return JsonResponse({"success": False, "error": "移動先と試合を正しく指定してください。"}, status=400)
     except (Schedule.DoesNotExist, ScheduleBlock.DoesNotExist, Court.DoesNotExist):
@@ -4620,7 +4625,10 @@ def undo_schedule_move_api(request, code):
         return JsonResponse({"success": False, "error": "POSTで送信してください。"}, status=405)
     tournament = get_object_or_404(Tournament, code=code)
     try:
-        history = undo_last_schedule_move(tournament, user=request.user)
+        history = undo_last_schedule_move(
+            tournament, user=request.user if request.user.is_authenticated else None,
+            worker_name=getattr(getattr(request, "hq_worker", None), "name", ""),
+        )
     except ValidationError as exc:
         return JsonResponse({"success": False, "error": " / ".join(exc.messages)}, status=400)
     return JsonResponse({"success": True, "schedule_id": history.schedule_id})

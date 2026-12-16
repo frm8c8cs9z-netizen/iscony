@@ -2315,13 +2315,16 @@
 
 <div class="site-chrome">
     <h1 class="site-brand">
-        <a href="{% block site_brand_url %}{% url 'tournament_list' %}{% endblock %}" aria-label="ソフトテニス大会管理">
+        <a href="{% if hq_worker %}{% url 'tournament_detail' hq_worker.tournament.code %}{% else %}{% block site_brand_url %}{% url 'tournament_list' %}{% endblock %}{% endif %}" aria-label="ソフトテニス大会管理">
             <img src="{% static 'core/images/iscony_v002.png' %}" alt="ソフトテニス大会管理">
         </a>
     </h1>
 
     {% show_session_controls as show_session %}
-    {% if show_session %}
+    {% if hq_worker %}
+        <div class="session-controls"><span>{{ hq_worker.name }}</span>
+        <form method="post" action="{% url 'hq_worker_logout' %}" style="display:inline">{% csrf_token %}<button>退出</button></form></div>
+    {% elif show_session %}
         <div class="session-controls" style="text-align: right; font-size: 0.85rem;">
             <span>{{ user.get_username }}</span>
             <form method="post" action="{% url 'logout' %}" style="display: inline;">
@@ -2336,7 +2339,17 @@
 <div class="site-chrome-sticky">
     {% admin_menu_code as shortcut_code %}
     {% admin_menu_public_token as public_token %}
-    {% if shortcut_code %}
+    {% if hq_worker %}
+        <nav class="site-nav" aria-label="大会メニュー">
+            <details class="site-menu"><summary aria-label="その他メニュー">☰</summary>
+                <div class="site-menu-panel">
+                    {% for link in hq_worker_links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}
+                    <form method="post" action="{% url 'hq_worker_logout' %}">{% csrf_token %}<button>退出</button></form>
+                </div>
+            </details>
+            <div class="site-nav-main">{% for link in hq_worker_links %}<a href="{{ link.url }}">{{ link.label }}</a>{% endfor %}</div>
+        </nav>
+    {% elif shortcut_code %}
         <nav class="site-nav" aria-label="大会メニュー">
             <details class="site-menu">
                 <summary aria-label="その他メニュー">

@@ -126,6 +126,8 @@
 
 ## 更新の記録
 
+- 2026-12-16 本部作業者（0085）、入口URL＋8桁パスコード・5メニューの認可・所有者の管理画面・移動者名・バックアップ除外・全URL分類テストを追加。結果入力にリタイア・取り消しを含め、当日の変更の開始・終了・取りやめは所有者専用、作業者端末は退出までログイン画面も404と明記 → 02_data_model.md、03_architecture.md、design_tournament_access.md
+
 - 2026-12-16 大会バックアップの取り込み・復元・復活でpayload外への参照を拒否し、移動履歴の存在しない操作ユーザーを未設定にする → 03_architecture.md、audit_request_body_ids.md
 
 - 2026-12-16 大会所有化2回目の点検修正（審判・印刷Stage・進出元の大会確認、QR PDFのURL名変更、PUBLIC_URLSの明示と全URL分類テスト、nextの安全確認） → 02_data_model.md、03_architecture.md、improvements.md、open_questions.md、点検文書

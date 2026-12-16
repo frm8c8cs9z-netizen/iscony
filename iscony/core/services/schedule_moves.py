@@ -32,7 +32,7 @@ def _shift(rows, delta):
 
 @transaction.atomic
 def move_schedule_with_ghost(
-    schedule, target_block, target_court, target_order, *, user=None,
+    schedule, target_block, target_court, target_order, *, user=None, worker_name="",
 ) -> ScheduleMoveHistory | None:
     tournament_id = schedule.schedule_block.tournament_id
     Tournament.objects.select_for_update().get(pk=tournament_id)
@@ -75,12 +75,12 @@ def move_schedule_with_ghost(
         tournament_id=tournament_id, schedule=schedule, ghost=ghost,
         from_schedule_block_id=source[0], from_court_id=source[1], from_order=source[2],
         to_schedule_block=target_block, to_court=target_court, to_order=target_order,
-        created_by=user,
+        created_by=user, created_by_worker_name=worker_name,
     )
 
 
 @transaction.atomic
-def undo_last_schedule_move(tournament, *, user=None) -> ScheduleMoveHistory:
+def undo_last_schedule_move(tournament, *, user=None, worker_name="") -> ScheduleMoveHistory:
     Tournament.objects.select_for_update().get(pk=tournament.pk)
     history = ScheduleMoveHistory.objects.select_for_update().filter(
         tournament=tournament, reverted_at__isnull=True,
@@ -108,6 +108,7 @@ def undo_last_schedule_move(tournament, *, user=None) -> ScheduleMoveHistory:
     )
     ghost.delete()
     schedule.save(update_fields=["schedule_block", "court", "order"])
+    # Undo preserves the original mover (account or worker) in the audit row.
     history.ghost_id = None
     history.reverted_at = timezone.now()
     history.save(update_fields=["reverted_at"])

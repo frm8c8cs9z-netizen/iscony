@@ -147,14 +147,15 @@ class TournamentDayAdditionTests(TestCase):
         from django.contrib.auth.models import AnonymousUser
         from .models import DayChangeRecord, DayChangeEntry, DayChangeNewMatch, DayChangeDiscardedMatch
         from .services import day_change_session
-        from .services.backups import create_tournament_backup, restore_tournament_backup, _compatible_schema_version
+        from .services.backups import (create_tournament_backup, restore_tournament_backup,
+                                       _compatible_schema_version, current_schema_version)
         bracket = self.bracket()
         first, _ = self.add(bracket)
         backup = create_tournament_backup(self.tournament, label="0081参照")
         saved = self.stage.day_changes.get(action="add").new_matches.get()
         payload = next(row for row in backup.payload if row["model"] == "core.daychangenewmatch")
         self.assertEqual(payload["fields"]["tournament_match"], saved.tournament_match_id)
-        self.assertEqual(backup.schema_version, "0084_tournament_ownership")
+        self.assertEqual(backup.schema_version, current_schema_version())
         self.assertTrue(_compatible_schema_version("0081_daychangenewmatch_tournament_match", backup.schema_version))
         self.assertTrue(_compatible_schema_version("0080_day_change_session", backup.schema_version))
         service.cancel(bracket, first.pk)

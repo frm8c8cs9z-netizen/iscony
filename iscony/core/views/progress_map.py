@@ -1,4 +1,5 @@
 """Compact headquarters schedule overview, independent of schedule printing."""
+from ..hq_worker_access import account_or_worker_required
 from unicodedata import east_asian_width
 
 from django.contrib import messages
@@ -108,7 +109,7 @@ def _all_schedule_bands(tables, courts):
     return bands, header_blocks
 
 
-@login_required
+@account_or_worker_required
 @never_cache
 def schedule_progress_map(request, tournament_code):
     tournament = get_object_or_404(Tournament, code=tournament_code)

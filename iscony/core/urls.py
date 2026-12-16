@@ -1,6 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeDoneView
 from django.urls import path
 
+from .views import hq_worker
 from .views.account import InitialPasswordChangeView
 from .helpers.cache import public_view_cache
 from .views import (
@@ -21,6 +22,11 @@ from .views import (
 
 
 urlpatterns = [
+    path("hq/logout/", hq_worker.logout, name="hq_worker_logout"),
+    path("hq/<str:token>/", hq_worker.entry, name="hq_worker_entry"),
+    path("tournament/<str:code>/hq-workers/", hq_worker.worker_list, name="hq_worker_list"),
+    path("tournament/<str:code>/hq-workers/<int:worker_id>/", hq_worker.edit, name="hq_worker_edit"),
+    path("tournament/<str:code>/hq-workers/<int:worker_id>/<str:action>/", hq_worker.action, name="hq_worker_action"),
     path("password/change/", InitialPasswordChangeView.as_view(), name="password_change"),
     path("password/change/done/", PasswordChangeDoneView.as_view(
         template_name="registration/password_change_done.html"), name="password_change_done"),

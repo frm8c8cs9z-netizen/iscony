@@ -38260,6 +38260,7 @@ class LoginRequiredTests(TestCase):
 
         self.assertCountEqual(exempt_names(urlpatterns), [
             "login", "public_tournament_detail",
+            "hq_worker_entry", "hq_worker_logout",
             "public_category_results_id_token", "public_category_results_token",
             "public_schedule_view_token",
         ])

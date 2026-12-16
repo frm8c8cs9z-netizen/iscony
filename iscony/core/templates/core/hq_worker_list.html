@@ -1,0 +1,23 @@
+{% extends "core/base.html" %}
+{% block title %}本部作業者の管理{% endblock %}
+{% block content %}
+<h2>{{ tournament.name }} 本部作業者の管理</h2>
+<p>「見る」は全員が使えます。入口URLとパスコードは担当者に渡してください。ブラウザを閉じるまで使えます。</p>
+{% for row in rows %}
+<section style="border:1px solid #aaa; padding:1em; margin:1em 0">
+<h3>{{ row.worker.name }}（{% if row.worker.is_active %}有効{% else %}停止{% endif %}）</h3>
+<p>許可メニュー：{{ row.labels|join:"、" }}</p>
+<p>入口URL：<a href="{{ row.url }}">{{ row.url }}</a></p>
+<img src="{{ row.qr }}" width="160" height="160" alt="{{ row.worker.name }} さんの入口QR">
+<p>パスコード：<strong>{{ row.worker.passcode }}</strong></p>
+<a href="{% url 'hq_worker_edit' tournament.code row.worker.pk %}">名前・許可メニューを編集</a>
+<form method="post" action="{% url 'hq_worker_action' tournament.code row.worker.pk 'toggle' %}">{% csrf_token %}<button>{% if row.worker.is_active %}止める{% else %}戻す{% endif %}</button></form>
+<form method="post" action="{% url 'hq_worker_action' tournament.code row.worker.pk 'token' %}" onsubmit="return confirm('入口URLを作り直します。使っている端末は入り直しになります。よろしいですか？')">{% csrf_token %}<button>入口URLを作り直す</button></form>
+<form method="post" action="{% url 'hq_worker_action' tournament.code row.worker.pk 'passcode' %}" onsubmit="return confirm('パスコードを作り直します。使っている端末は入り直しになります。よろしいですか？')">{% csrf_token %}<button>パスコードを作り直す</button></form>
+<form method="post" action="{% url 'hq_worker_action' tournament.code row.worker.pk 'delete' %}" onsubmit="return confirm('この本部作業者を削除します。よろしいですか？')">{% csrf_token %}<button>削除</button></form>
+</section>
+{% empty %}<p>本部作業者はまだ登録されていません。</p>{% endfor %}
+<h3>本部作業者を追加</h3>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>追加</button></form>
+<p><a href="{% url 'tournament_settings' tournament.code %}">大会設定へ戻る</a></p>
+{% endblock %}

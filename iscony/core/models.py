@@ -384,6 +384,41 @@ class Tournament(models.Model):
 
 
 # =========================================================
+# 本部作業者
+# =========================================================
+def generate_hq_entry_token():
+    return secrets.token_urlsafe(24)
+
+
+def generate_hq_passcode():
+    return f"{secrets.randbelow(100_000_000):08d}"
+
+
+class HqWorker(models.Model):
+    """大会ごとの本部作業者。アカウントとは別の入口を持つ。"""
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
+    name = models.CharField("名前", max_length=50)
+    entry_token = models.CharField(max_length=64, unique=True, default=generate_hq_entry_token)
+    passcode = models.CharField(max_length=8, default=generate_hq_passcode,
+                               validators=[RegexValidator(r"^[0-9]{8}$", "数字8桁を指定してください。")])
+    menus = models.JSONField(default=list, blank=True)
+    is_active = models.BooleanField(default=True)
+    session_version = models.PositiveIntegerField(default=1)
+    failed_attempts = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tournament", "name"],
+                       name="unique_hq_worker_name", violation_error_message="この大会には同じ名前の本部作業者が登録されています。")]
+        ordering = ["id"]
+
+    def __str__(self):
+        return self.name
+
+
+# =========================================================
 # カテゴリ
 # 例:
 # 男子A
@@ -3108,6 +3143,7 @@ class ScheduleMoveHistory(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                    on_delete=models.SET_NULL)
+    created_by_worker_name = models.CharField(max_length=50, blank=True, default="")
     reverted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
