@@ -197,15 +197,23 @@ class TournamentAccessMiddleware(MiddlewareMixin):
     def process_view(self, request, view_func, view_args, view_kwargs):
         worker = getattr(request, "hq_worker", None)
         if worker:
-            from .hq_worker_access import MENU_URLS, allowed_urls
+            from .hq_worker_access import MENU_URLS, OWNER_ONLY_URLS, worker_can_use
             name = request.resolver_match.url_name or ""
             if name in PUBLIC_URLS or name in {"hq_worker_entry", "hq_worker_logout"}:
                 return None
+            known = name in OWNER_ONLY_URLS or any(name in urls for urls in MENU_URLS.values())
             tournament = resolve_request_tournament(name, view_kwargs)
-            if (request.resolver_match.namespace or name not in allowed_urls(worker)
-                    or (name in MENU_URLS["view"] and request.method not in {"GET", "HEAD"})
-                    or tournament is None or tournament.pk != worker.tournament_id):
+            if (request.resolver_match.namespace or not known or tournament is None
+                    or tournament.pk != worker.tournament_id):
                 raise Http404
+            if not worker_can_use(worker, name, request.method):
+                message = "この操作は許可されていません。本部の責任者に確認してください。"
+                if (name.endswith("_api")
+                        or "application/json" in request.headers.get("Accept", "")
+                        or request.headers.get("X-Requested-With") == "XMLHttpRequest"):
+                    return JsonResponse({"success": False, "error": message}, status=403)
+                return render(request, "core/hq_worker_forbidden.html",
+                              {"tournament": tournament, "error": message}, status=403)
             return None
         if not settings.ISCONY_TOURNAMENT_ACCESS_CHECK:
             return None

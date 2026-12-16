@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load core_extras %}
 {% load static %}
 
 {% block title %}{{ category.name }} Stage進行{% endblock %}
@@ -267,8 +268,8 @@
                     <div class="group-box" id="group-{{ data.group.id }}">
                         <h4>{{ data.group.name }}</h4>
                         <p>
-                            <a href="{% url 'edit_group_ranking' data.group.id %}?next={{ data.group_score_link_next_url }}%23group-{{ data.group.id }}">順位入力</a>
-                            / <a href="{% url 'add_extra_round_robin_match' data.group.id %}?next={{ data.group_score_link_next_url }}%23group-{{ data.group.id }}">追加対戦</a>
+                            {% can_use 'edit_group_ranking' 'GET' as permitted %}{% if permitted %}<a href="{% url 'edit_group_ranking' data.group.id %}?next={{ data.group_score_link_next_url }}%23group-{{ data.group.id }}">順位入力</a>{% endif %}
+                            {% can_use 'add_extra_round_robin_match' 'GET' as permitted %}{% if permitted %}/ <a href="{% url 'add_extra_round_robin_match' data.group.id %}?next={{ data.group_score_link_next_url }}%23group-{{ data.group.id }}">追加対戦</a>{% endif %}
                         </p>
 
                         <div class="table-wrapper">

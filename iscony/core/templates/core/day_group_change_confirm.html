@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load core_extras %}
 {% block title %}リーグ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認{% endblock %}
 {% block content %}
 <h2>リーグ{% if action == 'swap' %}入れ替え{% else %}移動{% endif %}の確認</h2><p>{{ category.name }} / {{ stage.name }}</p>
@@ -7,7 +8,7 @@
 {% if plan %}
 {% for row in plan.groups %}<section class="participant-form-panel"><h3>{{ row.group.name }}</h3><p>{{ row.before }}組 → {{ row.after }}組</p><p>出場できる組: {{ row.active_before }}組 → {{ row.active_after }}組</p></section>{% endfor %}
 <p>消える {{ plan.discarded_match_count }}試合 / できる {{ plan.new_match_count }}試合</p><p>新しい試合は進行表に未配置です。</p>
-{% for warning in warnings %}<p role="alert">{{ warning.text }} <a href="{{ warning.url }}">{{ warning.link_label }}</a></p>{% endfor %}
+{% for warning in warnings %}<p role="alert">{{ warning.text }} {% can_use warning.url_name as permitted %}{% if permitted %}<a href="{{ warning.url }}">{{ warning.link_label }}</a>{% endif %}</p>{% endfor %}
 {% if warnings %}<p>予選の全員が決勝に進む大会では、そのままトーナメント側で棄権を入れてください。</p>{% endif %}
 {% for reason in plan.blocking_reasons %}<p role="alert">{{ reason }}</p>{% endfor %}
 <h3>捨てるスコアシート({{ plan.discarded_matches|length }}枚)</h3>

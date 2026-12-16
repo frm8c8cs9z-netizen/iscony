@@ -12,7 +12,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .hq_worker_access import (MENU_URLS, OWNER_ONLY_URLS, WORKER_SESSION_KEY,
-                               VERSION_SESSION_KEY, allowed_urls)
+                               VERSION_SESSION_KEY, allowed_urls, worker_can_use)
 from .middleware import TournamentAccessMiddleware
 from .models import (Category, Court, Group, HqWorker, LeagueEntry, RoundRobinMatch,
                      Schedule, ScheduleBlock, ScheduleMoveHistory, Stage, Tournament)
@@ -109,10 +109,11 @@ class HqWorkerTests(TestCase):
                            ("schedule_print", ()), ("schedule_progress_map", ())):
             url = self.url(name, *args)
             self.assertEqual(self.client.get(url).status_code, 200, name)
-            self.assertEqual(self.client.post(url).status_code, 404, name)
+            self.assertEqual(self.client.post(url).status_code, 403, name)
         for url in (self.url("tournament_settings"), self.url("tournament_list"), self.url("result_input_select"),
                     self.url("tournament_detail", self.foreign.code), "/isconyadm/", self.url("hq_worker_list")):
-            self.assertEqual(self.client.get(url).status_code, 404, url)
+            self.assertEqual(self.client.get(url).status_code,
+                             404 if url in (self.url("tournament_list"), self.url("tournament_detail", self.foreign.code), "/isconyadm/") else 403, url)
 
     def test_every_menu_boundary_all_methods_and_cross_tournament(self):
         middleware = TournamentAccessMiddleware(lambda r: None)
@@ -125,8 +126,7 @@ class HqWorkerTests(TestCase):
                     request.resolver_match = SimpleNamespace(url_name=name, namespace="")
                     with patch("core.middleware.resolve_request_tournament", return_value=self.tournament):
                         if menu == "view" and method == "POST":
-                            with self.assertRaises(Http404):
-                                middleware.process_view(request, None, (), {})
+                            self.assertEqual(middleware.process_view(request, None, (), {}).status_code, 403)
                         else:
                             self.assertIsNone(middleware.process_view(request, None, (), {}))
                     with patch("core.middleware.resolve_request_tournament", return_value=self.foreign):
@@ -138,17 +138,16 @@ class HqWorkerTests(TestCase):
             request.hq_worker = self.worker
             request.resolver_match = SimpleNamespace(url_name=name, namespace="")
             with patch("core.middleware.resolve_request_tournament", return_value=self.tournament):
-                with self.assertRaises(Http404):
-                    middleware.process_view(request, None, (), {})
+                self.assertEqual(middleware.process_view(request, None, (), {}).status_code, 403)
 
     def test_live_menu_changes_and_unknown_keys(self):
         self.enter()
         url = self.url("result_input_select")
-        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 403)
         self.menus("result_input", "unknown", {"bad": "value"})
         self.assertEqual(self.client.get(url).status_code, 200)
         self.menus()
-        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.client.get(url).status_code, 403)
 
     def test_result_input_worker_can_retire_and_cancel_retirement(self):
         self.menus("result_input")
@@ -187,7 +186,7 @@ class HqWorkerTests(TestCase):
             for name in ("league_entry_action", "retire_pair", "cancel_retire_pair"):
                 for method in (self.client.get, self.client.post):
                     with self.subTest(retired=retired, name=name, method=method.__name__):
-                        self.assertEqual(method(self.url(name, entry.pk)).status_code, 404)
+                        self.assertEqual(method(self.url(name, entry.pk)).status_code, 403)
             entry.refresh_from_db()
             self.assertEqual(entry.retired, retired)
         self.match.refresh_from_db()
@@ -203,7 +202,7 @@ class HqWorkerTests(TestCase):
         response = self.client.get(self.url("tournament_detail"))
         self.assertContains(response, self.worker.name)
         self.assertContains(response, "退出")
-        # Only inspect common chrome; page buttons remain for 3b.
+        # Common chrome follows the same URL permission policy.
         chrome = response.content.decode().split('{% block content %}')[0].split('<h2')[0]
         for name in ("tournament_settings", "maintenance_menu", "tournament_snapshot_list"):
             self.assertNotIn('href="' + self.url(name) + '"', chrome)
@@ -261,7 +260,7 @@ class HqWorkerTests(TestCase):
         self.enter()
         for name, args in (("hq_worker_list", ()), ("hq_worker_edit", (self.tournament.code, self.worker.pk)),
                            ("hq_worker_action", (self.tournament.code, self.worker.pk, "delete"))):
-            self.assertEqual(self.client.post(self.url(name, *args)).status_code, 404)
+            self.assertEqual(self.client.post(self.url(name, *args)).status_code, 403)
 
     def test_move_undo_audit_survives_worker_deletion(self):
         self.menus("schedule_ops")
@@ -286,7 +285,7 @@ class HqWorkerTests(TestCase):
         self.enter()
         response = self.client.post(self.url("input_match_score", self.match.pk))
         self.assertEqual(response.status_code, 423)
-        self.assertEqual(self.client.post(self.url("day_change_session_finish")).status_code, 404)
+        self.assertEqual(self.client.post(self.url("day_change_session_finish")).status_code, 403)
 
     def test_backup_file_restore_old_schema_clone_and_snapshot_exclusions(self):
         backup = backups.create_tournament_backup(self.tournament, label="保存")
@@ -396,7 +395,7 @@ class HqWorkerTests(TestCase):
         self.assertEqual(owner_client.post(url, {"name": self.worker.name, "menus": ["score_sheet"]}).status_code, 302)
         self.assertEqual(self.client.get(self.url("bulk_score_sheet_select")).status_code, 200)
         self.assertEqual(owner_client.post(url, {"name": self.worker.name, "menus": []}).status_code, 302)
-        self.assertEqual(self.client.get(self.url("bulk_score_sheet_select")).status_code, 404)
+        self.assertEqual(self.client.get(self.url("bulk_score_sheet_select")).status_code, 403)
 
     @override_settings(PUBLIC_VIEW_CACHE_SECONDS=60)
     def test_public_cache_does_not_contain_worker_identity_or_private_navigation(self):

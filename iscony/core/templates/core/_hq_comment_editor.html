@@ -1,3 +1,5 @@
+{% load core_extras %}
+{% can_use 'save_hq_comment' 'POST' as permitted %}{% if permitted %}
 <button type="button" class="button-link hq-comment-button" onclick="this.nextElementSibling.showModal()">本部コメント</button>
 <dialog class="hq-comment-dialog">
     <form method="post" action="{% url 'save_hq_comment' tournament.code target_type target.id %}">
@@ -11,3 +13,4 @@
         </div>
     </form>
 </dialog>
+{% endif %}

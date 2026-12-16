@@ -17,33 +17,33 @@
 <p>
     <a href="{% url 'schedule_progress_map' tournament.code %}" target="_blank" rel="noopener">マップを印刷</a>
     <a href="{% url 'schedule_print' tournament.code %}" target="_blank" rel="noopener">印刷</a>
-    <a href="{% url 'schedule_referee_conflicts_view' tournament.code %}">
+    {% can_use 'schedule_referee_conflicts_view' 'GET' as permitted %}{% if permitted %}<a href="{% url 'schedule_referee_conflicts_view' tournament.code %}">
         審判重複チェック
-    </a>
+    </a>{% endif %}
 </p>
 
 <div class="schedule-mode-toolbar schedule-sticky-controls" id="scheduleModeToolbar" role="group" aria-label="試合の操作">
-    <button type="button" class="schedule-mode-button is-active" data-mode="score" aria-pressed="true">
+    {% can_use 'input_match_score' 'GET' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button is-active" data-mode="score" aria-pressed="true">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16 3l5 5L8 21H3v-5z"/></svg>
         結果入力
-    </button>
+    </button>{% endif %}
     <button type="button" class="schedule-mode-button" data-mode="overview" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 8h10M7 12h10M7 16h6"/></svg>
         結果表示
     </button>
-    <button type="button" class="schedule-mode-button" data-mode="pdf" aria-pressed="false">
+    {% can_use 'score_sheet_pdf' 'GET' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button" data-mode="pdf" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/></svg>
         スコアシートPDF
-    </button>
-    <button type="button" class="schedule-mode-button" data-mode="move" aria-pressed="false">
+    </button>{% endif %}
+    {% can_use 'day_schedule_move_api' 'GET' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button" data-mode="move" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
         移動
-    </button>
-    <button type="button" class="schedule-mode-button" data-mode="referee" aria-pressed="false">
+    </button>{% endif %}
+    {% can_use 'set_schedule_referee_api' 'GET' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button" data-mode="referee" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2H22l-6 4.8 2.4 7.2L12 16.8 5.6 21.2 8 14 2 9.2h7.6z"/></svg>
         審判
-    </button>
-    <button type="button" id="scheduleUndoButton" {% if not last_move %}disabled{% endif %}>元に戻す{% if last_move %}:{% with current=last_move.schedule origin=last_move.ghost match=last_move.schedule.match %}{% if current.is_round_robin %}{{ match.match_key }}{% else %}{{ match.match_label|default:match.match_code }}{% endif %}({% if origin and current.schedule_block_id != origin.schedule_block_id %}{{ current.schedule_block.name }} {% endif %}{{ current.court.name|court_label }}第{{ current.order }}試合 → {% if origin %}{% if current.schedule_block_id != origin.schedule_block_id %}{{ origin.schedule_block.name }} {% endif %}{{ origin.court.name|court_label }}第{{ origin.order }}試合{% else %}移動元の枠がありません{% endif %}){% endwith %}{% endif %}</button>
+    </button>{% endif %}
+    {% can_use 'undo_schedule_move_api' 'POST' as permitted %}{% if permitted %}<button type="button" id="scheduleUndoButton" {% if not last_move %}disabled{% endif %}>元に戻す{% if last_move %}:{% with current=last_move.schedule origin=last_move.ghost match=last_move.schedule.match %}{% if current.is_round_robin %}{{ match.match_key }}{% else %}{{ match.match_label|default:match.match_code }}{% endif %}({% if origin and current.schedule_block_id != origin.schedule_block_id %}{{ current.schedule_block.name }} {% endif %}{{ current.court.name|court_label }}第{{ current.order }}試合 → {% if origin %}{% if current.schedule_block_id != origin.schedule_block_id %}{{ origin.schedule_block.name }} {% endif %}{{ origin.court.name|court_label }}第{{ origin.order }}試合{% else %}移動元の枠がありません{% endif %}){% endwith %}{% endif %}</button>{% endif %}
     <span id="scheduleMoveInstruction" role="status" aria-live="polite"></span>
 </div>
 
@@ -788,14 +788,15 @@
         const modeButtons = Array.from(toolbar.querySelectorAll("[data-mode]"));
         const cells = document.querySelectorAll("#scheduleDetailPanel td[data-move-cell]");
         const storageKey = "scheduleOperationMode";
-        let selectedMode = "score";
+        const defaultMode = modeButtons.some(button => button.dataset.mode === "score") ? "score" : "overview";
+        let selectedMode = defaultMode;
         try {
             const savedMode = localStorage.getItem(storageKey);
             if (modeButtons.some(button => button.dataset.mode === savedMode)) {
                 selectedMode = savedMode;
             }
         } catch (error) {
-            selectedMode = "score";
+            selectedMode = defaultMode;
         }
 
         function canOperate(cell) {
@@ -849,8 +850,10 @@
         let moveSource = null;
         let busy = false;
         const instruction = document.querySelector("#scheduleMoveInstruction");
-        const moveUrl = "{% url 'day_schedule_move_api' tournament.code %}";
-        const undoUrl = "{% url 'undo_schedule_move_api' tournament.code %}";
+        {% can_use 'day_schedule_move_api' 'POST' as permitted %}
+        const moveUrl = "{% if permitted %}{% url 'day_schedule_move_api' tournament.code %}{% endif %}";
+        {% can_use 'undo_schedule_move_api' 'POST' as permitted %}
+        const undoUrl = "{% if permitted %}{% url 'undo_schedule_move_api' tournament.code %}{% endif %}";
         const targetLockedReason = "呼出済・試合中・完了・結果入力済の試合の前には移動できません。";
         function showReason(message) {
             disabledReason.textContent = message;
@@ -935,7 +938,7 @@
             });
             cell.addEventListener("dragend", cancelMove);
         });
-        document.querySelector("#scheduleUndoButton").addEventListener("click", function() {
+        document.querySelector("#scheduleUndoButton")?.addEventListener("click", function() {
             if (!busy && window.confirm("この移動を元に戻します。よろしいですか。")) postMove(undoUrl, {});
         });
 

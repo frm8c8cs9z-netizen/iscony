@@ -21,7 +21,7 @@ def environment_badge(request):
 
 def hq_worker_navigation(request):
     from django.urls import reverse
-    from .hq_worker_access import worker_menus
+    from .hq_worker_access import worker_can_use
     from .middleware import PUBLIC_URLS
     worker = getattr(request, "hq_worker", None)
     # Public responses are shared by the short-lived page cache. Never put
@@ -29,7 +29,6 @@ def hq_worker_navigation(request):
     name = getattr(getattr(request, "resolver_match", None), "url_name", None)
     if worker is None or name in PUBLIC_URLS:
         return {}
-    menus = worker_menus(worker)
     links = [
         {"label": label, "url": reverse(name, args=[worker.tournament.code])}
         for key, name, label in (
@@ -40,9 +39,9 @@ def hq_worker_navigation(request):
             ("score_sheet", "bulk_score_sheet_select", "採点票の印刷"),
             ("day_change", "day_player_change_category_select", "選手変更"),
             ("day_change", "day_addition_category_select", "当日の追加・組み替え"),
-        ) if key in menus
+        ) if worker_can_use(worker, name)
     ]
-    if "schedule_ops" in menus:
+    if worker_can_use(worker, "schedule_block_detail"):
         links.extend({"label": f"配置：{block.name}", "url": reverse("schedule_block_detail", args=[worker.tournament.code, block.pk])}
                      for block in worker.tournament.scheduleblock_set.order_by("display_order", "pk"))
     return {"hq_worker": worker, "hq_worker_links": links}

@@ -1,3 +1,4 @@
+{% load core_extras %}
 {% if histories %}
     <h4>進行枠の差し替え</h4>
     <table>
@@ -25,7 +26,7 @@
                     {{ history.replacement_match.pair2.pair_code }}
                 </td>
                 <td>
-                    <form method="post" action="{% url 'undo_extra_match_replacement' history.id %}">
+                    {% can_use 'undo_extra_match_replacement' 'POST' as permitted %}{% if permitted %}<form method="post" action="{% url 'undo_extra_match_replacement' history.id %}">
                         {% csrf_token %}
                         {% if next_url %}
                             <input type="hidden" name="next" value="{{ next_url }}">
@@ -36,7 +37,7 @@
                         >
                             差し替えを取り消す
                         </button>
-                    </form>
+                    </form>{% endif %}
                 </td>
             </tr>
         {% endfor %}

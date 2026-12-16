@@ -1,6 +1,6 @@
 {% load core_extras %}
 <div class="day-change-band" role="status">
-<strong>当日の変更中</strong>
+{% if hq_worker %}<strong>本部が当日の変更中です</strong>{% else %}<strong>当日の変更中</strong>
 <span>{{ day_change_session.started_by|day_change_actor }}さん・{{ day_change_session.started_at|date:"H:i" }}から。結果入力・名簿などの書き込みは止まっています(進行表の配置・移動はできます)。</span>
-<a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a>
-</div>
+{% can_use 'day_change_session_detail' as permitted %}{% if permitted %}<a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a>{% endif %}
+{% endif %}</div>

@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load core_extras %}
 {% load static %}
 {% block title %}当日の追加・組み替え{% endblock %}
 {% block content %}
@@ -37,7 +38,7 @@
 {% if entry.added_on_day and not reason %}<form method="post" action="?tab=add" class="day-addition-cancel-form" data-rank-warning="{{ entry.cancel_rank_warning }}" onsubmit="return confirm('この組と、その試合・日程を取り消しますか？' + (this.dataset.rankWarning ? '\n' + this.dataset.rankWarning : ''));">{% csrf_token %}<input type="hidden" name="entry_id" value="{{ entry.id }}"><button name="action" value="cancel" {% if entry.group.move_locked %}disabled{% endif %}>取り消し</button></form>{% endif %}</div>{% empty %}<p>当日に追加した組はありません。</p>{% endfor %}
 </section>{% else %}<section id="pane-move">
 <h3>リーグの一覧</h3>
-{% if not draw_confirmed %}<p>{{ draw_required_reason }} <a href="{% url 'stage_pair_maintenance' category.id stage.id %}">組み合わせの調整</a></p>{% endif %}
+{% if not draw_confirmed %}<p>{{ draw_required_reason }} {% can_use 'stage_pair_maintenance' 'GET' as permitted %}{% if permitted %}<a href="{% url 'stage_pair_maintenance' category.id stage.id %}">組み合わせの調整</a>{% endif %}</p>{% endif %}
 {% if draw_confirmed and not reason %}<p>「移す」は1組をほかのリーグへ移します。番号は変わりません。入れ替えるときは、違うリーグの2組にチェックを付けてください。実際の結果が入っているリーグは操作できません。</p>
 <form method="get" action="{% url 'day_addition_change_confirm' tournament.code category.id stage.id %}" id="day-swap-form"><input type="hidden" name="action" value="swap"></form>{% endif %}
 <div class="day-groups">

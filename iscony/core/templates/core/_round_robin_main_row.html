@@ -1,4 +1,5 @@
 {% load core_extras %}
+{% can_use 'league_entry_action' as can_use_pair_action %}
 <tr>
     <th class="rr-code-col rr-header {% if row.pair.retired %}retired-pair{% endif %}">
         {% if row.pair and row.pair.id %}
@@ -11,10 +12,10 @@
     </th>
     <th class="rr-name-col rr-header {% if row.pair.retired %}retired-pair{% endif %}">
         {% if row.player_rows %}
-            {% if row_pair_link_url %}<a href="{{ row_pair_link_url }}">{% endif %}
+            {% if row_pair_link_url and can_use_pair_action %}<a href="{{ row_pair_link_url }}">{% endif %}
             {% include "core/_round_robin_player_rows.html" %}
-            {% if row_pair_link_url %}</a>{% endif %}
-        {% elif row_pair_link_url %}
+            {% if row_pair_link_url and can_use_pair_action %}</a>{% endif %}
+        {% elif row_pair_link_url and can_use_pair_action %}
             <a href="{{ row_pair_link_url }}">
                 {% for line in row.pair_display_lines %}
                     <span class="rr-header-inner">{% for part in line.parts %}{% organization_part_html part %}{% empty %}{{ line.text }}{% endfor %}</span>
@@ -38,10 +39,10 @@
                 {% endif %}
             >
                 {% if row_score_link_kind == 'input' and score.match %}
-                    <a
+                    {% can_use row_score_link_view_name 'GET' as permitted %}{% if permitted %}<a
                         href="{% url row_score_link_view_name score.match.id %}?next={{ row_score_link_next_url }}%23group-{{ data.group.id }}"
                         class="score-link"
-                    >
+                    >{% endif %}
                         {% if score.retired_self %}
                             R
                         {% elif score.value != None and score.value != "" %}
@@ -53,7 +54,7 @@
                         {% else %}
                             {{ score_blank_html|default:"&nbsp;"|safe }}
                         {% endif %}
-                    </a>
+                    {% if permitted %}</a>{% endif %}
                 {% elif row_score_link_kind == 'public' and score.schedule %}
                     <a
                         class="public-schedule-link"

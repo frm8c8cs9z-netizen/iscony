@@ -82,6 +82,12 @@ def allowed_urls(worker):
     return frozenset().union(*(MENU_URLS[key] for key in worker_menus(worker)))
 
 
+def worker_can_use(worker, url_name, method="GET"):
+    """URL・メソッドの許可判定。大会の一致は呼び出し側で確かめる。"""
+    return (url_name in allowed_urls(worker)
+            and (url_name not in MENU_URLS["view"] or method.upper() in {"GET", "HEAD"}))
+
+
 def clear_worker_session(request):
     request.session.pop(WORKER_SESSION_KEY, None)
     request.session.pop(VERSION_SESSION_KEY, None)

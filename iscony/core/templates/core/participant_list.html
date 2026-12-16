@@ -1,4 +1,5 @@
 {% extends "core/base.html" %}
+{% load core_extras %}
 
 {% block title %}{{ category.name }} {{ page_title_suffix }}{% endblock %}
 
@@ -12,13 +13,13 @@
         </p>
     </div>
     <div class="action-row">
-        <a href="{% url back_url_name tournament.code %}">
+        {% can_use back_url_name 'GET' as permitted %}{% if permitted %}<a href="{% url back_url_name tournament.code %}">
             {{ back_label }}
-        </a>
+        </a>{% endif %}
         {% if not day_change_mode %}
-            <a href="{% url 'add_participant' tournament.code category.id %}">
+            {% can_use 'add_participant' 'GET' as permitted %}{% if permitted %}<a href="{% url 'add_participant' tournament.code category.id %}">
                 名簿に追加
-            </a>
+            </a>{% endif %}
         {% endif %}
     </div>
 </div>
@@ -55,13 +56,13 @@
             </td>
             <td>
                 {% if day_change_mode %}
-                    <a href="{% url 'edit_day_player_change' tournament.code category.id participant.id %}">
+                    {% can_use 'edit_day_player_change' 'GET' as permitted %}{% if permitted %}<a href="{% url 'edit_day_player_change' tournament.code category.id participant.id %}">
                         選手変更へ
-                    </a>
+                    </a>{% endif %}
                 {% else %}
-                    <a href="{% url 'edit_participant' tournament.code category.id participant.id %}">
+                    {% can_use 'edit_participant' 'GET' as permitted %}{% if permitted %}<a href="{% url 'edit_participant' tournament.code category.id participant.id %}">
                         通常編集
-                    </a>
+                    </a>{% endif %}
                 {% endif %}
             </td>
         </tr>

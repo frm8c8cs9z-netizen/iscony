@@ -142,13 +142,13 @@ sequenceDiagram
 
 - 【実装済】順番は Security、Session、Common、Csrf、Authentication、`HqWorkerMiddleware`、`InitialPasswordChangeMiddleware`、`IsconyLoginRequiredMiddleware`、`TournamentAccessMiddleware`、Messages、`DayChangeSessionMiddleware`、XFrameOptions（`config/settings.py` の `MIDDLEWARE`）。
 - `HqWorkerMiddleware` は未ログインのときだけセッションの作業者ID・session_version と現在の有効状態を照合し、`request.hq_worker` を設定する。不一致ならセッションの作業者記録を消す。アカウント認証を優先する。
-- 有効な作業者は `IsconyLoginRequiredMiddleware` のログイン要求を通過する。`TournamentAccessMiddleware` は設定のテスト用無効化より先に、作業者の許可URL集合・大会一致・見るのGET/HEAD制限を検証し、許可外を404にする。公開URLと入口・退出だけは例外。大会一覧・管理画面も作業者には開かない。
+- 有効な作業者は `IsconyLoginRequiredMiddleware` のログイン要求を通過する。`TournamentAccessMiddleware` は設定のテスト用無効化より先に、作業者の許可URL集合・大会一致・見るのGET/HEAD制限を検証し、同じ大会の許可外を403にする（base.htmlの案内と本部へのリンク。_api末尾またはAccept/X-Requested-WithでJSONを要求するとsuccess=falseとerrorのJSON）。別大会・大会不明・未知URL・管理サイトは404のまま。公開URLと入口・退出だけは例外。大会一覧・管理画面も作業者には開かない。
 - `core/hq_worker_access.py` に5メニューと `OWNER_ONLY_URLS` を明記。全大会URLをどちらか一方へ分類し、許可URLの実在をテストする。進行表印刷・進行マップの個別ログインデコレータも作業者を認め、権限はミドルウェアで検証する。
 - 「結果入力」は試合選択・QR/キー検索・スコア入力・順位編集・進行状態の更新と、リーグ枠のリタイア操作画面（`league_entry_action`）・リタイア（`retire_pair`）・取り消し（`cancel_retire_pair`）を許可する。操作画面は表示とリタイア・取り消しへの入口だけで、ペア編集・削除・枠変更は扱わない。追加試合の追加・編集、差し替え取消、本部コメント保存、公開URLのQR PDFは所有者専用。
 - 当日の変更を始める・終える・取りやめる（`day_change_session_*`）は所有者だけ。「当日の変更」を許可した作業者は、所有者が始めてから当日の追加・組み替えを行う。
 - 作業者として入っている端末では、退出するまでログイン画面も404になる。所有者がその端末でログインするには、先に作業者として退出する。
 - 入口POSTは行ロック内で失敗回数を更新し、10回で15分ロック。成功はセッションID更新・ブラウザを閉じるまでの有効期間。管理画面と入口はキャッシュしない。資格情報の作り直し・停止/再開はsession_versionを増やす。所有者の管理画面はビュー内でも所有者またはsuperuserを確認する。
-- 共通context processorとbase.htmlで作業者の共通メニューを制限する。共有キャッシュを使う公開画面には作業者名や専用リンクを出さない。画面内のボタンの出し分けは3b。DayChangeSessionMiddlewareの書き込み停止は作業者にも従来どおり効く。
+- 共通context processorとbase.htmlで作業者の共通メニューを制限する。共有キャッシュを使う公開画面には作業者名や専用リンクを出さない。画面内のリンク・フォーム・操作用data属性も `can_use` タグで制限する。タグとミドルウェア・ナビゲーションは `worker_can_use(worker, url_name, method="GET")` を共用し、アカウント利用者はタグで常に許可。管理メニュー・名簿・当日の変更セッション・追加対戦・日程区分管理・Stageペア管理などの未許可操作は非表示。赤い帯は作業者には「本部が当日の変更中です」の説明だけ。進行表は結果入力=result_input、PDF=score_sheet、移動/審判=schedule_opsでボタンと操作先属性を制限し、結果表示は常に表示。JSは保存モードが非表示なら利用可能なモードへ戻す。`core/test_hq_worker_visibility.py` はメニュー単独・全部・見るだけと変更中のHTMLのURLを解決して検証し、所有者表示・403/404も検証する。DayChangeSessionMiddlewareの書き込み停止は作業者にも従来どおり効く。
 - バックアップはHqWorkerを収集・取込許可から除外し、復元で現在の作業者を保持する。スナップショット・複製にも含めない。0085より前の移動履歴の作業者名は空文字で復元する。
 - `InitialPasswordChangeMiddleware.process_request` は変更必須のログイン済みユーザーをパスワード変更へ移す。URL 未解決・管理画面・公開画面も対象。通すのは変更・完了・ログアウト・静的ファイルだけ。`core/views/account.py` の `InitialPasswordChangeView` は Django の PasswordChangeView を使い、変更成功時に印を外し、標準の update_session_auth_hash でログインを保つ。管理画面の `IsconyUserAdmin.save_model` が新規ユーザーに印を付ける。
 - `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。`PUBLIC_URLS` に明記した公開4 URL（`public_tournament_detail`、`public_category_results_id_token`、`public_category_results_token`、`public_schedule_view_token`）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
@@ -330,7 +330,7 @@ sequenceDiagram
 | 規模 | 1大会で 500 ペア程度（全カテゴリの合計） | 【推測】満たしている。ただし負荷の測定や負荷テストはリポジトリにない（根拠: 108 組を1つのブラケットで作った大会を、表示・印刷まで確かめている。`docs/design_irregular_tournament.md`） |
 | 同時に使う人数 | 本部 5 名程度。公開画面の閲覧者数は特に想定しない | 下の「同時操作」と「公開画面の負荷」 |
 | 端末 | PC が基本。結果入力と本部の作業はスマホ・タブレットでも | 【一部実装】01章「想定する規模と端末」と [I7](improvements.md#i7-スマホタブレット対応が画面ごとにばらばら) |
-| アカウント | 個人アカウントで所有し、共有しない運用 | 【実装済】所有者・superuser の大会アクセス制御と初回パスワード変更（0084）。本部作業者は0085（画面内の表示制御は3b） |
+| アカウント | 個人アカウントで所有し、共有しない運用 | 【実装済】所有者・superuser の大会アクセス制御と初回パスワード変更（0084）。本部作業者は0085（画面内の表示制御と同一大会の許可外操作の403案内も3bで実装済み） |
 
 ### 同時操作
 
@@ -369,7 +369,7 @@ sequenceDiagram
 
 ## 3.8 To-Be（この章に関わる予定）
 
-- 【実装済】個人アカウントと大会の個人所有。初回パスワード変更と所有者確認のミドルウェアを追加（0084）。本部作業者の許可範囲は0085で実装。画面内の表示制御は3b。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
+- 【実装済】個人アカウントと大会の個人所有。初回パスワード変更と所有者確認のミドルウェアを追加（0084）。本部作業者の許可範囲は0085で実装。画面内の表示制御と同一大会の許可外操作の403案内も3bで実装済み。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
 - 【未実装】ほかの競技への拡張（[Q1](open_questions.md#q1-対象とする競技の範囲)）。採点の方式を差し替えられる構成が必要になる。→ [I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている)
 - 【未実装】`docs/view_helper_refactor_plan.md` の最終構成（views を画面の領域ごとに、services を業務ごとに分ける）。今の構成から少しずつ寄せている途中（3.2）。
 - 【未実装】配置の例を README などに置く（[I27](improvements.md#i27-配置の例がリポジトリにない)）。

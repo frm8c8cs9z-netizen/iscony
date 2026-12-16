@@ -1,4 +1,5 @@
 {% load core_extras %}
+{% can_use 'input_tournament_match_score' as can_input_score %}
 <svg
     class="svg-bracket"
     width="{{ svg_bracket.width }}"
@@ -45,7 +46,7 @@
     {% endfor %}
 
     {% for label in svg_bracket.labels %}
-        {% if label.public_url or label.url %}
+        {% if label.public_url or label.url and can_input_score %}
             <a href="{% if label.public_url %}{{ label.public_url }}{% else %}{{ label.url }}{% endif %}">
                 <text
                     {% if label.match_id %}id="tournament-match-{{ label.match_id }}"{% endif %}

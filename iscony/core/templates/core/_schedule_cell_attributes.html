@@ -13,15 +13,15 @@
                                 {% if schedule.is_ghost %}data-schedule-id="{{ schedule.id }}"{% endif %}
                             {% else %}
                             data-schedule-id="{{ schedule.id }}"
-                            data-referee-candidates-url="{% url 'schedule_referee_candidates_api' tournament.code schedule.id %}"
-                            data-referee-source-options-url-template="{% url 'schedule_referee_source_options_api' tournament.code schedule.id 0 %}"
-                            data-referee-save-url="{% url 'set_schedule_referee_api' tournament.code schedule.id %}"
+                            {% can_use 'schedule_referee_candidates_api' 'GET' as permitted %}{% if permitted %}data-referee-candidates-url="{% url 'schedule_referee_candidates_api' tournament.code schedule.id %}"{% endif %}
+                            {% can_use 'schedule_referee_source_options_api' 'GET' as permitted %}{% if permitted %}data-referee-source-options-url-template="{% url 'schedule_referee_source_options_api' tournament.code schedule.id 0 %}"{% endif %}
+                            {% can_use 'set_schedule_referee_api' 'GET' as permitted %}{% if permitted %}data-referee-save-url="{% url 'set_schedule_referee_api' tournament.code schedule.id %}"{% endif %}
                             {% if schedule.is_round_robin %}
-                                data-score-url="{% url 'input_match_score' match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"
+                                {% can_use 'input_match_score' 'GET' as permitted %}{% if permitted %}data-score-url="{% url 'input_match_score' match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"{% endif %}
                                 data-overview-url="{{ match|round_robin_stage_overview_url }}"
                             {% elif schedule.is_tournament %}
                                 {% if match.pair1.participant_id and match.pair2.participant_id %}
-                                    data-score-url="{% url 'input_tournament_match_score' tournament.code match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"
+                                    {% can_use 'input_tournament_match_score' 'GET' as permitted %}{% if permitted %}data-score-url="{% url 'input_tournament_match_score' tournament.code match.id %}?next={{ request.path|urlencode }}%23schedule-{{ schedule.id }}"{% endif %}
                                 {% else %}
                                     data-score-disabled-reason="対戦相手が決まっていません。"
                                 {% endif %}
@@ -32,7 +32,7 @@
                             {% elif not match.pair1.participant_id or not match.pair2.participant_id %}
                                 data-pdf-disabled-reason="対戦相手が決まっていません。"
                             {% else %}
-                                data-pdf-url="{% url 'score_sheet_pdf' schedule.id %}"
+                                {% can_use 'score_sheet_pdf' 'GET' as permitted %}{% if permitted %}data-pdf-url="{% url 'score_sheet_pdf' schedule.id %}"{% endif %}
                             {% endif %}
                             {% if not schedule.is_locked_for_move %}
                                 data-move-enabled="true"

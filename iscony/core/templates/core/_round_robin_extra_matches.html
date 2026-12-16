@@ -14,7 +14,7 @@
             <tr>
                 <td>
                     {% if link_kind == "input" %}
-                        <a href="{% url input_url_name extra.match.id %}?next={{ next_url }}%23group-{{ group_id }}">
+                        {% can_use input_url_name 'GET' as permitted %}{% if permitted %}<a href="{% url input_url_name extra.match.id %}?next={{ next_url }}%23group-{{ group_id }}">{% endif %}
                             {{ extra.match.pair1.pair_code }}
                             {% for line in extra.pair1_display_lines %}
                                 {% for part in line.parts %}{% organization_part_html part %}{% empty %}{{ line.text }}{% endfor %}{% if not forloop.last %}<br>{% endif %}
@@ -24,7 +24,7 @@
                             {% for line in extra.pair2_display_lines %}
                                 {% for part in line.parts %}{% organization_part_html part %}{% empty %}{{ line.text }}{% endfor %}{% if not forloop.last %}<br>{% endif %}
                             {% endfor %}
-                        </a>
+                        {% if permitted %}</a>{% endif %}
                     {% else %}
                         {{ extra.match.pair1.pair_code }}
                         {% for line in extra.pair1_display_lines %}
@@ -48,7 +48,7 @@
                 </td>
                 <td>{{ extra.match.note|default:"-" }}</td>
                 {% if link_kind == "input" %}
-                    <td><a href="{% url 'edit_extra_round_robin_match' extra.match.id %}?next={{ next_url }}%23group-{{ group_id }}">編集</a></td>
+                    <td>{% can_use 'edit_extra_round_robin_match' 'GET' as permitted %}{% if permitted %}<a href="{% url 'edit_extra_round_robin_match' extra.match.id %}?next={{ next_url }}%23group-{{ group_id }}">編集</a>{% endif %}</td>
                 {% endif %}
             </tr>
         {% endfor %}

@@ -11,6 +11,7 @@ from django.utils.html import format_html
 from django.utils import timezone
 
 from .day_addition_forms import DayAdditionParticipantForm
+from ..hq_worker_access import worker_can_use
 from ..models import DayChangeDiscardedMatch, DayChangeRecord, Category, Group, LeagueEntry, RoundRobinMatch, Stage, Tournament
 from ..services import day_addition as service
 from ..services import tournament_day_addition as tournament_service
@@ -71,23 +72,35 @@ def rank_warnings(impact, action, *, completed=False):
         stage, bracket, block = (reference.get(key) for key in ("stage", "bracket", "block"))
         if block:
             label = f"進行表の審判の指定（{block.name}）"
-            url = reverse("schedule_block_detail", args=[block.tournament.code, block.pk])
+            url_name = "schedule_block_detail"
+            url = reverse(url_name, args=[block.tournament.code, block.pk])
             link_label = f"{block.name}の配置・審判の指定を見直す"
         elif bracket:
             label = stage.name
-            url = reverse("tournament_pair_maintenance", args=[stage.category.tournament.code, bracket.pk])
+            url_name = "tournament_pair_maintenance"
+            url = reverse(url_name, args=[stage.category.tournament.code, bracket.pk])
             link_label = f"{stage.name}の割り当て・進出元を見直す"
         else:
             label = stage.name
-            url = reverse("stage_pair_maintenance", args=[stage.category_id, stage.pk])
+            url_name = "stage_pair_maintenance"
+            url = reverse(url_name, args=[stage.category_id, stage.pk])
             link_label = f"{stage.name}の割り当て・進出元を見直す"
         rank_label = f"{impact['group_name']}－{reference['rank']}位"
         if (url, rank_label) in seen:
             continue
         seen.add((url, rank_label))
         text = f"{prefix}{label}が『{rank_label}』を使っていますが、この順位には出場できる組が入りません。{link_label}必要があります。"
-        warnings.append({"text": text, "url": url, "link_label": link_label})
+        warnings.append({"text": text, "url": url, "url_name": url_name, "link_label": link_label})
     return warnings
+
+
+def add_rank_warning(request, warning):
+    worker = getattr(request, "hq_worker", None)
+    if worker is None or worker_can_use(worker, warning["url_name"]):
+        messages.warning(request, format_html('{} <a href="{}">{}</a>',
+                         warning["text"], warning["url"], warning["link_label"]))
+    else:
+        messages.warning(request, warning["text"])
 
 
 def edit(request, code, category_id, stage_id):
@@ -116,8 +129,7 @@ def edit(request, code, category_id, stage_id):
         else:
             messages.success(request, "当日の追加を取り消しました。ほかの番号は変わりません。")
             for warning in rank_warnings(impact, "cancel", completed=True):
-                messages.warning(request, format_html('{} <a href="{}">{}</a>',
-                    warning["text"], warning["url"], warning["link_label"]))
+                add_rank_warning(request, warning)
             return redirect(reverse("day_addition_edit", args=[code, category_id, stage_id]) + "?tab=add")
     formset = AdditionFormSet(request.POST if request.method == "POST" and request.POST.get("action") not in ("cancel", "move") else None,
                               form_kwargs={"stage": stage}, prefix="rows")
@@ -204,8 +216,7 @@ def change_confirm(request, code, category_id, stage_id):
                              "リーグへ移しました。番号は変わりません。移した先の試合の日程は未配置です。")
             for impact in impacts:
                 for warning in rank_warnings(impact, action, completed=True):
-                    messages.warning(request, format_html('{} <a href="{}">{}</a>',
-                        warning["text"], warning["url"], warning["link_label"]))
+                    add_rank_warning(request, warning)
             return redirect("day_addition_record", code=code, category_id=category_id,
                             stage_id=stage_id, record_id=record.pk)
     except (ValidationError, ValueError) as error:

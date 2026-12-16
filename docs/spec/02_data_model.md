@@ -895,7 +895,7 @@ erDiagram
 | 予定 | 状態 | データモデルへの影響 | 出典 |
 |---|---|---|---|
 | 他の競技への拡張 | 【未実装】 | スコアの持ち方（ゲーム数 / セット / 得点）、1組の人数、勝敗の決め方を競技ごとに選べる構造にする。今の `pair1_games` / `match_games` / `player1_name` / `player2_name` が影響を受ける | open_questions.md Q1 の回答、[I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) |
-| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は0085で実装（画面内の表示制御は3b）、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
+| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は0085で実装（画面内の表示制御と同一大会の許可外操作の403案内は3bで実装済み）、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
 | 参加申し込み | 【未実装】 | Participant とは別の「申込」を持ち、Participant から申込を参照する | `docs/design_entry_system.md`, `docs/design_numbering.md` |
 | 団体戦（チーム・オーダー） | 【一部実装】 | できていること: 各対戦の勝者側（`*MatchLeg`）。足りないこと: チーム・所属・登録選手・オーダー表 | `docs/design_team_competition.md` |
 | 参加者の変更履歴 | 【未実装】 | 選手変更・所属変更の履歴と取り消し | `docs/participant_db_design.md` |

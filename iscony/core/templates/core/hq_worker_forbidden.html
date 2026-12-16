@@ -1,0 +1,7 @@
+{% extends "core/base.html" %}
+{% block title %}操作の許可について{% endblock %}
+{% block content %}
+<h2>操作の許可について</h2>
+<p>{{ error }}</p>
+<p><a href="{% url 'tournament_detail' tournament.code %}">大会の本部へ戻る</a></p>
+{% endblock %}

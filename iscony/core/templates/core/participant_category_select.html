@@ -13,22 +13,22 @@
         </p>
     </div>
     <div class="action-row">
-        <a href="{% url 'maintenance_menu' tournament.code %}">
+        {% can_use 'maintenance_menu' 'GET' as permitted %}{% if permitted %}<a href="{% url 'maintenance_menu' tournament.code %}">
             管理メニューへ
-        </a>
-        <a href="{% url 'participant_category_select' tournament.code %}">
+        </a>{% endif %}
+        {% can_use 'participant_category_select' 'GET' as permitted %}{% if permitted %}<a href="{% url 'participant_category_select' tournament.code %}">
             参加者名簿へ
-        </a>
-        <a href="{% url 'day_player_change_category_select' tournament.code %}">
+        </a>{% endif %}
+        {% can_use 'day_player_change_category_select' 'GET' as permitted %}{% if permitted %}<a href="{% url 'day_player_change_category_select' tournament.code %}">
             選手変更へ
-        </a>
+        </a>{% endif %}
     </div>
 </div>
 
 {% if day_change_entry %}
 {% if day_change_session %}
 <p>当日の変更中({{ day_change_session.started_by|day_change_actor }}さん・{{ day_change_session.started_at|date:"H:i" }}から)
-<a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a></p>
+{% can_use 'day_change_session_detail' 'GET' as permitted %}{% if permitted %}<a href="{% url 'day_change_session_detail' tournament.code %}">終える・取りやめる →</a>{% endif %}</p>
 {% else %}{% include "core/_day_change_start.html" %}{% endif %}
 {% endif %}
 <table>
@@ -44,9 +44,9 @@
             <td>{{ category.name }}</td>
             <td>{{ category.participant_count }}</td>
             <td>
-                <a href="{% url category_link_url_name tournament.code category.id %}">
+                {% can_use category_link_url_name 'GET' as permitted %}{% if permitted %}<a href="{% url category_link_url_name tournament.code category.id %}">
                     {{ action_label }}
-                </a>
+                </a>{% endif %}
             </td>
         </tr>
     {% empty %}

@@ -29,6 +29,13 @@ register = template.Library()
 register.filter("schedule_league_match_label", schedule_league_match_label)
 
 
+@register.simple_tag(takes_context=True)
+def can_use(context, url_name, method="GET"):
+    from core.hq_worker_access import worker_can_use
+    worker = getattr(context.get("request"), "hq_worker", None)
+    return worker is None or worker_can_use(worker, url_name, method)
+
+
 @register.filter
 def court_label(court_name):
     """Add 「コート」 unless the court name already ends with it."""
