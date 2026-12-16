@@ -2,6 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeDoneV
 from django.urls import path
 
 from .views import hq_worker
+from .views.account_delete import account_delete, account_delete_backup_zip
 from .views.account import InitialPasswordChangeView
 from .helpers.cache import public_view_cache
 from .views import (
@@ -22,6 +23,8 @@ from .views import (
 
 
 urlpatterns = [
+    path("accounts/<int:user_id>/delete/", account_delete, name="account_delete"),
+    path("accounts/<int:user_id>/delete/backup.zip", account_delete_backup_zip, name="account_delete_backup_zip"),
     path("hq/logout/", hq_worker.logout, name="hq_worker_logout"),
     path("hq/<str:token>/", hq_worker.entry, name="hq_worker_entry"),
     path("tournament/<str:code>/hq-workers/", hq_worker.worker_list, name="hq_worker_list"),

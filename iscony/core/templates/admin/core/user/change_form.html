@@ -1,0 +1,7 @@
+{% extends "admin/change_form.html" %}
+{% block object-tools-items %}
+{{ block.super }}
+{% if request.user.is_superuser and original and not original.is_superuser %}
+<li><a href="{% url 'account_delete' original.pk %}">このアカウントと大会を削除</a></li>
+{% endif %}
+{% endblock %}

@@ -12,6 +12,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from ..models import Tournament, TournamentBackup
 from ..services.backups import (
     backup_model_counts,
+    backup_file_data,
     build_backup_count_rows,
     create_tournament_backup,
     current_model_counts,
@@ -85,18 +86,10 @@ def tournament_backup_restore(request, code, backup_id):
 @require_GET
 def tournament_backup_download(request, code, backup_id):
     tournament, backup = _get_backup(code, backup_id)
-    response = JsonResponse({
-        "format": "iscony-tournament-backup",
-        "format_version": 1,
-        "tournament_code": backup.tournament_code,
-        "tournament_name": backup.tournament_name,
-        "label": backup.label,
-        "kind": backup.kind,
-        "created_at": backup.created_at,
-        "schema_version": backup.schema_version,
-        "object_count": backup.object_count,
-        "objects": backup.payload,
-    }, encoder=DjangoJSONEncoder, json_dumps_params={"ensure_ascii": False})
+    response = JsonResponse(
+        backup_file_data(backup), encoder=DjangoJSONEncoder,
+        json_dumps_params={"ensure_ascii": False},
+    )
     filename = (
         f"iscony_backup_{backup.tournament_code}_"
         f"{timezone.localtime(backup.created_at).strftime('%Y%m%d_%H%M%S')}.json"

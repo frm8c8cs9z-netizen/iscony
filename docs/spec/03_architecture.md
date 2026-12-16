@@ -153,6 +153,9 @@ sequenceDiagram
 - `InitialPasswordChangeMiddleware.process_request` は変更必須のログイン済みユーザーをパスワード変更へ移す。URL 未解決・管理画面・公開画面も対象。通すのは変更・完了・ログアウト・静的ファイルだけ。`core/views/account.py` の `InitialPasswordChangeView` は Django の PasswordChangeView を使い、変更成功時に印を外し、標準の update_session_auth_hash でログインを保つ。管理画面の `IsconyUserAdmin.save_model` が新規ユーザーに印を付ける。
 - `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。`PUBLIC_URLS` に明記した公開4 URL（`public_tournament_detail`、`public_category_results_id_token`、`public_category_results_token`、`public_schedule_view_token`）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
 - それ以外は `resolve_request_tournament` で大会を引き、owner_id が本人と違う場合・大会を引けない場合は404。削除済みバックアップの復活だけは TournamentBackup.owner_id で確かめる。管理画面以外の全 URL は、大会コード・`TOURNAMENT_URL_LOOKUPS`・`PUBLIC_URLS`・`TOURNAMENT_UNRELATED_URLS` のちょうど1つに分類され、名前なし・重複・漏れがないことを `core/test_tournament_ownership.py` の `TournamentURLClassificationTests` で検証する。
+- 【実装済】管理サイトのユーザー変更画面から、superuser専用のアカウント削除画面（`accounts/<int:user_id>/delete/`、`account_delete`）へ進む。ZIPは同パスの`backup.zip`（`account_delete_backup_zip`）。両URLは`TOURNAMENT_UNRELATED_URLS`に分類し、ビューでsuperuserを確認する。一般アカウントは404、未ログインはログインへ。本部作業者は既存の分岐で404。
+- 対象がsuperuser・管理者自身、または開催日が今日の前後7日（両端含む）の大会を持つ場合は止め、赤で理由を出す。開催日未設定・当日の変更中は止めない。対象の大会・作業者数・保存済みバックアップ件数を表示し、ZIPダウンロードとアカウント名の完全一致を必須にする（パスワード不要）。ダウンロード時の対象ID・大会ID集合・保存済みバックアップID集合をセッションに記録し、POST時に条件と集合を再確認する。増減・記録なしは再ダウンロードを求める。
+- ZIPは現在の大会のその時点のバックアップと、所有者の削除済み大会の保存済みバックアップを格納する。`build_tournament_backup`でDB保存なしに組み立て、`backup_file_data`で通常ダウンロードと同じ取込可能なJSONへ変換する。削除は対象行をロックしたtransaction.atomicで、大会→対象所有者の保存済みバックアップ→アカウントの順。自動バックアップは取らず、例外時は全取消。他所有者のデータは残す。完了後はセッション記録を消して管理サイトのユーザー一覧へ戻す（`core/views/account_delete.py`、`core/test_account_delete.py`）。詳細は[大会アクセス設計](../design_tournament_access.md)。
 - バックアップの取り込み・復元・削除済み大会の復活では、全外部キーの参照先をpayload内または明示した許可一覧（大会の所有者・スコアシートの様式、移動履歴の操作ユーザー）に限定し、保存前に検証する。所有者と様式は既存の扱いを維持し、移動履歴の `created_by` はシステム内に存在すれば保持、存在しなければ保存前に未設定にする。
 - 公開URLのQR PDFは本部用のため所有者確認の対象。URL 名は `tournament_public_url_qr_pdf`、パスは `tournament/<code>/public-url-qr/`。
 - `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
@@ -355,7 +358,7 @@ sequenceDiagram
 
 ### 可用性と復旧
 
-- 【実装済】アプリの中で、大会のバックアップ（アプリの画面から大会を消す前に自動。管理サイトからの削除では取らない → [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)。当日の追加・組み替えの前と、当日の変更を始めるときにも自動。手動でも作れる）と、操作前のスナップショット（後続 Stage への反映の前に自動）を取れます。詳細は 15章です。
+- 【実装済】アプリの中で、大会のバックアップ（通常の大会削除画面から消す前に自動。アカウント削除専用画面ではZIPを必須とし自動バックアップは取らない。管理サイトからの削除では取らない → [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)。当日の追加・組み替えの前と、当日の変更を始めるときにも自動。手動でも作れる）と、操作前のスナップショット（後続 Stage への反映の前に自動）を取れます。詳細は 15章です。
 - DB 全体のバックアップ、障害時の切り替え、監視は、運用する環境の側で用意するものとします（3.5「本番の構成」）。
 
 ### ログと監視
@@ -369,7 +372,7 @@ sequenceDiagram
 
 ## 3.8 To-Be（この章に関わる予定）
 
-- 【実装済】個人アカウントと大会の個人所有。初回パスワード変更と所有者確認のミドルウェアを追加（0084）。本部作業者の許可範囲は0085で実装。画面内の表示制御と同一大会の許可外操作の403案内も3bで実装済み。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
+- 【実装済】個人アカウントと大会の個人所有。初回パスワード変更と所有者確認のミドルウェアを追加（0084）。本部作業者の許可範囲は0085で実装。画面内の表示制御と同一大会の許可外操作の403案内も3bで実装済み。superuser専用の所有者アカウント削除画面も4回目で実装済み（ZIP必須、開催日前後7日・superuser・自分自身の削除を禁止）。出典: `docs/design_tournament_access.md`、[Q2](open_questions.md#q2-想定する運用規模と端末)。詳細は 16章・17章。
 - 【未実装】ほかの競技への拡張（[Q1](open_questions.md#q1-対象とする競技の範囲)）。採点の方式を差し替えられる構成が必要になる。→ [I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている)
 - 【未実装】`docs/view_helper_refactor_plan.md` の最終構成（views を画面の領域ごとに、services を業務ごとに分ける）。今の構成から少しずつ寄せている途中（3.2）。
 - 【未実装】配置の例を README などに置く（[I27](improvements.md#i27-配置の例がリポジトリにない)）。

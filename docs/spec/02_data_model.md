@@ -708,7 +708,7 @@ erDiagram
 
 ### 所有者と初回パスワード変更（0084）
 
-- `Tournament.owner` と `TournamentBackup.owner`: AUTH_USER_MODEL への ForeignKey、null/blank 許可、on_delete=PROTECT、表示名「所有者」。逆参照は `owned_tournaments` / `owned_tournament_backups`。大会・バックアップを持つアカウントは管理画面から削除できない。
+- `Tournament.owner` と `TournamentBackup.owner`: AUTH_USER_MODEL への ForeignKey、null/blank 許可、on_delete=PROTECT、表示名「所有者」。逆参照は `owned_tournaments` / `owned_tournament_backups`。大会・バックアップを持つアカウントは通常の管理画面の削除では消せない。superuser専用のアカウント削除画面ではZIP保存を必須とし、大会→保存済みバックアップ→アカウントの順にatomicで削除する（設計文書「アカウント削除」）。
 - `UserAccountState.user`: AUTH_USER_MODEL への OneToOneField、on_delete=CASCADE。`must_change_password`: BooleanField、既定 False。行がなければ変更を要求しない。
 - 0084 の `seed_tournament_owners` は apps.get_model とマイグレーションの DB alias を使用。isconyadm がなければ active/staff/superuser、初期パスワード P@ssw0rd（ハッシュ）、変更必須の状態行を作る。既存ユーザーのパスワード・権限・状態は変えない。owner が空の大会・バックアップだけを割り当て、reverse は noop。
 - 複製・管理画面での大会新規作成は操作した人を owner にする（管理画面では指定可能）。バックアップ作成は大会の owner、取り込みは取り込んだ人。復活はバックアップの owner（なければ操作した人）。
@@ -818,7 +818,7 @@ erDiagram
 | TournamentBackup（当日の変更中から見て） | 行は残り、始めたときのバックアップへの参照だけ外れる | `DayChangeSession.start_backup`（SET_NULL） |
 
 - 【推測】Stage を消したときに後の Stage まで消すのは、進出元を失った後の Stage が中途半端に残らないようにするため。根拠: `advancement_source_stage` を CASCADE にしている。画面での確認方法（削除の影響を見せる）は 8章で書く。
-- 【実装済】アプリの大会削除（`delete_tournament`、`iscony/core/services/operations.py:4189-4195`）は、削除の前に自動でバックアップを取る（`kind=auto_before_delete`）。これは削除の処理の中で行っていて、モデルや Django 管理画面には同じ仕組みが無い。**Django 管理画面から大会を消すとバックアップは取られない**。→ [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)。詳細は 15章。
+- 【実装済】アプリの大会削除（`delete_tournament`、`iscony/core/services/operations.py:4189-4195`）は、削除の前に自動でバックアップを取る（`kind=auto_before_delete`）。自動バックアップは通常の大会削除の処理の中で行っていて、モデルや Django 管理画面には同じ仕組みが無い。アカウント削除専用画面はZIPダウンロードを必須にし、自動バックアップを取らない。**Django 管理画面から大会を消すとバックアップは取られない**。→ [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)。詳細は 15章。
 
 ## 2.9 保存時の副作用
 
@@ -895,7 +895,7 @@ erDiagram
 | 予定 | 状態 | データモデルへの影響 | 出典 |
 |---|---|---|---|
 | 他の競技への拡張 | 【未実装】 | スコアの持ち方（ゲーム数 / セット / 得点）、1組の人数、勝敗の決め方を競技ごとに選べる構造にする。今の `pair1_games` / `match_games` / `player1_name` / `player2_name` が影響を受ける | open_questions.md Q1 の回答、[I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) |
-| 大会の個人所有・本部作業者 | 【一部実装】 | owner と初回パスワード変更は0084。本部作業者は0085で実装（画面内の表示制御と同一大会の許可外操作の403案内は3bで実装済み）、アカウント削除専用画面は4回目。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
+| 大会の個人所有・本部作業者 | 【実装済】 | owner と初回パスワード変更は0084。本部作業者は0085で実装（画面内の表示制御と同一大会の許可外操作の403案内は3bで実装済み）、アカウント削除専用画面は4回目で実装済み。共同管理者は置かない | `docs/design_tournament_access.md`、Q2 の回答 |
 | 参加申し込み | 【未実装】 | Participant とは別の「申込」を持ち、Participant から申込を参照する | `docs/design_entry_system.md`, `docs/design_numbering.md` |
 | 団体戦（チーム・オーダー） | 【一部実装】 | できていること: 各対戦の勝者側（`*MatchLeg`）。足りないこと: チーム・所属・登録選手・オーダー表 | `docs/design_team_competition.md` |
 | 参加者の変更履歴 | 【未実装】 | 選手変更・所属変更の履歴と取り消し | `docs/participant_db_design.md` |

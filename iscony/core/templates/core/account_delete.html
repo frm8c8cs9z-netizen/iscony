@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}アカウントと大会の削除{% endblock %}
+{% block content %}
+<h2>アカウントと大会の削除</h2>
+<p>対象アカウント: {{ target.get_username }}</p>
+<p>このアカウントと、以下の大会・本部作業者・保存済みバックアップをすべて削除します。この操作は取り消せません。</p>
+<table>
+<thead><tr><th>大会名</th><th>コード</th><th>開催日</th><th>本部作業者数</th></tr></thead>
+<tbody>{% for tournament in tournaments %}
+<tr><td>{{ tournament.name }}</td><td>{{ tournament.code }}</td><td>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</td><td>{{ tournament.worker_count }}</td></tr>
+{% empty %}<tr><td colspan="4">大会はありません。</td></tr>{% endfor %}</tbody>
+</table>
+<p>消える保存済みバックアップ: {{ backup_count }} 件（削除済み大会のものも含む）</p>
+{% for reason in block_reasons %}<p role="alert" style="color: #b91c1c;">{{ reason }}</p>{% endfor %}
+{% if error %}<p role="alert" style="color: #b91c1c;">{{ error }}</p>{% endif %}
+{% if not block_reasons %}
+<p>先にZIPをダウンロードして保存してください。現在の大会のバックアップと、削除済み大会の保存済みバックアップが入っています。ダウンロード後に大会・保存済みバックアップが増減した場合は、もう一度ダウンロードしてください。</p>
+<p><a href="{% url 'account_delete_backup_zip' target.pk %}">バックアップをまとめてダウンロード（ZIP）</a></p>
+<form method="post">
+{% csrf_token %}
+<p><label for="account_name">確認のため対象のアカウント名を入力してください</label><br><input id="account_name" name="account_name" required autocomplete="off"></p>
+<button type="submit">このアカウントと大会を削除</button>
+</form>
+{% endif %}
+<p><a href="{% url 'admin:auth_user_changelist' %}">管理サイトのユーザー一覧へ戻る</a></p>
+{% endblock %}

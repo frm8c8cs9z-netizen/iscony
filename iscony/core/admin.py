@@ -611,6 +611,8 @@ admin.site.unregister(get_user_model())
 
 @admin.register(get_user_model())
 class IsconyUserAdmin(UserAdmin):
+    change_form_template = "admin/core/user/change_form.html"
+
     def save_model(self, request, obj, form, change):
         super().save_model(request, obj, form, change)
         if not change:

@@ -11,6 +11,7 @@ from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import connections, router, transaction
 from django.db.migrations.recorder import MigrationRecorder
+from django.utils import timezone
 
 from ..models import HqWorker, DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
 
@@ -161,16 +162,17 @@ def _json_default(value):
     return DjangoJSONEncoder().default(value)
 
 
-def create_tournament_backup(
+def build_tournament_backup(
     tournament, *, label, note="", kind=TournamentBackup.KIND_MANUAL,
 ):
+    """DBへ保存せず、その時点の大会バックアップを組み立てる。"""
     objects = collect_tournament_objects(tournament)
     payload = serializers.serialize("python", objects)
     for item in payload:
         if item["model"] == "core.tournament":
             item["fields"].pop("owner", None)
     payload = json.loads(json.dumps(payload, default=_json_default))
-    return TournamentBackup.objects.create(
+    return TournamentBackup(
         tournament=tournament,
         owner=tournament.owner,
         tournament_code=tournament.code,
@@ -181,7 +183,32 @@ def create_tournament_backup(
         schema_version=current_schema_version(),
         object_count=len(objects),
         payload=payload,
+        created_at=timezone.now(),
     )
+
+
+def create_tournament_backup(
+    tournament, *, label, note="", kind=TournamentBackup.KIND_MANUAL,
+):
+    backup = build_tournament_backup(tournament, label=label, note=note, kind=kind)
+    backup.save()
+    return backup
+
+
+def backup_file_data(backup):
+    """通常ダウンロードとアカウント削除ZIPで同じ取り込み形式を使う。"""
+    return {
+        "format": "iscony-tournament-backup",
+        "format_version": 1,
+        "tournament_code": backup.tournament_code,
+        "tournament_name": backup.tournament_name,
+        "label": backup.label,
+        "kind": backup.kind,
+        "created_at": backup.created_at,
+        "schema_version": backup.schema_version,
+        "object_count": backup.object_count,
+        "objects": backup.payload,
+    }
 
 
 def backup_model_counts(backup):
