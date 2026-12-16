@@ -38,15 +38,11 @@ TOURNAMENT_URL_LOOKUPS = {
     'league_stage_print': (Category, 'category_id', 'pk', 'tournament'),
     'tournament_stage_print': (Category, 'category_id', 'pk', 'tournament'),
     'category_stage_overview': (Category, 'category_id', 'pk', 'tournament'),
-    'public_tournament_detail': (Tournament, 'public_token', 'public_token', ''),
-    'public_category_results_id_token': (Tournament, 'public_token', 'public_token', ''),
-    'public_category_results_token': (Tournament, 'public_token', 'public_token', ''),
     'restore_tournament_snapshot_category': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
     'restore_tournament_snapshot': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
     'restore_tournament_snapshot_category_block': (OperationSnapshot, 'snapshot_id', 'pk', 'tournament'),
     'add_extra_round_robin_match': (Group, 'group_id', 'pk', 'category__tournament'),
     'edit_extra_round_robin_match': (RoundRobinMatch, 'match_id', 'pk', 'group__category__tournament'),
-    'public_schedule_view_token': (Tournament, 'public_token', 'public_token', ''),
     'input_match_score': (RoundRobinMatch, 'match_id', 'pk', 'group__category__tournament'),
     'edit_group_ranking': (Group, 'group_id', 'pk', 'category__tournament'),
     'league_entry_action': (LeagueEntry, 'pair_id', 'pk', 'group__category__tournament'),
@@ -79,6 +75,13 @@ TOURNAMENT_URL_LOOKUPS = {
     'move_tournament_entry_advancement_piece_api': (TournamentEntry, 'entry_id', 'pk', 'bracket__category__tournament'),
     'update_schedule_status': (Schedule, 'schedule_id', 'pk', 'schedule_block__tournament'),
 }
+
+PUBLIC_URLS = frozenset({
+    "public_tournament_detail",
+    "public_category_results_id_token",
+    "public_category_results_token",
+    "public_schedule_view_token",
+})
 
 TOURNAMENT_UNRELATED_URLS = frozenset({
     "login", "logout", "tournament_list", "tournament_backup_import",
@@ -176,7 +179,7 @@ class TournamentAccessMiddleware(MiddlewareMixin):
         match = request.resolver_match
         name = match.url_name or ""
         if (request.path_info.startswith("/isconyadm/")
-                or name.startswith("public_") or "public_token" in view_kwargs
+                or name in PUBLIC_URLS
                 or name in TOURNAMENT_UNRELATED_URLS):
             return None
         if not request.user.is_authenticated:

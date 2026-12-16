@@ -13,11 +13,10 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.models.deletion import ProtectedError
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
-from django.urls import reverse
+from django.urls import URLResolver, get_resolver, reverse
 from django.utils.html import format_html_join
 
-from . import urls
-from .middleware import TOURNAMENT_UNRELATED_URLS, TOURNAMENT_URL_LOOKUPS
+from .middleware import PUBLIC_URLS, TOURNAMENT_UNRELATED_URLS, TOURNAMENT_URL_LOOKUPS
 from .models import (Category, Group, LeagueEntry, RoundRobinMatch, Tournament,
                      TournamentBackup, UserAccountState)
 from .services import backups
@@ -28,17 +27,29 @@ User = get_user_model()
 
 
 class TournamentURLClassificationTests(SimpleTestCase):
-    def test_every_core_url_is_classified(self):
-        for pattern in urls.urlpatterns:
-            with self.subTest(url=pattern.name):
-                self.assertTrue(
-                    (pattern.name or "").startswith("public_")
-                    or "public_token" in pattern.pattern.converters
-                    or pattern.name in TOURNAMENT_UNRELATED_URLS
-                    or {"code", "tournament_code"} & pattern.pattern.converters.keys()
-                    or pattern.name in TOURNAMENT_URL_LOOKUPS,
-                    str(pattern),
-                )
+    def test_every_non_admin_url_has_exactly_one_classification(self):
+        def visit(patterns, prefix="", converters=frozenset()):
+            for pattern in patterns:
+                path = prefix + str(pattern.pattern)
+                if path.startswith("isconyadm/"):
+                    continue
+                keys = converters | set(getattr(pattern.pattern, "converters", {}))
+                if isinstance(pattern, URLResolver):
+                    visit(pattern.url_patterns, path, keys)
+                    continue
+                with self.subTest(url=path, name=pattern.name):
+                    self.assertTrue(pattern.name, f"名前のない URL: {path}")
+                    classifications = {
+                        "大会コード": bool({"code", "tournament_code"} & keys),
+                        "ID参照": pattern.name in TOURNAMENT_URL_LOOKUPS,
+                        "公開": pattern.name in PUBLIC_URLS,
+                        "大会と無関係": pattern.name in TOURNAMENT_UNRELATED_URLS,
+                    }
+                    self.assertEqual(
+                        sum(classifications.values()), 1,
+                        f"URL {path} ({pattern.name}): {classifications}",
+                    )
+        visit(get_resolver().url_patterns)
 
 
 @override_settings(ISCONY_LOGIN_REQUIRED=True, ISCONY_TOURNAMENT_ACCESS_CHECK=True,

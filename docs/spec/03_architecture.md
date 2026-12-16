@@ -142,12 +142,13 @@ sequenceDiagram
 
 - 【実装済】順番は Security、Session、Common、Csrf、Authentication、`InitialPasswordChangeMiddleware`、`IsconyLoginRequiredMiddleware`、`TournamentAccessMiddleware`、Messages、`DayChangeSessionMiddleware`、XFrameOptions（`config/settings.py` の `MIDDLEWARE`）。
 - `InitialPasswordChangeMiddleware.process_request` は変更必須のログイン済みユーザーをパスワード変更へ移す。URL 未解決・管理画面・公開画面も対象。通すのは変更・完了・ログアウト・静的ファイルだけ。`core/views/account.py` の `InitialPasswordChangeView` は Django の PasswordChangeView を使い、変更成功時に印を外し、標準の update_session_auth_hash でログインを保つ。管理画面の `IsconyUserAdmin.save_model` が新規ユーザーに印を付ける。
-- `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。公開（public_ または public_token）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
-- それ以外は `resolve_request_tournament` で大会を引き、owner_id が本人と違う場合・大会を引けない場合は404。削除済みバックアップの復活だけは TournamentBackup.owner_id で確かめる。全 URL の分類は `core/test_tournament_ownership.py` の `TournamentURLClassificationTests` で検証する。
+- `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。`PUBLIC_URLS` に明記した公開4 URL（`public_tournament_detail`、`public_category_results_id_token`、`public_category_results_token`、`public_schedule_view_token`）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
+- それ以外は `resolve_request_tournament` で大会を引き、owner_id が本人と違う場合・大会を引けない場合は404。削除済みバックアップの復活だけは TournamentBackup.owner_id で確かめる。管理画面以外の全 URL は、大会コード・`TOURNAMENT_URL_LOOKUPS`・`PUBLIC_URLS`・`TOURNAMENT_UNRELATED_URLS` のちょうど1つに分類され、名前なし・重複・漏れがないことを `core/test_tournament_ownership.py` の `TournamentURLClassificationTests` で検証する。
+- 公開URLのQR PDFは本部用のため所有者確認の対象。URL 名は `tournament_public_url_qr_pdf`、パスは `tournament/<code>/public-url-qr/`。
 - `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。
   - ログインしていないと、`LOGIN_URL`（`login`）へ飛ばします（`config/settings.py:146`）。
-  - `@login_not_required` を付けた view は除外します。付いているのは、公開の大会トップ（`core/views/dashboard.py:161`）、公開進行表（`dashboard.py:1165`）、公開カテゴリ結果2つ（`core/views/stage.py:1968`, `:1981`）、それとログイン画面（Django の `LoginView`、`core/urls.py:47`）です。
+  - `@login_not_required` を付けた view は除外します。付いているのは、公開の大会トップ（`core/views/dashboard.py:170`）、公開進行表（`dashboard.py:1174`）、公開カテゴリ結果2つ（`core/views/stage.py:1968`, `:1981`）、それとログイン画面（Django の `LoginView`、`core/urls.py:51`）です。
   - 設定 `ISCONY_LOGIN_REQUIRED` が偽なら、ログインを求めません（`core/middleware.py:28-31`）。この設定は、`manage.py test` で起動したときだけ偽になります（`config/settings.py:145`）。→ [I22](improvements.md#i22-テストのときだけログイン必須を切る判定をコマンドライン引数で行っている)
 - 【実装済】同じミドルウェアが、リクエストごとに「足番号の判定キャッシュ」の範囲を作ります（`core/middleware.py:18-26`）。
   - トーナメントの足番号を表示するかどうかの判定は、大会全体の TournamentEntry を1回読んで決めます。1回のリクエストの中では、その結果を `ContextVar` に置いて使い回します（`core/selectors/tournament_leg_numbers.py:8-17`, `:20-55`）。

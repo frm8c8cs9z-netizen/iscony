@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 
 from django.shortcuts import render, redirect
 from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from ..models import Category
 
@@ -47,12 +48,18 @@ def _round_robin_stage_overview_url(match):
     )
 
 
-def safe_next_url(request):
-    """GET next はアプリ内の相対パスだけ戻り先として扱う。"""
+def safe_next_url(request, include_post=False):
+    """アプリ内の相対パスだけ戻り先として扱う。GET を優先する。"""
 
     next_url = request.GET.get("next")
+    if include_post:
+        next_url = next_url or request.POST.get("next")
 
-    if next_url and next_url.startswith("/") and not next_url.startswith("//"):
+    if (next_url and next_url.startswith("/") and not next_url.startswith("//")
+            and not next_url.startswith("/\\")
+            and url_has_allowed_host_and_scheme(
+                next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure(),
+            )):
         return next_url
 
     return None

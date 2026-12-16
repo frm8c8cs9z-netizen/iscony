@@ -352,7 +352,7 @@ urlpatterns = [
     path(
         "tournament/<str:code>/public-url-qr/",
         pdf.public_tournament_qr_pdf,
-        name="public_tournament_qr_pdf",
+        name="tournament_public_url_qr_pdf",
     ),
 
     path(

@@ -422,6 +422,10 @@ def bulk_score_sheet_select(request, code):
     tournament_stage_id = request.GET.get("tournament_stage")
     court_id = request.GET.get("court")
 
+    for stage_id in (league_stage_id, tournament_stage_id):
+        if stage_id:
+            get_object_or_404(Stage, pk=stage_id, category__tournament=tournament)
+
     all_league_schedules = Schedule.objects.filter(
         court__tournament=tournament,
         round_robin_match__isnull=False,
@@ -440,6 +444,7 @@ def bulk_score_sheet_select(request, code):
     if league_stage_id:
         all_league_count = RoundRobinMatch.objects.filter(
             group__stage_id=league_stage_id,
+            group__category__tournament=tournament,
         ).count()
     first_round_schedules = Schedule.objects.filter(
         court__tournament=tournament,
@@ -460,6 +465,7 @@ def bulk_score_sheet_select(request, code):
     if tournament_stage_id:
         first_round_count = TournamentMatch.objects.filter(
             bracket__stage_id=tournament_stage_id,
+            bracket__category__tournament=tournament,
             round_number=1,
         ).count()
 

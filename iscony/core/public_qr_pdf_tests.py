@@ -25,7 +25,7 @@ class PublicQrPdfTests(TestCase):
         self.user = get_user_model().objects.create_user(username="qr-operator")
         self.client.force_login(self.user)
         self.settings_url = reverse("tournament_settings", args=[self.tournament.code])
-        self.pdf_url = reverse("public_tournament_qr_pdf", args=[self.tournament.code])
+        self.pdf_url = reverse("tournament_public_url_qr_pdf", args=[self.tournament.code])
 
     def save_comment(self, text, *, show_url=True, **kwargs):
         data = {"action": "update_public_qr_comment", "public_qr_comment": text}

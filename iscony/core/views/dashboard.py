@@ -4295,9 +4295,16 @@ def set_schedule_referee_api(request, code, schedule_id):
         note = request.POST.get("referee_note", "").strip()
 
         if participant_id:
+            try:
+                participant_id = int(participant_id)
+            except (TypeError, ValueError):
+                return JsonResponse(
+                    {"success": False, "error": "審判の参加者IDは数字で指定してください。"},
+                    status=400,
+                )
             own_participant_ids = schedule_match_participant_ids(schedule)
 
-            if int(participant_id) in own_participant_ids:
+            if participant_id in own_participant_ids:
                 return JsonResponse(
                     {
                         "success": False,
@@ -4306,7 +4313,9 @@ def set_schedule_referee_api(request, code, schedule_id):
                     status=400,
                 )
 
-            participant = get_object_or_404(Participant, id=participant_id)
+            participant = get_object_or_404(
+                Participant, id=participant_id, category__tournament=tournament,
+            )
             schedule.referee_participant = participant
         else:
             schedule.referee_participant = None

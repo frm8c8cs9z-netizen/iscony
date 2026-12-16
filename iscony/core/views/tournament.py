@@ -563,7 +563,7 @@ def edit_tournament_entry(request, code, entry_id):
         id=entry_id,
         bracket__category__tournament=tournament,
     )
-    next_url = request.GET.get("next") or request.POST.get("next") or ""
+    next_url = safe_next_url(request, include_post=True) or ""
 
     if request.method == "POST":
         form = TournamentEntryEditForm(
@@ -575,7 +575,7 @@ def edit_tournament_entry(request, code, entry_id):
         if form.is_valid():
             form.save()
 
-            if next_url.startswith("/"):
+            if next_url:
                 return redirect(next_url)
 
             return redirect(
@@ -610,7 +610,7 @@ def generate_tournament_matches(request, code, bracket_id):
     シード/byeに相当する内部通過試合は、後続の勝ち上がり確認にも使う。
     """
 
-    next_url = request.GET.get("next") or request.POST.get("next") or ""
+    next_url = safe_next_url(request, include_post=True) or ""
 
     tournament = get_object_or_404(
         Tournament,
@@ -662,7 +662,7 @@ def generate_tournament_matches(request, code, bracket_id):
                     match_games,
                 )
 
-                if next_url.startswith("/"):
+                if next_url:
                     return redirect(next_url)
 
                 return redirect(

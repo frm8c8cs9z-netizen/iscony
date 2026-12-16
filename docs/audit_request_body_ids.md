@@ -33,6 +33,8 @@
 
 ### A1. 審判の指定で、ほかの大会の参加者を指定できる(優先度: 高)
 
+- 対応: 修正済み(コミット前)。
+
 - 対象: `core/views/dashboard.py` `set_schedule_referee_api`(URL 名 `set_schedule_referee_api`)
 - 問題のコード:
   ```python
@@ -52,6 +54,8 @@
 
 ### A2. 公開 URL の QR コード PDF を、ほかの大会の分も出せる(優先度: 中)
 
+- 対応: 修正済み(コミット前)。
+
 - 対象: `core/views/pdf.py` `public_tournament_qr_pdf`(URL `tournament/<code>/public-url-qr/`、URL 名 `public_tournament_qr_pdf`)
 - 問題: 本部が印刷するための画面なのに、URL 名が `public_` で始まっている。このため、所有者の確認(1回目のミドルウェア)が飛ばされる。ビューも大会コードから大会を引くだけで、所有者も公開設定(`is_public`)も確かめていない。
   - `@login_not_required` は付いていないので、ログインしていなければログイン画面へ回される(stpro_shot で 302)。つまり「ログインは要るが、誰の大会の分でも出せる」状態。
@@ -61,6 +65,8 @@
 - 修正案: URL 名を `public_` で始まらない名前に変える(例: `tournament_public_url_qr_pdf`)。テンプレートの `{% url %}` も合わせて直す。こうすれば、ほかの本部画面と同じく所有者の確認がかかる。
 
 ### A3. スコアシート一括印刷の選択画面に、ほかの大会の Stage の試合数が出る(優先度: 低)
+
+- 対応: 修正済み(コミット前)。
 
 - 対象: `core/views/pdf.py` `bulk_score_sheet_select`(URL 名 `bulk_score_sheet_select`)
 - 問題のコード:
@@ -140,6 +146,8 @@
 
 ### B1. 処理のあとの戻り先 `next` で、外部のサイトへ飛ばせる(優先度: 中)
 
+- 対応: 修正済み(コミット前)。
+
 - `core/views/tournament.py` の `edit_tournament_entry` と `generate_tournament_matches`:
   ```python
   next_url = request.GET.get("next") or request.POST.get("next") or ""
@@ -154,6 +162,8 @@
 
 ### B2. 数字でない ID を送ると、サーバー内部のエラー(500)になる箇所がある(優先度: 低)
 
+- 対応: 審判の `int(participant_id)` は修正済み(コミット前)。その他は未対応(方針どおり)。
+
 - 例: `set_schedule_referee_api` の `int(participant_id)`(`try` の外)。`referee_participant_id=abc` で 500 になることを stpro_shot で確かめた。
 - ほかにも、GET の ID をそのまま `filter(court_id=...)` などに渡している箇所(スコアシートの PDF など)は、数字でない値で 500 になりうる。
 - 影響: データには害がない。エラーのログが増え、画面には分かりにくいエラーが出る。
@@ -161,16 +171,22 @@
 
 ### B3. 所有者の確認を飛ばすかどうかを、URL 名の先頭(`public_`)で決めている(優先度: 中、A2 の原因)
 
+- 対応: 修正済み(コミット前)。
+
 - `TournamentAccessMiddleware` は、名前が `public_` で始まる URL を、所有者の確認なしで通す。名前を付けるときに間違えると、A2 のように本部の画面が守られなくなる。
 - 修正案: 名前の先頭ではなく、公開する URL の名前を一覧(`PUBLIC_URLS` など)に明記して、そこにあるものだけを通す。あわせて「すべての URL が、所有者の確認・表での確認・公開・大会に関係ないのどれかに分類されている」ことを確かめるテストを置く。新しい URL を足したときに、分類し忘れていれば気づける。
 
 ### B4. 進出元の入れ替えで、ほかの大会の進出元があるかどうかが分かる(優先度: 低)
+
+- 対応: 修正済み(コミット前)。
 
 - `swap_advancement_source` は、ID だけで進出元を取り出してから、大会が違えば「別大会の進出元は入れ替えできません。」と出す。ないときは 404 になる。
 - 影響: 文言の違いで、その ID の進出元がほかの大会にあることが分かる。中身は見えない。
 - 修正案: 取り出すときに大会で絞り込み、ほかの大会のものも 404 にする。
 
 ### B5. 日程区分の画面に戻るときの `current_schedule_block_id`(問題なし、記録のみ)
+
+- 対応: 未対応(方針どおり)。
 
 - コート・日程区分の操作のあとの戻り先に、POST の `current_schedule_block_id` をそのまま使っている。ほかの大会の ID を入れても、戻った先の画面(`schedule_block_detail`)が大会で絞り込むので 404 になるだけで、害はない。
 

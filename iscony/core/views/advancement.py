@@ -277,36 +277,22 @@ def swap_advancement_source(request, code):
     if request.method != "POST":
         return redirect("advancement_source_list", code=tournament.code)
 
-    source_a = get_object_or_404(
-        AdvancementSource.objects.select_related(
-            "target_league_entry__category",
-            "target_league_entry__group__stage",
-            "target_tournament_entry__bracket__category",
-            "target_tournament_entry__bracket__stage",
-        ),
-        id=request.POST.get("source_a"),
+    sources = AdvancementSource.objects.select_related(
+        "target_league_entry__category",
+        "target_league_entry__group__stage",
+        "target_tournament_entry__bracket__category",
+        "target_tournament_entry__bracket__stage",
+    ).filter(
+        Q(target_league_entry__category__tournament=tournament)
+        | Q(target_tournament_entry__bracket__category__tournament=tournament)
     )
-    source_b = get_object_or_404(
-        AdvancementSource.objects.select_related(
-            "target_league_entry__category",
-            "target_league_entry__group__stage",
-            "target_tournament_entry__bracket__category",
-            "target_tournament_entry__bracket__stage",
-        ),
-        id=request.POST.get("source_b"),
-    )
+    source_a = get_object_or_404(sources, id=request.POST.get("source_a"))
+    source_b = get_object_or_404(sources, id=request.POST.get("source_b"))
 
     target_a = _target_context(source_a)
     target_b = _target_context(source_b)
     stage_a = _target_stage(source_a)
     stage_b = _target_stage(source_b)
-
-    if (
-        target_a["category"].tournament_id != tournament.id
-        or target_b["category"].tournament_id != tournament.id
-    ):
-        messages.error(request, "別大会の進出元は入れ替えできません。")
-        return redirect("advancement_source_list", code=tournament.code)
 
     if source_a.id == source_b.id:
         messages.error(request, "入れ替え元と入れ替え先が同じです。")

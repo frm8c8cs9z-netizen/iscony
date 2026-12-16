@@ -240,7 +240,7 @@
         {% else %}
             <span class="muted-text">公開画面を開くには公開状態にしてください</span>
         {% endif %}
-        <a href="{% url 'public_tournament_qr_pdf' tournament.code %}" target="_blank">QR印刷</a>
+        <a href="{% url 'tournament_public_url_qr_pdf' tournament.code %}" target="_blank">QR印刷</a>
     </div>
 
     <form method="post">

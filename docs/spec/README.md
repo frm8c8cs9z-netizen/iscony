@@ -126,6 +126,8 @@
 
 ## 更新の記録
 
+- 2026-12-16 大会所有化2回目の点検修正（審判・印刷Stage・進出元の大会確認、QR PDFのURL名変更、PUBLIC_URLSの明示と全URL分類テスト、nextの安全確認） → 02_data_model.md、03_architecture.md、improvements.md、open_questions.md、点検文書
+
 - 2026-12-16 初回パスワード変更画面の項目名・説明・エラーを日本語化し、欄の並べ方・赤字のエラー表示を調整。システムの言語設定は英語のまま → 03_architecture.md
 - 2026-12-15 大会の所有者(Tournament.owner・TournamentBackup.owner、0084)、所有者と superuser 以外は 404、初回パスワード変更の強制、isconyadm をマイグレーションで作成 → 01_overview.md、02_data_model.md、03_architecture.md、improvements.md、open_questions.md
 

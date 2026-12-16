@@ -9,7 +9,7 @@ from django.urls import URLResolver, get_resolver, reverse
 from django.utils import timezone
 
 from . import day_addition_tests as day_tests
-from .middleware import (DAY_CHANGE_BLOCKED_MESSAGE, TOURNAMENT_UNRELATED_URLS,
+from .middleware import (DAY_CHANGE_BLOCKED_MESSAGE, PUBLIC_URLS, TOURNAMENT_UNRELATED_URLS,
                          TOURNAMENT_URL_LOOKUPS, resolve_request_tournament)
 from .models import (Category, Court, DayChangeRecord, DayChangeSession, Group, LeagueEntry,
                      OperationSnapshot, RoundRobinMatch, Schedule, ScheduleReplacementHistory,
@@ -404,7 +404,8 @@ class DayChangeURLClassificationTests(TestCase):
                     with self.subTest(url=route, name=pattern.name):
                         self.assertTrue({"code", "tournament_code"} & converters
                             or pattern.name in TOURNAMENT_URL_LOOKUPS
-                            or pattern.name in TOURNAMENT_UNRELATED_URLS)
+                            or pattern.name in TOURNAMENT_UNRELATED_URLS
+                            or pattern.name in PUBLIC_URLS)
         walk(get_resolver().url_patterns)
         self.assertFalse(set(TOURNAMENT_URL_LOOKUPS) - seen)
         self.assertFalse(TOURNAMENT_UNRELATED_URLS - seen)

@@ -18034,10 +18034,17 @@ class TournamentCloneTests(TestCase):
         other = Tournament.objects.create(name="対象外大会", code="REFOTHER")
         category = Category.objects.create(tournament=other, name="対象外")
         participant = Participant.objects.create(category=category, entry_code="OUT")
-        schedule = self.clone_referee_schedule(
-            referee_participant=participant,
-            referee_note="対象外の参加者",
+        # 過去の不整合データの複製も保護する。現在は full_clean() が拒否するため、
+        # このテストだけ検証を通さずに保存して、既存データの状態を再現する。
+        Schedule.objects.filter(pk=self.schedule.pk).update(
+            referee_participant=participant, referee_note="対象外の参加者",
         )
+        clone = clone_tournament_without_results(
+            self.tournament, name="審判複製大会", code="REFCOPY",
+        )
+        schedule = Schedule.objects.get(court__tournament=clone)
+        schedule.full_clean()
+        self.assertEqual(schedule.referee_note, "対象外の参加者")
         self.assert_referee_assignment_empty(schedule)
 
     def test_clone_clears_entire_source_when_any_referee_fk_is_unmapped(self):
@@ -27061,7 +27068,7 @@ class TournamentSettingsTests(TestCase):
         self.assertContains(
             response,
             reverse(
-                "public_tournament_qr_pdf",
+                "tournament_public_url_qr_pdf",
                 kwargs={"code": tournament.code},
             ),
         )
@@ -27333,7 +27340,7 @@ class TournamentSettingsTests(TestCase):
 
         response = self.client.get(
             reverse(
-                "public_tournament_qr_pdf",
+                "tournament_public_url_qr_pdf",
                 kwargs={"code": tournament.code},
             )
         )
@@ -38131,7 +38138,7 @@ class LoginRequiredTests(TestCase):
             reverse("league_entry_action", args=[self.entries[0].pk]),
             reverse("delete_tournament", args=[self.tournament.code]),
             reverse("tournament_backup_list", args=[self.tournament.code]),
-            reverse("public_tournament_qr_pdf", args=[self.tournament.code]),
+            reverse("tournament_public_url_qr_pdf", args=[self.tournament.code]),
         ]
         for url in urls:
             with self.subTest(url=url):

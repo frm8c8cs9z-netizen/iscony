@@ -2970,6 +2970,13 @@ class Schedule(models.Model):
                 "日程区分とコートは同じ大会に属している必要があります。"
             )
 
+        if (
+            self.referee_participant_id
+            and self.court_id
+            and self.referee_participant.category.tournament_id != self.court.tournament_id
+        ):
+            raise ValidationError("審判の参加者とコートは同じ大会に属している必要があります。")
+
         if self.is_ghost:
             if self.round_robin_match_id or self.tournament_match_id:
                 raise ValidationError("抜け殻に試合は指定できません。")
