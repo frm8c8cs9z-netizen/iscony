@@ -126,6 +126,7 @@
 
 ## 更新の記録
 
+- 2026-12-16 初回パスワード変更画面の項目名・説明・エラーを日本語化し、欄の並べ方・赤字のエラー表示を調整。システムの言語設定は英語のまま → 03_architecture.md
 - 2026-12-15 大会の所有者(Tournament.owner・TournamentBackup.owner、0084)、所有者と superuser 以外は 404、初回パスワード変更の強制、isconyadm をマイグレーションで作成 → 01_overview.md、02_data_model.md、03_architecture.md、improvements.md、open_questions.md
 
 仕様書を直したときは、ここに1行追記します（新しいものを上）。仕様書に関係しない変更でも、モデル・URL・画面・業務ロジックに触れたときは「仕様書の変更なし」と残します。

@@ -1,10 +1,12 @@
 from django.contrib.auth.views import PasswordChangeView
 from django.urls import reverse_lazy
 
+from ..forms import InitialPasswordChangeForm
 from ..models import UserAccountState
 
 
 class InitialPasswordChangeView(PasswordChangeView):
+    form_class = InitialPasswordChangeForm
     template_name = "registration/password_change_form.html"
     success_url = reverse_lazy("password_change_done")
 

@@ -6,6 +6,7 @@ result search, schedule operation, and tournament maintenance can grow without
 turning a single forms.py file back into a mixed bucket.
 """
 
+from .account import InitialPasswordChangeForm
 from .csv import CSVUploadForm
 from .fields import LeagueEntryChoiceField, TournamentEntryChoiceField
 from .league import ExtraRoundRobinMatchForm, LeagueEntryEditForm
@@ -42,6 +43,7 @@ __all__ = [
     "DayPlayerChangeForm",
     "ExtraRoundRobinMatchForm",
     "GroupOrderForm",
+    "InitialPasswordChangeForm",
     "LeagueEntryChoiceField",
     "LeagueEntryEditForm",
     "ParticipantForm",

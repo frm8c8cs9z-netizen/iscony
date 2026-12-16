@@ -3,15 +3,18 @@ import importlib
 import json
 from datetime import date
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.hashers import check_password
+from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.db.models.deletion import ProtectedError
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
+from django.utils.html import format_html_join
 
 from . import urls
 from .middleware import TOURNAMENT_UNRELATED_URLS, TOURNAMENT_URL_LOOKUPS
@@ -186,12 +189,121 @@ class TournamentOwnershipTests(TestCase):
         self.assertEqual(b.owner, self.other)
 
 
-@override_settings(ISCONY_LOGIN_REQUIRED=True, ISCONY_TOURNAMENT_ACCESS_CHECK=True)
+@override_settings(ISCONY_LOGIN_REQUIRED=True, ISCONY_TOURNAMENT_ACCESS_CHECK=True,
+                   LANGUAGE_CODE="en-us")
 class InitialPasswordChangeTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_superuser("initial", password="P@ssw0rd")
         self.state = UserAccountState.objects.create(user=self.user, must_change_password=True)
         self.client.force_login(self.user)
+
+    def test_password_change_labels_and_help_are_japanese(self):
+        response = self.client.get(reverse("password_change"))
+        for text in (
+            "今のパスワード", "新しいパスワード", "新しいパスワード(確認用)",
+            "8文字以上にしてください。", "ユーザー名などと似たものは使えません。",
+            "よく使われるパスワードは使えません。", "数字だけのパスワードは使えません。",
+            "確認のため、同じパスワードをもう一度入力してください。",
+        ):
+            self.assertContains(response, text)
+        self.assertNotContains(response, "Old password")
+        self.assertNotContains(response, "New password")
+
+    def assert_password_rejected(self, old_password, password, confirmation, message):
+        response = self.client.post(reverse("password_change"), {
+            "old_password": old_password,
+            "new_password1": password,
+            "new_password2": confirmation,
+        })
+        self.assertContains(response, message)
+        for field in response.context["form"]:
+            if field.errors:
+                items = format_html_join("", "<li>{}</li>", ((error,) for error in field.errors))
+                self.assertContains(
+                    response,
+                    f'<ul class="initial-password-change-error" id="{field.auto_id}_error" role="alert">{items}</ul>',
+                    html=True,
+                )
+        self.assertContains(response, "initial-password-change-field--invalid")
+        self.state.refresh_from_db()
+        self.assertTrue(self.state.must_change_password)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("P@ssw0rd"))
+
+    def test_password_confirmation_precedes_conditions(self):
+        response = self.client.get(reverse("password_change"))
+        html = response.content.decode()
+        old = html.index('name="old_password"')
+        new = html.index('name="new_password1"')
+        confirmation = html.index('name="new_password2"')
+        help_text = html.index("確認のため、同じパスワードをもう一度入力してください。")
+        conditions = html.index("パスワードの条件")
+        self.assertLess(old, new)
+        self.assertLess(new, confirmation)
+        self.assertLess(confirmation, help_text)
+        self.assertLess(help_text, conditions)
+
+    @override_settings(AUTH_PASSWORD_VALIDATORS=[])
+    def test_empty_conditions_hide_heading(self):
+        response = self.client.get(reverse("password_change"))
+        self.assertNotContains(response, "パスワードの条件")
+
+    def test_non_field_error_is_highlighted_before_fields(self):
+        message = "フォーム全体のエラー"
+        with patch("core.form_defs.account.InitialPasswordChangeForm.clean",
+                   side_effect=ValidationError(message)):
+            response = self.client.post(reverse("password_change"), {
+                "old_password": "P@ssw0rd",
+                "new_password1": "A-new-secure-pass-785!",
+                "new_password2": "A-new-secure-pass-785!",
+            })
+        self.assertContains(
+            response,
+            f'<ul class="initial-password-change-error" role="alert"><li>{message}</li></ul>',
+            html=True,
+        )
+        html = response.content.decode()
+        self.assertLess(html.index(message), html.index('name="old_password"'))
+
+    def test_password_validation_errors_are_japanese_and_keep_flag(self):
+        for password, message in (
+            ("xQ7!", "短すぎます。8文字以上にしてください。"),
+            ("528391746205", "数字だけのパスワードは使えません。"),
+            ("password", "よく使われるパスワードのため使えません。"),
+            ("initial", "ユーザー名などと似すぎています。"),
+        ):
+            with self.subTest(password=password):
+                self.assert_password_rejected("P@ssw0rd", password, password, message)
+
+    def test_incorrect_old_password_is_japanese(self):
+        password = "A-new-secure-pass-785!"
+        self.assert_password_rejected("wrong", password, password,
+                                      "今のパスワードが正しくありません。")
+
+    def test_password_mismatch_is_japanese(self):
+        self.assert_password_rejected("P@ssw0rd", "A-new-secure-pass-785!", "different",
+                                      "新しいパスワードが一致しません。")
+
+    def test_required_fields_are_japanese(self):
+        self.assert_password_rejected("", "", "", "この項目を入力してください。")
+
+    @override_settings(AUTH_PASSWORD_VALIDATORS=[{
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    }])
+    def test_help_and_error_follow_configured_validators(self):
+        response = self.client.get(reverse("password_change"))
+        self.assertContains(response, "<ul><li>12文字以上にしてください。</li></ul>", html=True)
+        self.assertNotContains(response, "数字だけのパスワードは使えません。")
+        self.assert_password_rejected("P@ssw0rd", "xQ7!abcDe", "xQ7!abcDe",
+                                      "短すぎます。12文字以上にしてください。")
+
+    def test_unknown_password_validation_error_is_preserved(self):
+        with patch("core.form_defs.account.validate_password", side_effect=ValidationError(
+            "Custom rule: %(detail)s", code="custom_rule", params={"detail": "unchanged"},
+        )):
+            self.assert_password_rejected("P@ssw0rd", "A-new-secure-pass-785!",
+                                          "A-new-secure-pass-785!", "Custom rule: unchanged")
 
     def test_all_paths_including_admin_redirect_and_password_change_keeps_login(self):
         for path in ("/", "/isconyadm/", "/isconyadm/auth/user/add/", "/missing/", "/login/"):
