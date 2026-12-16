@@ -126,6 +126,8 @@
 
 ## 更新の記録
 
+- 2026-12-16 大会バックアップの取り込み・復元・復活でpayload外への参照を拒否し、移動履歴の存在しない操作ユーザーを未設定にする → 03_architecture.md、audit_request_body_ids.md
+
 - 2026-12-16 大会所有化2回目の点検修正（審判・印刷Stage・進出元の大会確認、QR PDFのURL名変更、PUBLIC_URLSの明示と全URL分類テスト、nextの安全確認） → 02_data_model.md、03_architecture.md、improvements.md、open_questions.md、点検文書
 
 - 2026-12-16 初回パスワード変更画面の項目名・説明・エラーを日本語化し、欄の並べ方・赤字のエラー表示を調整。システムの言語設定は英語のまま → 03_architecture.md

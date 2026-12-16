@@ -144,6 +144,7 @@ sequenceDiagram
 - `InitialPasswordChangeMiddleware.process_request` は変更必須のログイン済みユーザーをパスワード変更へ移す。URL 未解決・管理画面・公開画面も対象。通すのは変更・完了・ログアウト・静的ファイルだけ。`core/views/account.py` の `InitialPasswordChangeView` は Django の PasswordChangeView を使い、変更成功時に印を外し、標準の update_session_auth_hash でログインを保つ。管理画面の `IsconyUserAdmin.save_model` が新規ユーザーに印を付ける。
 - `TournamentAccessMiddleware.process_view` は GET/POST など全メソッドで所有者を確認する。superuser はすべて許可。`PUBLIC_URLS` に明記した公開4 URL（`public_tournament_detail`、`public_category_results_id_token`、`public_category_results_token`、`public_schedule_view_token`）、大会に関係しない URL（変更・完了含む）、isconyadm/ 以下は対象外。管理画面は Django 標準のスタッフ・モデル権限を使う。
 - それ以外は `resolve_request_tournament` で大会を引き、owner_id が本人と違う場合・大会を引けない場合は404。削除済みバックアップの復活だけは TournamentBackup.owner_id で確かめる。管理画面以外の全 URL は、大会コード・`TOURNAMENT_URL_LOOKUPS`・`PUBLIC_URLS`・`TOURNAMENT_UNRELATED_URLS` のちょうど1つに分類され、名前なし・重複・漏れがないことを `core/test_tournament_ownership.py` の `TournamentURLClassificationTests` で検証する。
+- バックアップの取り込み・復元・削除済み大会の復活では、全外部キーの参照先をpayload内または明示した許可一覧（大会の所有者・スコアシートの様式、移動履歴の操作ユーザー）に限定し、保存前に検証する。所有者と様式は既存の扱いを維持し、移動履歴の `created_by` はシステム内に存在すれば保持、存在しなければ保存前に未設定にする。
 - 公開URLのQR PDFは本部用のため所有者確認の対象。URL 名は `tournament_public_url_qr_pdf`、パスは `tournament/<code>/public-url-qr/`。
 - `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。

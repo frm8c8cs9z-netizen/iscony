@@ -46,6 +46,69 @@ MODEL_DISPLAY_NAMES = {
 }
 
 
+# この3項目だけは大会payload外を参照できる。処理方針も明示する。
+EXTERNAL_REFERENCE_POLICIES = {
+    ("core.tournament", "score_sheet_template"): "clear_missing_template_with_notice",
+    ("core.tournament", "owner"): "ignore_payload_owner",
+    ("core.schedulemovehistory", "created_by"): "clear_missing_user",
+}
+
+REFERENCE_FIELD_DISPLAY_NAMES = {
+    "owner": "所有者",
+    "score_sheet_template": "スコアシートの様式",
+    "tournament": "大会",
+    "color": "カテゴリの色",
+    "category": "カテゴリ",
+    "advancement_source_stage": "進出元Stage",
+    "participant": "参加者",
+    "field": "所属項目",
+    "stage": "Stage",
+    "added_on_day_participant": "当日追加の参加者",
+    "group": "リーグ",
+    "pair1": "対戦者1",
+    "pair2": "対戦者2",
+    "match": "試合",
+    "pair": "参加者枠",
+    "bracket": "トーナメント表",
+    "source_pair": "進出元のリーグ枠",
+    "winner": "勝者",
+    "next_match": "次の試合",
+    "target_league_entry": "進出先のリーグ枠",
+    "target_tournament_entry": "進出先のトーナメント枠",
+    "source_stage": "進出元Stage",
+    "source_group": "進出元リーグ",
+    "source_match": "進出元試合",
+    "ghost_of": "移動元の進行表の枠",
+    "schedule_block": "日程区分",
+    "court": "コート",
+    "round_robin_match": "リーグ試合",
+    "tournament_match": "トーナメント試合",
+    "referee_participant": "審判",
+    "referee_source_stage": "審判の進出元Stage",
+    "referee_source_group": "審判の進出元リーグ",
+    "referee_source_match": "審判の進出元試合",
+    "schedule": "進行表の枠",
+    "ghost": "移動元の表示枠",
+    "from_schedule_block": "移動前の日程区分",
+    "from_court": "移動前のコート",
+    "to_schedule_block": "移動先の日程区分",
+    "to_court": "移動先のコート",
+    "created_by": "操作したユーザー",
+    "original_match": "差し替え前の試合",
+    "replacement_match": "差し替え後の試合",
+    "original_schedule_block": "差し替え前の日程区分",
+    "original_court": "差し替え前のコート",
+    "record": "当日の変更の記録",
+    "entry": "参加者枠",
+    "from_group": "変更前のリーグ",
+    "to_group": "変更後のリーグ",
+}
+
+
+class BackupReferenceError(ValidationError):
+    """ファイル取り込みでも参照箇所の説明をそのまま表示する。"""
+
+
 def build_backup_count_rows(saved_counts, current_counts):
     """既知のデータは表示用の順序、未知のデータはラベル順で件数を比較する。"""
     labels = saved_counts.keys() | current_counts.keys()
@@ -144,13 +207,11 @@ def _without_tournament_owner(payload):
 
 
 def _deserialize_backup(backup, using, *, tournament_pk=None):
-    """削除前に形式・対象大会・重複IDを確認する。"""
+    """削除前に形式・対象大会・重複ID・参照先を確認する。"""
     if not isinstance(backup.payload, list):
         raise ValidationError("バックアップのデータが壊れています。")
     payload = _without_tournament_owner(backup.payload)
     objects = list(serializers.deserialize("python", payload, using=using))
-    _number_legacy_backup_entries(objects, backup.payload)
-    _upgrade_legacy_champion_layouts(objects, backup.schema_version)
     keys = set()
     tournament_count = 0
     for item in objects:
@@ -168,6 +229,31 @@ def _deserialize_backup(backup, using, *, tournament_pk=None):
             tournament_count += 1
     if tournament_count != 1:
         raise ValidationError("バックアップに対象大会のデータがありません。")
+    for item in objects:
+        obj = item.object
+        label = obj._meta.label_lower
+        for field in obj._meta.concrete_fields:
+            if not (field.many_to_one or field.one_to_one):
+                continue
+            value = getattr(obj, field.attname)
+            if value is None:
+                continue
+            policy = EXTERNAL_REFERENCE_POLICIES.get((label, field.name))
+            if policy:
+                if policy == "clear_missing_user" and not (
+                    field.related_model._base_manager.using(using).filter(pk=value).exists()
+                ):
+                    setattr(obj, field.attname, None)
+                continue
+            if (field.related_model._meta.label_lower, value) not in keys:
+                model_name = MODEL_DISPLAY_NAMES[label]
+                field_name = REFERENCE_FIELD_DISPLAY_NAMES[field.name]
+                raise BackupReferenceError(
+                    "バックアップに、この大会の外のデータを指す参照が含まれているため"
+                    f"読み込めません（{model_name} ID {obj.pk} の{field_name}）"
+                )
+    _number_legacy_backup_entries(objects, backup.payload)
+    _upgrade_legacy_champion_layouts(objects, backup.schema_version)
     objects.sort(key=lambda item: (
         2 if item.object._meta.model_name == "schedulemovehistory" else
         1 if item.object._meta.model_name == "schedule" and item.object.is_ghost else 0,
@@ -450,6 +536,8 @@ def import_backup_file(uploaded_file, *, owner=None):
     candidate = TournamentBackup(payload=payload, tournament_id=pk)
     try:
         _deserialize_backup(candidate, router.db_for_write(Tournament))
+    except BackupReferenceError:
+        raise
     except Exception as error:
         raise ValidationError("バックアップのデータが壊れています。") from error
     tournament = Tournament.objects.filter(pk=pk).first()

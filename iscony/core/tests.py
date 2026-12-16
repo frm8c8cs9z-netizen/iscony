@@ -35715,12 +35715,12 @@ class TournamentBackupTests(TestCase):
         Category.objects.filter(pk=self.category.pk).update(name="復元直前")
         before = self.serialized_state()
         backup_ids = list(self.backup_model.objects.order_by("pk").values_list("pk", flat=True))
-        with self.assertRaisesMessage(ValidationError, "何も変更していません"):
+        with self.assertRaisesMessage(ValidationError, "この大会の外のデータを指す参照"):
             self.backups.restore_tournament_backup(backup)
         self.assertEqual(self.serialized_state(), before)
         self.assertEqual(list(self.backup_model.objects.order_by("pk").values_list("pk", flat=True)), backup_ids)
         response = self.client.post(self.backup_url("restore", backup), follow=True)
-        self.assertContains(response, "何も変更していません")
+        self.assertContains(response, "この大会の外のデータを指す参照")
         self.assertEqual(self.serialized_state(), before)
         self.assertEqual(list(self.backup_model.objects.order_by("pk").values_list("pk", flat=True)), backup_ids)
 
@@ -35910,6 +35910,10 @@ class TournamentBackupTests(TestCase):
         backup = self.create_backup()
         category_payload = next(item for item in backup.payload if item["model"] == "core.category")
         category_payload["pk"] = self.other_category.pk
+        # 参照先も合わせ、payloadの参照検証を通したうえでID衝突を検証する。
+        for item in backup.payload:
+            if item["fields"].get("category") == self.category.pk:
+                item["fields"]["category"] = self.other_category.pk
         category_payload["fields"]["name"] = "上書き不可"
         original = self.serialized_state()
         other_original = self.serialized_state(self.other)
@@ -36272,6 +36276,10 @@ class TournamentBackupStageTwoTests(TestCase):
         valid = deepcopy(backup.payload)
         category = next(obj for obj in backup.payload if obj["model"] == "core.category")
         category["pk"] = self.other_category.pk
+        # 参照先も合わせ、payloadの参照検証を通したうえでID衝突を検証する。
+        for item in backup.payload:
+            if item["fields"].get("category") == self.category.pk:
+                item["fields"]["category"] = self.other_category.pk
         with self.assertRaisesMessage(ValidationError, "復元対象のID"):
             self.backups.revive_tournament_from_backup(backup)
         for change in ("duplicate", "foreign", "token"):
