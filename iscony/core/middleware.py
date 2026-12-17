@@ -86,6 +86,7 @@ PUBLIC_URLS = frozenset({
 })
 
 TOURNAMENT_UNRELATED_URLS = frozenset({
+    "admin_portal_tournaments", "admin_portal_tournament_owner", "admin_portal_deleted_backups",
     "account_delete", "account_delete_backup_zip",
     "admin_portal", "admin_portal_account_add", "admin_portal_account_detail",
     "admin_portal_account_password", "admin_portal_account_deactivate", "admin_portal_account_activate",

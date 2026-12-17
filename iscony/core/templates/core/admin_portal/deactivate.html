@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% block title %}アカウントの無効化{% endblock %}
 {% block content %}
+{% include "core/admin_portal/tabs.html" with active="accounts" %}
 <h2>アカウントの無効化</h2>
 <p>{{ target.get_username }} を無効化します。本人はログインできなくなります。</p>
 <p>本部作業者もこの人の大会では使えなくなります</p>

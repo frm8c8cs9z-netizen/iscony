@@ -1,4 +1,5 @@
-"""管理者ポータルのアカウント作成・パスワード再設定。"""
+"""管理者ポータルのアカウント操作・大会所有者の付け替え。"""
+from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import SetPasswordForm, UserCreationForm
 
@@ -38,3 +39,24 @@ class AccountAddForm(JapanesePasswordValidationMixin, UserCreationForm):
 
 class AccountPasswordForm(JapanesePasswordValidationMixin, SetPasswordForm):
     pass
+
+
+class TournamentOwnerForm(forms.Form):
+    owner = forms.ModelChoiceField(
+        label="新しい所有者", queryset=get_user_model().objects.none(),
+        error_messages={"required": "新しい所有者を選んでください。", "invalid_choice": "選択できないアカウントです。"},
+    )
+
+    def __init__(self, tournament, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.tournament = tournament
+        self.fields["owner"].queryset = get_user_model().objects.filter(
+            is_active=True, is_superuser=False,
+        ).exclude(pk=tournament.owner_id).order_by("username", "pk")
+
+    def clean_owner(self):
+        # ビューのatomic内で再取得し、選択肢を取得した後の状態変更も確認する。
+        owner = get_user_model().objects.select_for_update().filter(pk=self.cleaned_data["owner"].pk).first()
+        if owner is None or not owner.is_active or owner.is_superuser or owner.pk == self.tournament.owner_id:
+            raise forms.ValidationError("選択できないアカウントです。")
+        return owner

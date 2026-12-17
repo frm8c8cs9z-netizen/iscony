@@ -1,0 +1,5 @@
+<nav aria-label="管理者ポータルの切り替え">
+<a href="{% url 'admin_portal' %}"{% if active == "accounts" %} aria-current="page"{% endif %}>{% if active == "accounts" %}<strong>アカウント</strong>{% else %}アカウント{% endif %}</a>
+<a href="{% url 'admin_portal_tournaments' %}"{% if active == "tournaments" %} aria-current="page"{% endif %}>{% if active == "tournaments" %}<strong>大会</strong>{% else %}大会{% endif %}</a>
+<a href="{% url 'admin_portal_deleted_backups' %}"{% if active == "deleted" %} aria-current="page"{% endif %}>{% if active == "deleted" %}<strong>削除した大会</strong>{% else %}削除した大会{% endif %}</a>
+</nav>

@@ -24,6 +24,9 @@ from .views import (
 
 urlpatterns = [
     path("portal/", admin_portal.admin_portal, name="admin_portal"),
+    path("portal/tournaments/", admin_portal.admin_portal_tournaments, name="admin_portal_tournaments"),
+    path("portal/tournaments/<int:tournament_id>/owner/", admin_portal.admin_portal_tournament_owner, name="admin_portal_tournament_owner"),
+    path("portal/backups/deleted/", admin_portal.admin_portal_deleted_backups, name="admin_portal_deleted_backups"),
     path("portal/accounts/new/", admin_portal.admin_portal_account_add, name="admin_portal_account_add"),
     path("portal/accounts/<int:user_id>/", admin_portal.admin_portal_account_detail, name="admin_portal_account_detail"),
     path("portal/accounts/<int:user_id>/password/", admin_portal.admin_portal_account_password, name="admin_portal_account_password"),

@@ -1,0 +1,21 @@
+{% extends "core/base.html" %}
+{% block title %}管理者ポータル — 大会{% endblock %}
+{% block content %}
+{% include "core/admin_portal/tabs.html" with active="tournaments" %}
+<h2>大会一覧</h2>
+<form method="get">
+<label for="q">所有者のユーザー名・大会名・大会コード</label><input id="q" name="q" type="search" value="{{ query }}">
+<button type="submit">検索</button>
+{% if query %}<a href="{% url 'admin_portal_tournaments' %}">絞り込みを解除</a>{% endif %}
+</form>
+<div style="overflow-x: auto;">
+<table><thead><tr><th>大会名</th><th>大会コード</th><th>開催日</th><th>所有者</th><th>公開/非公開</th><th>当日変更中か</th><th>操作</th></tr></thead>
+<tbody>{% for tournament in tournaments %}<tr>
+<td><a href="{% url 'tournament_detail' tournament.code %}">{{ tournament.name }}</a></td><td>{{ tournament.code }}</td>
+<td>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</td>
+<td>{% if tournament.owner_id %}<a href="{% url 'admin_portal_account_detail' tournament.owner_id %}">{{ tournament.owner.get_username }}</a>{% else %}なし{% endif %}</td>
+<td>{{ tournament.is_public|yesno:"公開,非公開" }}</td><td>{{ tournament.day_change_active|yesno:"当日変更中,いいえ" }}</td>
+<td><a href="{% url 'admin_portal_tournament_owner' tournament.pk %}">所有者の付け替え</a></td>
+</tr>{% empty %}<tr><td colspan="7">該当する大会はありません</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

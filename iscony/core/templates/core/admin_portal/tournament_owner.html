@@ -1,0 +1,18 @@
+{% extends "core/base.html" %}
+{% block title %}所有者の付け替え{% endblock %}
+{% block content %}
+{% include "core/admin_portal/tabs.html" with active="tournaments" %}
+<h2>所有者の付け替え</h2>
+<dl>
+<dt>大会名</dt><dd>{{ tournament.name }}</dd>
+<dt>大会コード</dt><dd>{{ tournament.code }}</dd>
+<dt>開催日</dt><dd>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</dd>
+<dt>今の所有者</dt><dd>{{ tournament.owner.get_username|default:"なし" }}</dd>
+</dl>
+<p>その大会の保存済みバックアップの所有者も一緒に変わります。本部作業者と公開の状態は変わりません</p>
+<form method="post">{% csrf_token %}
+{{ form.as_p }}
+{% if has_choices %}<button type="submit">所有者を付け替える</button>{% else %}<p>選択できるアカウントはありません。</p>{% endif %}
+</form>
+<p><a href="{% url 'admin_portal_tournaments' %}">大会一覧へ戻る</a></p>
+{% endblock %}

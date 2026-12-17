@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% block title %}アカウント詳細{% endblock %}
 {% block content %}
+{% include "core/admin_portal/tabs.html" with active="accounts" %}
 <h2>アカウント詳細</h2>
 <dl>
 <dt>ユーザー名</dt><dd>{{ target.get_username }}</dd>

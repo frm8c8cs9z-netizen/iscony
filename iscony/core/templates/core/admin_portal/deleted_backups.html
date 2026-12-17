@@ -1,0 +1,20 @@
+{% extends "core/base.html" %}
+{% block title %}管理者ポータル — 削除した大会{% endblock %}
+{% block content %}
+{% include "core/admin_portal/tabs.html" with active="deleted" %}
+<h2>削除した大会</h2>
+<form method="get">
+<label for="q">所有者のユーザー名・大会名・大会コード</label><input id="q" name="q" type="search" value="{{ query }}">
+<button type="submit">検索</button>
+{% if query %}<a href="{% url 'admin_portal_deleted_backups' %}">絞り込みを解除</a>{% endif %}
+</form>
+<div style="overflow-x: auto;">
+<table><thead><tr><th>大会名</th><th>大会コード</th><th>所有者</th><th>ラベル</th><th>作成日時</th><th>件数</th><th>操作</th></tr></thead>
+<tbody>{% for backup in backups %}<tr>
+<td>{{ backup.tournament_name }}</td><td>{{ backup.tournament_code }}</td>
+<td>{% if backup.owner_id %}<a href="{% url 'admin_portal_account_detail' backup.owner_id %}">{{ backup.owner.get_username }}</a>{% else %}なし{% endif %}</td>
+<td>{{ backup.label }}</td><td>{{ backup.created_at|date:"Y-m-d H:i" }}</td><td>{{ backup.object_count }}</td>
+<td><a href="{% url 'tournament_backup_revive' backup.pk %}">復活</a></td>
+</tr>{% empty %}<tr><td colspan="7">該当するバックアップはありません</td></tr>{% endfor %}</tbody></table>
+</div>
+{% endblock %}

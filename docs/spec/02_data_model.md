@@ -709,6 +709,7 @@ erDiagram
 ### 所有者と初回パスワード変更（0084）
 
 - `Tournament.owner` と `TournamentBackup.owner`: AUTH_USER_MODEL への ForeignKey、null/blank 許可、on_delete=PROTECT、表示名「所有者」。逆参照は `owned_tournaments` / `owned_tournament_backups`。大会・バックアップを持つアカウントは通常の管理画面の削除では消せない。superuser専用のアカウント削除画面ではZIP保存を必須とし、大会→保存済みバックアップ→アカウントの順にatomicで削除する（設計文書「アカウント削除」）。
+- 管理者ポータルの所有者付け替えは、大会と新所有者をatomic内でロックし、有効・非superuser・現所有者以外を再確認してTournament.ownerとその大会のTournamentBackup.ownerを同時更新する。所有者なしからも割り当て可能。削除済み・他大会のバックアップ、本部作業者、公開状態は変えない。スキーマ変更なし。
 - `UserAccountState.user`: AUTH_USER_MODEL への OneToOneField、on_delete=CASCADE。`must_change_password`: BooleanField、既定 False。行がなければ変更を要求しない。
 - アカウント状態はモデルに項目を増やさず、`core/views/admin_portal.py` の `ACCOUNT_STATUSES` / `account_status` でUser.is_activeから「有効」「無効」を導く（将来の状態追加用）。ポータルでの作成・再設定ではmust_change_password=Trueにする。無効化ではUser.is_active=Falseと全所有大会のis_public=Falseを同じトランザクションで保存し、本部作業者の利用を止める。有効化で公開は戻さない。マイグレーション不要。
 - 0084 の `seed_tournament_owners` は apps.get_model とマイグレーションの DB alias を使用。isconyadm がなければ active/staff/superuser、初期パスワード P@ssw0rd（ハッシュ）、変更必須の状態行を作る。既存ユーザーのパスワード・権限・状態は変えない。owner が空の大会・バックアップだけを割り当て、reverse は noop。

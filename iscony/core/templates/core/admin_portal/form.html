@@ -1,6 +1,7 @@
 {% extends "core/base.html" %}
 {% block title %}{{ heading }}{% endblock %}
 {% block content %}
+{% include "core/admin_portal/tabs.html" with active="accounts" %}
 <h2>{{ heading }}</h2>
 {% if target %}<p>対象アカウント: {{ target.get_username }}</p>{% endif %}
 <form method="post" class="participant-form">

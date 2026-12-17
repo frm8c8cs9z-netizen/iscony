@@ -1,7 +1,19 @@
 {% extends "core/base.html" %}
 {% block title %}管理者ポータル{% endblock %}
 {% block content %}
-<h2>管理者ポータル — アカウント一覧</h2>
+{% include "core/admin_portal/tabs.html" with active="accounts" %}
+<h2>管理者ポータル</h2>
+<h3>今日の状況</h3>
+<div style="overflow-x: auto;">
+<table><thead><tr><th>大会名</th><th>開催日</th><th>所有者</th><th>公開/非公開</th><th>当日変更中か</th></tr></thead>
+<tbody>{% for tournament in today_tournaments %}<tr>
+<td><a href="{% url 'tournament_detail' tournament.code %}">{{ tournament.name }}</a></td>
+<td>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</td>
+<td>{{ tournament.owner.get_username|default:"なし" }}</td>
+<td>{{ tournament.is_public|yesno:"公開,非公開" }}</td><td>{{ tournament.day_change_active|yesno:"当日変更中,いいえ" }}</td>
+</tr>{% empty %}<tr><td colspan="5">該当する大会はありません</td></tr>{% endfor %}</tbody></table>
+</div>
+<h3>アカウント一覧</h3>
 <p><a class="button-link" href="{% url 'admin_portal_account_add' %}">アカウントを追加</a> <a href="{% url 'tournament_list' %}">大会一覧へ</a></p>
 <form method="get">
 <label for="status">状態</label>
