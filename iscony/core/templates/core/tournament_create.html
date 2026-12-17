@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+
+{% block title %}新しい大会を作る{% endblock %}
+
+{% block content %}
+<h2>新しい大会を作る</h2>
+<p><a href="{% url 'tournament_list' %}">大会一覧へ戻る</a></p>
+<p>大会は非公開で作成します。</p>
+<form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit">大会を作る</button>
+</form>
+{% endblock %}

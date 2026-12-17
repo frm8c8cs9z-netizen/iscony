@@ -9,6 +9,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 
 from ..constants import PARTICIPANT_ORGANIZATION_INPUT_CODES
+from ..helpers.tournament_codes import validate_tournament_code
 from ..models import Category, Group, Participant, Stage, Tournament
 from .tournament import (
     TOURNAMENT_SCORE_COLOR_DEFAULT,
@@ -682,6 +683,51 @@ class TournamentSettingsForm(forms.ModelForm):
         )
 
 
+class TournamentCreateForm(forms.Form):
+    name = forms.CharField(
+        max_length=100, label="大会名",
+        error_messages={
+            "required": "大会名を入力してください。",
+            "max_length": "大会名は100文字以内で入力してください。",
+        },
+    )
+    code = forms.CharField(
+        max_length=20, label="大会コード",
+        help_text="英大文字・数字・_・- の1〜20文字で入力します。小文字は大文字へ変換されます。",
+        error_messages={
+            "required": "大会コードを入力してください。",
+            "max_length": "大会コードは20文字以内で入力してください。",
+        },
+    )
+    start_date = forms.DateField(
+        required=False, label="開催日",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        error_messages={"invalid": "開催日を正しい日付で入力してください。"},
+    )
+
+    def __init__(self, *args, owner=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.owner = owner
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        tournaments = Tournament.objects.filter(name=name)
+        if self.owner is not None:
+            tournaments = tournaments.filter(owner=self.owner)
+        if tournaments.exists():
+            raise forms.ValidationError("この大会名は既に使われています。")
+        return name
+
+    def clean_code(self):
+        code = self.cleaned_data["code"].strip().upper()
+        if len(code) > 20:
+            raise forms.ValidationError("大会コードは20文字以内で入力してください。")
+        validate_tournament_code(code)
+        if Tournament.objects.filter(code=code).exists():
+            raise forms.ValidationError("この大会コードは既に使われています。")
+        return code
+
+
 class TournamentCloneForm(forms.Form):
 
     name = forms.CharField(
@@ -691,13 +737,20 @@ class TournamentCloneForm(forms.Form):
     code = forms.CharField(
         max_length=20,
         label="新しい大会コード",
-        help_text="英数字などの短い識別子を入力します。保存時に大文字へ変換されます。",
+        help_text="英大文字・数字・_・- の1〜20文字で入力します。小文字は大文字へ変換されます。",
     )
+
+    def __init__(self, *args, owner=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.owner = owner
 
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
 
-        if Tournament.objects.filter(name=name).exists():
+        tournaments = Tournament.objects.filter(name=name)
+        if self.owner is not None:
+            tournaments = tournaments.filter(owner=self.owner)
+        if tournaments.exists():
             raise forms.ValidationError("この大会名は既に使われています。")
 
         return name
@@ -705,6 +758,7 @@ class TournamentCloneForm(forms.Form):
     def clean_code(self):
         code = self.cleaned_data["code"].strip().upper()
 
+        validate_tournament_code(code)
         if Tournament.objects.filter(code=code).exists():
             raise forms.ValidationError("この大会コードは既に使われています。")
 
@@ -725,6 +779,7 @@ class TournamentReviveForm(forms.Form):
         # 大文字化で文字数が増える入力も保存前に検証する。
         if len(code) > 20:
             raise forms.ValidationError("新しい大会コードは20文字以内で入力してください。")
+        validate_tournament_code(code)
         if Tournament.objects.filter(code=code).exists():
             raise forms.ValidationError("この大会コードは既に使われています。")
         return code

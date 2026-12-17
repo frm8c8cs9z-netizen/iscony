@@ -23,6 +23,7 @@ from .views import (
 
 
 urlpatterns = [
+    path("tournaments/new/", dashboard.tournament_create, name="tournament_create"),
     path("portal/", admin_portal.admin_portal, name="admin_portal"),
     path("portal/tournaments/", admin_portal.admin_portal_tournaments, name="admin_portal_tournaments"),
     path("portal/tournaments/<int:tournament_id>/owner/", admin_portal.admin_portal_tournament_owner, name="admin_portal_tournament_owner"),

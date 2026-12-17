@@ -156,7 +156,7 @@ sequenceDiagram
 - 【実装済】管理者ポータルの9 URL（`admin_portal` / `admin_portal_account_add` / `admin_portal_account_detail` / `admin_portal_account_password` / `admin_portal_account_deactivate` / `admin_portal_account_activate` / `admin_portal_tournaments` / `admin_portal_tournament_owner` / `admin_portal_deleted_backups`）も`TOURNAMENT_UNRELATED_URLS`に分類する。superuser専用で、一般・staff・作業者は404。入口は右上と、nextなしでのsuperuserログイン後。LoginViewを継承した`AccountLoginView.get_default_redirect_url`で分岐し、安全なnextと初回変更の強制を保つ。LOGIN_REDIRECT_URLの値は変えない。
 - 一覧は状態・ユーザー名部分一致で検索しCount(owned_tournaments)をannotate。追加・再設定はvalidate_passwordの既存日本語エラー変換を共用し、作成時は一般権限と変更必須の状態行を同じatomicで保存。再設定・無効化・有効化POSTは対象をselect_for_updateして自己/superuserを404で拒否する。再設定はset_passwordとmust_change_password=True、既存セッションは次回リクエストの認証ハッシュ照合で無効になる。無効化はUser.is_active=Falseと全所有大会の非公開化を同じatomicで保存。有効化は公開を戻さずメッセージで案内する。画面とURL・詳細仕様は[大会アクセス設計「管理者ポータル」](../design_tournament_access.md#管理者ポータル12回目2026-12-17実装)。
 - 【実装済】ポータルの共通includeでアカウント・大会・削除した大会を切り替える。トップには開催日が今日〜7日後（両端含む）またはDayChangeSession.outcome=""の大会を表示し、開催日昇順・空は最後・同日pk順。大会一覧は全大会を-start_date・pk順、削除した大会はTournamentBackup.tournament=nullを-created_at・pk順で表示する。両一覧は所有者ユーザー名・大会名・コードへのq（icontains）検索と解除に対応。ownerはselect_related、当日変更中はExistsで取得し、バックアップのpayloadはdeferする。
-- 【実装済】`admin_portal_tournament_owner`は大会情報と有効・非superuser・現所有者以外の候補（ユーザー名順）を表示。候補なしでは送信ボタンを出さない。POSTはatomic内で大会と新所有者をselect_for_updateで再取得し条件を再確認する。大会がなければ404、候補不正はフォームエラー。Tournament.ownerとその大会に紐づく保存済みバックアップのownerを一括更新し、成功メッセージを表示してポータルの大会一覧へ戻す。所有者なしからの割り当ても可能。削除済み・他大会のバックアップ、本部作業者、is_publicは変えない。当日変更中でもURL分類により通す。モデル変更・マイグレーションはない。既存tournament_listと復活処理は変更しない。
+- 【実装済】`admin_portal_tournament_owner`は大会情報と有効・非superuser・現所有者以外の候補（ユーザー名順）を表示。候補なしでは送信ボタンを出さない。POSTはatomic内で大会と新所有者をselect_for_updateで再取得し条件を再確認する。大会がなければ404、候補不正はフォームエラー。Tournament.ownerとその大会に紐づく保存済みバックアップのownerを一括更新し、成功メッセージを表示してポータルの大会一覧へ戻す。所有者なしからの割り当ても可能。削除済み・他大会のバックアップ、本部作業者、is_publicは変えない。当日変更中でもURL分類により通す。モデル変更・マイグレーションはない。既存tournament_listの一覧・検索と復活処理には影響しない（新規作成ボタンは別途追加済み）。
 - 【実装済】管理者ポータルの詳細または管理サイトのユーザー変更画面から、superuser専用のアカウント削除画面（`accounts/<int:user_id>/delete/`、`account_delete`）へ進む。ZIPは同パスの`backup.zip`（`account_delete_backup_zip`）。両URLは`TOURNAMENT_UNRELATED_URLS`に分類し、ビューでsuperuserを確認する。一般アカウントは404、未ログインはログインへ。本部作業者は既存の分岐で404。
 - 対象がsuperuser・管理者自身、または開催日が今日の前後7日（両端含む）の大会を持つ場合は止め、赤で理由を出す。開催日未設定・当日の変更中は止めない。対象の大会・作業者数・保存済みバックアップ件数を表示し、ZIPダウンロードとアカウント名の完全一致を必須にする（パスワード不要）。ダウンロード時の対象ID・大会ID集合・保存済みバックアップID集合をセッションに記録し、POST時に条件と集合を再確認する。増減・記録なしは再ダウンロードを求める。
 - ZIPは現在の大会のその時点のバックアップと、所有者の削除済み大会の保存済みバックアップを格納する。`build_tournament_backup`でDB保存なしに組み立て、`backup_file_data`で通常ダウンロードと同じ取込可能なJSONへ変換する。削除は対象行をロックしたtransaction.atomicで、大会→対象所有者の保存済みバックアップ→アカウントの順。自動バックアップは取らず、例外時は全取消。他所有者のデータは残す。完了後はセッション記録を消して管理者ポータルへ戻す（キャンセルも同じ）（`core/views/account_delete.py`、`core/test_account_delete.py`）。詳細は[大会アクセス設計](../design_tournament_access.md)。
@@ -176,10 +176,20 @@ sequenceDiagram
   - → [I23](improvements.md#i23-ログイン必須のミドルウェアが足番号のキャッシュも受け持っている)
 - 【実装済】`DayChangeSessionMiddleware`（`core/middleware.py` の `DayChangeSessionMiddleware`、2026-12-14）は、大会が「当日の変更中」（05章 5.9）のあいだ、その大会への書き込みを止めます。
   - GET・HEAD・OPTIONS と、管理サイト（`isconyadm/`）は止めません（`core/middleware.py:132-135`）。
-  - URL の名前で、大会に関係ない入り口（ログイン・ログアウト・大会一覧・バックアップファイルの取り込み）と、変更中でも通す入り口（当日の追加・組み替えの実行、終える・取りやめる、進行表の配置・移動、審判の割り当て）を決めています（`TOURNAMENT_UNRELATED_URLS`・`DAY_CHANGE_ALLOWED_URLS`、`core/middleware.py` の同名定数）。
+  - URL の名前で、大会に関係ない入り口（ログイン・ログアウト・大会一覧・大会作成・バックアップファイルの取り込み）と、変更中でも通す入り口（当日の追加・組み替えの実行、終える・取りやめる、進行表の配置・移動、審判の割り当て）を決めています（`TOURNAMENT_UNRELATED_URLS`・`DAY_CHANGE_ALLOWED_URLS`、`core/middleware.py` の同名定数）。
   - それ以外は、URL の `code` / `tournament_code` か、URL の名前ごとの表（`TOURNAMENT_URL_LOOKUPS`、`:35-83`）で ID からたどって大会を割り出します（`resolve_request_tournament`、`:99-120`）。割り出せないとき（ID のオブジェクトが無いなど）は止めません。
   - 止めるときは、状態コード 423 で「本部が当日の変更中のため、いまは入力できません。」を返します。URL の名前が `_api` で終わるか、`Accept` に `application/json` があるか、`X-Requested-With` が `XMLHttpRequest` なら JSON、それ以外は画面（`core/templates/core/day_change_blocked.html`）です（`core/middleware.py:145-150`）。そのため、画面の中の fetch の送信には `Accept: application/json` を付けています（`templates/core/pair_maintenance.html` など）。
   - URL を足したときに分け忘れないよう、テストで「すべての URL が、`code` / `tournament_code` を持つか、表にあるか、大会に関係ないか」を確かめています（`core/day_change_session_tests.py:391-410`）。
+
+### 大会の作成・複製（2026-12-17）
+
+- `tournaments/new/`（`tournament_create`、`core/urls.py`）は既存の `tournament/<str:code>/` と衝突しない。`new` / `NEW` を大会コードとして予約しない。`TOURNAMENT_UNRELATED_URLS` に分類し、全URL分類テストで確認する。
+- 大会一覧（`core/templates/core/tournament_list.html`）はログインしたアカウント（superuser含む）にだけ「新しい大会を作る」を表示し、本部作業者には出さない。未ログインの作成GET/POSTはログイン画面、本部作業者は404。
+- `core/form_defs/setup.py` の `TournamentCreateForm(owner=...)` は大会名（必須・100文字以内・strip）、大会コード（必須・strip().upper()・変換前後とも20文字以内）、開催日（任意）を日本語のエラーで検証する。大会名は同じ所有者だけ、大会コードは他所有者を含む全体で重複確認する。
+- `core/views/dashboard.py` の `tournament_create` はatomic内でowner=request.user・is_public=Falseを指定し、他の項目はモデル既定値で保存する。同時作成でコードのIntegrityErrorが起きたらatomicを抜けてコード重複を確認し、フォームエラーへ戻す。他のIntegrityErrorは隠さない。成功時は「大会を作りました」を表示しmaintenance_menuへ進む。既存のパレット作成シグナルと、初回利用時のパレット補完・ScheduleBlock.get_defaultをそのまま使う。モデル変更なし。
+- `TournamentCloneForm(owner=...)` と `clone_tournament_without_results(owner=...)` は複製先所有者（操作した人）の中だけで大会名を検証する。owner=Noneなら従来どおり全体で検証する。`clone_tournament_view` のunique_initial_nameも操作した人の中で番号を探し、unique_initial_codeは全体で探す。複製する構造・結果リセットの範囲は従来どおり。
+- 大会コードは英大文字・数字・_・- の1〜20文字に限る（作成・複製・復活の新コード）。入力は前後の空白を除いて大文字化してから検証する。 `core/helpers/tournament_codes.py` の共通RegexValidatorを作成・複製・復活フォーム、および複製・復活（new_code指定時）のサービスで使う。文字種違反は「大会コードには英数字と _ - だけが使えます。」で拒否する。モデルのvalidators・マイグレーションは追加しない。
+- テストは `core/test_tournament_create.py` と `core/test_tournament_codes.py`。新規作成、エラー、検証直後のコード競合、権限、一覧ボタン、初回利用、URL非衝突、複製先所有者による名前・初期候補を検証する。
 
 ### 公開画面のキャッシュ
 

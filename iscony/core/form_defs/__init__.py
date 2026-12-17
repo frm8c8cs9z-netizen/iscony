@@ -24,6 +24,7 @@ from .setup import (
     StageForm,
     StageSlotSetupForm,
     TournamentCloneForm,
+    TournamentCreateForm,
     TournamentReviveForm,
     TournamentSettingsForm,
 )
@@ -57,6 +58,7 @@ __all__ = [
     "TOURNAMENT_SCORE_COLOR_PRESETS",
     "TournamentBracketForm",
     "TournamentCloneForm",
+    "TournamentCreateForm",
     "TournamentReviveForm",
     "TournamentEntryChoiceField",
     "TournamentEntryEditForm",

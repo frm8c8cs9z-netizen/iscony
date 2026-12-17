@@ -12,11 +12,11 @@ from collections import defaultdict
 from ..services.draw_confirmation import stage_draw_confirmed, DRAW_CONFIRMED_REASON
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import login_not_required
+from django.contrib.auth.decorators import login_not_required, login_required
 from ..hq_worker_access import account_or_worker_required
 from django.utils import timezone
 from django.core.cache import cache
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponseNotAllowed, JsonResponse
 from django.urls import reverse
@@ -61,6 +61,7 @@ from ..forms import (
     ReceptionMatchSearchForm,
     ScheduleBlockSettingsForm,
     TournamentCloneForm,
+    TournamentCreateForm,
     TournamentSettingsForm,
 )
 from ..match_keys import (
@@ -139,6 +140,31 @@ def tournament_list(request):
             "deleted_backups": deleted_backups.defer("payload").order_by("-created_at", "-pk"),
         }
     )
+
+
+@login_required
+def tournament_create(request):
+    """ログインしたアカウントの非公開大会を新しく作る。"""
+    if getattr(request, "hq_worker", None):
+        raise Http404
+    form = TournamentCreateForm(
+        request.POST if request.method == "POST" else None, owner=request.user,
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                tournament = Tournament.objects.create(
+                    owner=request.user, is_public=False, **form.cleaned_data,
+                )
+        except IntegrityError:
+            # 検証後に同じコードで作成された場合もフォームへ戻す。
+            if not Tournament.objects.filter(code=form.cleaned_data["code"]).exists():
+                raise
+            form.add_error("code", "この大会コードは既に使われています。")
+        else:
+            messages.success(request, "大会を作りました")
+            return redirect("maintenance_menu", code=tournament.code)
+    return render(request, "core/tournament_create.html", {"form": form})
 
 
 def tournament_detail(request, code):
@@ -1730,10 +1756,15 @@ def clone_tournament_view(request, code):
         code=code,
     )
 
+    owner = request.user if request.user.is_authenticated else None
+    name_candidates = Tournament.objects.all()
+    if owner is not None:
+        name_candidates = name_candidates.filter(owner=owner)
+
     def unique_initial_name():
         number = 1
 
-        while Tournament.objects.filter(
+        while name_candidates.filter(
             name=f"{tournament.name}_{number}",
         ).exists():
             number += 1
@@ -1752,7 +1783,7 @@ def clone_tournament_view(request, code):
         return f"{base_code}_{number}"
 
     if request.method == "POST":
-        form = TournamentCloneForm(request.POST)
+        form = TournamentCloneForm(request.POST, owner=owner)
 
         if form.is_valid():
             try:
@@ -1760,7 +1791,7 @@ def clone_tournament_view(request, code):
                     tournament,
                     name=form.cleaned_data["name"],
                     code=form.cleaned_data["code"],
-                    owner=request.user if request.user.is_authenticated else None,
+                    owner=owner,
                 )
             except ValidationError as error:
                 form.add_error(None, " ".join(error.messages))
@@ -1778,6 +1809,7 @@ def clone_tournament_view(request, code):
                 )
     else:
         form = TournamentCloneForm(
+            owner=owner,
             initial={
                 "name": unique_initial_name(),
                 "code": unique_initial_code(),

@@ -8,6 +8,10 @@
 
 <h2>大会一覧</h2>
 
+{% if request.user.is_authenticated and not request.hq_worker %}
+<p class="action-row"><a href="{% url 'tournament_create' %}">新しい大会を作る</a></p>
+{% endif %}
+
 <ul>
 
     {% for tournament in tournaments %}

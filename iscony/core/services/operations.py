@@ -29,6 +29,7 @@ from django.db.models import Max, Q
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from ..helpers.tournament_codes import validate_tournament_code
 from ..models import (
     AdvancementSource,
     Category,
@@ -107,7 +108,12 @@ def clone_tournament_without_results(source, *, name, code, owner=None):
     if not code:
         raise ValidationError("複製先の大会コードを入力してください。")
 
-    if Tournament.objects.filter(name=name).exists():
+    validate_tournament_code(code)
+
+    name_candidates = Tournament.objects.filter(name=name)
+    if owner is not None:
+        name_candidates = name_candidates.filter(owner=owner)
+    if name_candidates.exists():
         raise ValidationError(f"大会名が既に存在します: {name}")
 
     if Tournament.objects.filter(code=code).exists():

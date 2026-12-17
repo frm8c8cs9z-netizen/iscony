@@ -13,6 +13,7 @@ from django.db import IntegrityError, connections, router, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
+from ..helpers.tournament_codes import validate_tournament_code
 from ..models import HqWorker, DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
 
 
@@ -508,6 +509,7 @@ def revive_tournament_from_backup(backup, *, owner=None, new_code=None):
                 code = new_code.strip().upper()
                 if not code or len(code) > 20:
                     raise ValidationError("新しい大会コードは1文字以上20文字以内で入力してください。")
+                validate_tournament_code(code)
             objects, keys = _deserialize_backup(backup, using, tournament_pk=pk)
             for item in objects:
                 if isinstance(item.object, Tournament):
