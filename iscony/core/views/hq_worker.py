@@ -44,6 +44,8 @@ def entry(request, token):
     error = ""
     with transaction.atomic():
         worker = get_object_or_404(HqWorker.objects.select_for_update(), entry_token=token, is_active=True)
+        if worker.tournament.owner_id is not None and not worker.tournament.owner.is_active:
+            raise Http404
         if request.method == "POST":
             now = timezone.now()
             if worker.locked_until and worker.locked_until > now:

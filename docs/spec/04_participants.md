@@ -155,7 +155,7 @@
 | 当日の追加の取り消し | `services/day_addition.py:181`、`services/tournament_day_addition.py:357` | 消す（その参加者がほかのリーグ・トーナメントの枠にも入っていれば残す。`services/day_addition.py:180`、`services/tournament_day_addition.py:356`） | — | — | — | — | あり。当日の変更中だけ。当日の変更の記録を残す（トーナメントは 2026-12-14 から） |
 | カテゴリの削除 | `delete_category_confirm`（`views/dashboard.py:543-554`）→ `delete_category`（`services/operations.py:3555-3562`） | 消す（カテゴリごと。参加者は CASCADE、`models.py:595-598`） | — | — | — | — | あり。結果が入った Stage があれば止める。前に自動バックアップを取る |
 | 大会の削除 | `delete_tournament_confirm`（`views/dashboard.py:4550-4563`）→ `delete_tournament`（`services/operations.py:4189-4195`） | 消す（大会ごと） | — | — | — | — | あり。大会コードを入れて確かめる。前に自動バックアップを取る（管理サイトからの削除では取らない → [I18](improvements.md#i18-大会削除前の自動バックアップが削除の経路によって効かない)） |
-| アカウントと大会の削除 | 管理サイトのユーザー変更画面→`account_delete` / `account_delete_backup_zip` | superuserだけ。対象の大会・作業者・保存済みバックアップ・アカウントをまとめて削除 | — | — | — | — | ZIP保存とアカウント名一致が必須。superuser・自分自身・開催日前後7日は不可（空は可、当日の変更中は可）。ZIP後の大会・バックアップ増減は再ダウンロード。自動バックアップは取らない。詳細は[大会アクセス設計](../design_tournament_access.md) |
+| アカウントと大会の削除 | 管理者ポータルの詳細または管理サイトのユーザー変更画面→`account_delete` / `account_delete_backup_zip` | superuserだけ。対象の大会・作業者・保存済みバックアップ・アカウントをまとめて削除 | — | — | — | — | ZIP保存とアカウント名一致が必須。superuser・自分自身・開催日前後7日は不可（空は可、当日の変更中は可）。ZIP後の大会・バックアップ増減は再ダウンロード。自動バックアップは取らない。削除後・キャンセルは管理者ポータルへ戻る。詳細は[大会アクセス設計](../design_tournament_access.md) |
 | バックアップ・スナップショットからの復元 | 15章 | 作る・変える・消す | — | — | — | — | 15章 |
 | Django 管理サイト | `admin.py:596-598` | 作る・変える・消す | Django の標準の確かめ | 空を許す（モデルの定義、`blank=True`） | — | 所属の値は別の画面 | — |
 

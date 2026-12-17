@@ -87,6 +87,8 @@ PUBLIC_URLS = frozenset({
 
 TOURNAMENT_UNRELATED_URLS = frozenset({
     "account_delete", "account_delete_backup_zip",
+    "admin_portal", "admin_portal_account_add", "admin_portal_account_detail",
+    "admin_portal_account_password", "admin_portal_account_deactivate", "admin_portal_account_activate",
     "login", "logout", "tournament_list", "tournament_backup_import",
     "password_change", "password_change_done", "hq_worker_entry", "hq_worker_logout",
 })
@@ -187,8 +189,9 @@ class HqWorkerMiddleware(MiddlewareMixin):
         if not isinstance(worker_id, int):
             clear_worker_session(request)
             return None
-        worker = HqWorker.objects.select_related("tournament").filter(pk=worker_id, is_active=True).first()
-        if worker is None or worker.session_version != request.session.get(VERSION_SESSION_KEY):
+        worker = HqWorker.objects.select_related("tournament__owner").filter(pk=worker_id, is_active=True).first()
+        if (worker is None or worker.session_version != request.session.get(VERSION_SESSION_KEY)
+                or (worker.tournament.owner_id is not None and not worker.tournament.owner.is_active)):
             clear_worker_session(request)
         else:
             request.hq_worker = worker

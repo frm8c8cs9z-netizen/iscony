@@ -30,24 +30,27 @@
 
 ## 1.2 利用者と役割
 
-- 【実装済】アプリは大会の所有者・superuser・一般閲覧者を区別する。本部作業者（パスコードで入る係）は3回目に実装する。共同管理者は置かない（将来変更の可能性あり）。
+- 【実装済】アプリは大会の所有者・superuser・一般閲覧者を区別する。本部作業者（パスコードで入る係）も実装済み。共同管理者は置かない（将来変更の可能性あり）。
 
 | 利用者 | 主な作業 | 主に使う画面 | コード上の区別 |
 |---|---|---|---|
 | 大会の所有者 | 自分の大会の準備・運営・結果入力 | 管理メニュー・当日運営画面 | Tournament.owner とログインユーザーの一致 |
-| superuser | すべての大会の運営・所有者の指定 | 全大会・管理画面 | is_superuser |
-| 本部作業者（予定） | 許可されたメニューでの当日作業 | 3回目に実装 | 今回は未実装 |
+| superuser | すべての大会の運営・所有者の指定・アカウント管理 | 全大会・管理者ポータル・管理画面 | is_superuser |
+| 本部作業者 | 許可されたメニューでの当日作業 | 許可された当日運営画面 | request.hq_worker |
 | 一般閲覧者（選手・保護者・観客） | 進行状況と結果を見る | 公開画面（大会トップ、進行表、カテゴリ別結果） | ログインしない |
 
-- 【実装済】公開画面とログイン画面以外は、すべてログインが必要（`iscony/core/middleware.py:17`）。ログインなしで開けるのは次のものだけ（詳細は [16_security.md](16_security.md)）。
+- 【実装済】公開画面・ログイン画面・本部作業者の入口と退出以外は、アカウントのログインまたは有効な本部作業者のセッションが必要（`iscony/core/middleware.py` の `IsconyLoginRequiredMiddleware`）。ログインなしで開けるのは次のものだけ（詳細は [16_security.md](16_security.md)）。
+  - 本部作業者の入口・退出: `hq_worker_entry` / `hq_worker_logout`
   - 公開画面: `@login_not_required` が付いた4つの view
-  - ログイン画面 `/login/`（`iscony/core/urls.py:47`。Django の `LoginView` 自体に `login_not_required` が付いている）
+  - ログイン画面 `/login/`（`iscony/core/urls.py:66` の `AccountLoginView`。継承元の Django `LoginView` に `login_not_required` が付いている）
 - 【実装済】一般閲覧者が公開画面を見られるのは、大会が公開中（`Tournament.is_public=True`）のときだけ。公開トークンが正しくても、公開を止めている大会は表示しない（`iscony/core/views/dashboard.py:165-169`, `:1169-1173`, `iscony/core/views/stage.py:1989-1993`）。公開の停止・再開は大会設定画面で行う（`iscony/core/views/dashboard.py:1652-1653`, `iscony/core/templates/core/tournament_settings.html:282-297`）。
 - 【実装済】大会は所有者と superuser だけが見て操作できる。他人の大会は URL の大会コード・番号の両方で404。GET・POSTとも確認し、大会を特定できない場合も404（`core/middleware.py` の `TournamentAccessMiddleware`）。大会一覧・削除済みバックアップ一覧も所有者で絞る。
 - 【実装済】Django 管理画面（`/isconyadm/`、`iscony/config/urls.py:22`）だけは Django 標準の権限が効く。入れるのはスタッフ権限（`is_staff`）のある有効なユーザーだけで、各モデルの追加・変更もユーザーごとのモデル権限で制限される（Django 標準の `AdminSite.has_permission` / `ModelAdmin` の権限確認）。大会の新規作成はここで行うため、大会を作れるのはスタッフ権限のあるユーザーに限られる。
-- 【未実装】本部作業者は3回目に実装。所有者1人・共同管理者なしと決定（`docs/design_tournament_access.md`）。
-- 【実装済】個人アカウントで大会を所有する。所有者には管理画面の権限を与えない運用。管理画面でのユーザー作成時に初回パスワード変更を必須にする。
+- 【実装済】本部作業者は許可メニューだけ利用できる。所有者が無効な大会では入口も既存セッションも使えない（所有者なしは従来どおり）。所有者1人・共同管理者なし（`docs/design_tournament_access.md`）。
+- 【実装済】個人アカウントで大会を所有する。所有者には管理画面の権限を与えない運用。管理画面・管理者ポータルでのユーザー作成時に初回パスワード変更を必須にする。
 - 【実装済】0084 で所有者が空の大会・バックアップを isconyadm に割り当てる。同名ユーザーがなければ superuser として作成し、初回パスワード変更を強制する。変更まで管理画面を含め利用できない。既存の同名ユーザーの設定は変えない。
+
+- 【実装済】superuser専用の管理者ポータル `/portal/` でアカウントの一覧・絞り込み・追加・詳細・パスワード再設定・無効化/有効化を扱う。自分自身・superuserの変更は不可。無効化では全所有大会を非公開にして本部作業者も止め、有効化で公開は戻さない。ログイン後は安全なnextを優先し、未指定ならsuperuserはポータル、一般は大会一覧へ。右上にポータルへのリンクを出す（[大会アクセス設計](../design_tournament_access.md)）。
 
 ### 想定する規模と端末
 
@@ -218,7 +221,7 @@ flowchart TD
 
 詳細と依存関係は [17_roadmap.md](17_roadmap.md) にまとめます。
 
-- 【実装済】大会の所有者1人と superuser のアクセス制御。【未実装】本部作業者のメニュー別許可（3回目）。
+- 【実装済】大会の所有者1人と superuser のアクセス制御。【実装済】本部作業者のメニュー別許可（3回目）。
 - 【未実装】オンラインでの参加申し込み（`docs/design_entry_system.md`）
 - 【一部実装】団体戦。詳細は [17_roadmap.md](17_roadmap.md) に書く。
   - できていること: カテゴリの星取スコアの設定（`scoring_mode` / `star_entry_mode`）と、星取スコアの検証・入力（`iscony/core/validators.py:58`, `iscony/core/views/tournament.py:249`）

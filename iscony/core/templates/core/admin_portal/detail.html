@@ -1,0 +1,26 @@
+{% extends "core/base.html" %}
+{% block title %}アカウント詳細{% endblock %}
+{% block content %}
+<h2>アカウント詳細</h2>
+<dl>
+<dt>ユーザー名</dt><dd>{{ target.get_username }}</dd>
+<dt>状態</dt><dd>{{ status_label }}</dd>
+<dt>管理者</dt><dd>{{ target.is_superuser|yesno:"はい,いいえ" }}</dd>
+<dt>最終ログイン日時</dt><dd>{{ target.last_login|date:"Y-m-d H:i"|default:"なし" }}</dd>
+<dt>作成日時</dt><dd>{{ target.date_joined|date:"Y-m-d H:i" }}</dd>
+<dt>パスワードの変更が必要</dt><dd>{{ must_change_password|yesno:"はい,いいえ" }}</dd>
+</dl>
+{% if can_edit %}
+<p><a class="button-link" href="{% url 'admin_portal_account_password' target.pk %}">パスワードの再設定</a>
+{% if target.is_active %}<a class="button-link" href="{% url 'admin_portal_account_deactivate' target.pk %}">無効化</a>{% endif %}
+<a href="{% url 'account_delete' target.pk %}">削除</a></p>
+{% if not target.is_active %}<form method="post" action="{% url 'admin_portal_account_activate' target.pk %}">{% csrf_token %}<button type="submit">有効化</button></form>{% endif %}
+{% else %}<p>このアカウントはポータルでは操作できません</p>{% endif %}
+<h3>所有大会</h3>
+<table><thead><tr><th>大会名</th><th>開催日</th><th>公開/非公開</th></tr></thead>
+<tbody>{% for tournament in tournaments %}<tr>
+<td><a href="{% url 'tournament_detail' tournament.code %}">{{ tournament.name }}</a></td>
+<td>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</td><td>{{ tournament.is_public|yesno:"公開,非公開" }}</td>
+</tr>{% empty %}<tr><td colspan="3">所有大会はありません。</td></tr>{% endfor %}</tbody></table>
+<p><a href="{% url 'admin_portal' %}">アカウント一覧へ戻る</a></p>
+{% endblock %}

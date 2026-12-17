@@ -1,9 +1,9 @@
-from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeDoneView
+from django.contrib.auth.views import LogoutView, PasswordChangeDoneView
 from django.urls import path
 
-from .views import hq_worker
+from .views import admin_portal, hq_worker
 from .views.account_delete import account_delete, account_delete_backup_zip
-from .views.account import InitialPasswordChangeView
+from .views.account import AccountLoginView, InitialPasswordChangeView
 from .helpers.cache import public_view_cache
 from .views import (
     advancement,
@@ -23,6 +23,12 @@ from .views import (
 
 
 urlpatterns = [
+    path("portal/", admin_portal.admin_portal, name="admin_portal"),
+    path("portal/accounts/new/", admin_portal.admin_portal_account_add, name="admin_portal_account_add"),
+    path("portal/accounts/<int:user_id>/", admin_portal.admin_portal_account_detail, name="admin_portal_account_detail"),
+    path("portal/accounts/<int:user_id>/password/", admin_portal.admin_portal_account_password, name="admin_portal_account_password"),
+    path("portal/accounts/<int:user_id>/deactivate/", admin_portal.admin_portal_account_deactivate, name="admin_portal_account_deactivate"),
+    path("portal/accounts/<int:user_id>/activate/", admin_portal.admin_portal_account_activate, name="admin_portal_account_activate"),
     path("accounts/<int:user_id>/delete/", account_delete, name="account_delete"),
     path("accounts/<int:user_id>/delete/backup.zip", account_delete_backup_zip, name="account_delete_backup_zip"),
     path("hq/logout/", hq_worker.logout, name="hq_worker_logout"),
@@ -57,7 +63,7 @@ urlpatterns = [
         hq_comment.save_hq_comment,
         name="save_hq_comment",
     ),
-    path("login/", LoginView.as_view(), name="login"),
+    path("login/", AccountLoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),
     path("tournament/<str:code>/delete/", dashboard.delete_tournament_confirm, name="delete_tournament"),
     path("backups/<int:backup_id>/revive/", backup.tournament_backup_revive, name="tournament_backup_revive"),

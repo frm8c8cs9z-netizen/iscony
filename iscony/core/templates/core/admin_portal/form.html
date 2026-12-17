@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}{{ heading }}{% endblock %}
+{% block content %}
+<h2>{{ heading }}</h2>
+{% if target %}<p>対象アカウント: {{ target.get_username }}</p>{% endif %}
+<form method="post" class="participant-form">
+{% csrf_token %}
+{{ form.as_p }}
+<button type="submit">{{ heading }}</button>
+</form>
+<p>{% if target %}<a href="{% url 'admin_portal_account_detail' target.pk %}">キャンセルして詳細へ戻る</a>{% else %}<a href="{% url 'admin_portal' %}">キャンセルして一覧へ戻る</a>{% endif %}</p>
+{% endblock %}

@@ -108,7 +108,7 @@ def account_delete(request, user_id):
             return _page(request, target, "削除中にエラーが発生したため、何も変更していません。")
         request.session.pop(DOWNLOAD_SESSION_KEY, None)
         messages.success(request, f"{name} のアカウントと大会 {count} 件を削除しました")
-        return redirect(f"admin:{target._meta.app_label}_{target._meta.model_name}_changelist")
+        return redirect("admin_portal")
     return _page(request, target)
 
 

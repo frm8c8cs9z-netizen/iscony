@@ -1,0 +1,12 @@
+{% extends "core/base.html" %}
+{% block title %}アカウントの無効化{% endblock %}
+{% block content %}
+<h2>アカウントの無効化</h2>
+<p>{{ target.get_username }} を無効化します。本人はログインできなくなります。</p>
+<p>本部作業者もこの人の大会では使えなくなります</p>
+<h3>公開を外す大会</h3>
+<ul>{% for tournament in tournaments %}<li>{{ tournament.name }}（{{ tournament.start_date|date:"Y-m-d"|default:"開催日未設定" }}）</li>{% empty %}<li>公開中の大会はありません。</li>{% endfor %}</ul>
+<p>再びアカウントを有効にしても、大会の公開は自動では戻りません。</p>
+<form method="post">{% csrf_token %}<button type="submit">無効化する</button></form>
+<p><a href="{% url 'admin_portal_account_detail' target.pk %}">キャンセルして詳細へ戻る</a></p>
+{% endblock %}

@@ -15,7 +15,7 @@
 ## 初期アカウントとパスワード
 
 - 0084 のマイグレーションで isconyadm がなければ作成する（superuser・staff・active、初期パスワード `P@ssw0rd`）。既に同名のユーザーがいればパスワード・権限・状態行を一切変えない。
-- 新規作成した isconyadm と、管理画面で新しく作成したユーザーには `UserAccountState.must_change_password=True` を付ける。コードやテストからの create_user では付けない。
+- 新規作成した isconyadm と、管理画面・管理者ポータルで新しく作成したユーザーには `UserAccountState.must_change_password=True` を付ける。コードやテストからの create_user では付けない。
 - 変更が必要なログイン済みユーザーは、管理画面や公開画面を含めパスワード変更へ移す。変更画面・完了・ログアウト・静的ファイルだけを通す。
 - Django の PasswordChangeView で変更し、印を外す。セッションの認証ハッシュを更新してログイン状態を保つ。
 
@@ -56,7 +56,7 @@
 
 ## アカウント削除（4回目、実装済み）
 
-所有者のアカウントを、その人の大会・本部作業者・保存済みバックアップと一緒に削除する。管理者（superuser）だけが管理サイトのユーザー変更画面から専用画面へ進む。一般アカウントと本部作業者は404、未ログインはログインへ移す。
+所有者のアカウントを、その人の大会・本部作業者・保存済みバックアップと一緒に削除する。管理者（superuser）だけが管理者ポータルのアカウント詳細、または管理サイトのユーザー変更画面から専用画面へ進む。一般アカウントと本部作業者は404、未ログインはログインへ移す。
 
 - `accounts/<int:user_id>/delete/`（account_delete）でアカウント名、大会名・コード・開催日・本部作業者数、削除済み大会のものを含む保存済みバックアップ件数を表示する。
 - 対象が superuser または操作している管理者自身なら削除不可。
@@ -66,10 +66,35 @@
 - ダウンロード時の対象ユーザーID・大会ID集合・保存済みバックアップID集合をセッションに記録する。削除時に記録がない、対象が違う、または大会・保存済みバックアップが増減していれば「もう一度ダウンロードしてください」と止める。
 - 確認はアカウント名の完全一致だけ。パスワードは聞かない。
 - 削除はtransaction.atomic内で対象と集合を再確認し、大会、保存済みバックアップ、アカウントの順に消す（ownerはPROTECT）。途中例外はすべて取り消す。削除前の自動バックアップは取らない。
-- 他所有者の大会・バックアップには触れない。他大会の履歴などの対象ユーザー参照は通常のSET_NULLに任せる。完了時はセッション記録を消し、管理サイトのユーザー一覧へ戻して削除件数を表示する。
+- 他所有者の大会・バックアップには触れない。他大会の履歴などの対象ユーザー参照は通常のSET_NULLに任せる。完了時はセッション記録を消し、管理者ポータルへ戻して削除件数を表示する。キャンセルもポータルへ戻る。
 - URLはTOURNAMENT_UNRELATED_URLSに分類し、superuserの確認はビューで行う。本部作業者は既存のミドルウェア分岐で404になる。
 
 通常の管理サイトの削除はPROTECTのまま。専用画面のバックアップ組み立て・ファイル形式は通常の大会バックアップと共用する。モデル変更・マイグレーションは不要。
+
+## 管理者ポータル（1回目、2026-12-17実装）
+
+Django管理サイトを使わずに、superuserがアカウントを管理する。右上のユーザー名の隣に入口を出す。すべてのURLをTOURNAMENT_UNRELATED_URLSに分類し、一般ユーザー（staff含む）と本部作業者はGET/POSTとも404。未ログインは既存ミドルウェアでログインへ移す。
+
+| URL | 名前 | メソッド・用途 |
+|---|---|---|
+| `portal/` | `admin_portal` | GET: アカウント一覧 |
+| `portal/accounts/new/` | `admin_portal_account_add` | GET/POST: 一般アカウントの追加 |
+| `portal/accounts/<int:user_id>/` | `admin_portal_account_detail` | GET: 詳細・所有大会 |
+| `portal/accounts/<int:user_id>/password/` | `admin_portal_account_password` | GET/POST: パスワード再設定 |
+| `portal/accounts/<int:user_id>/deactivate/` | `admin_portal_account_deactivate` | GET: 確認、POST: 無効化 |
+| `portal/accounts/<int:user_id>/activate/` | `admin_portal_account_activate` | POSTのみ: 有効化 |
+
+- 状態はDB項目を追加せず、`core/views/admin_portal.py` の `ACCOUNT_STATUSES` と `account_status` で表す。今は `is_active` から「有効」「無効」を導く。申請中・仮登録・本登録の状態追加は将来検討する。
+- 一覧はユーザー名・状態・管理者か・所有大会数・最終ログイン（なければ「なし」）・作成日時。大会数はCountのannotateで集計し、N+1を避ける。`status=active|inactive` と `q`（ユーザー名の大文字小文字を区別しない部分一致）で絞り込み、解除リンクを出す。詳細・追加・大会一覧へのリンクを置く。
+- 追加はユーザー名とパスワード2回。空・重複（大文字小文字だけの違いを含む）・不一致・validate_passwordのエラーを日本語で表示。一般アカウント（is_staff=False、is_superuser=False、is_active=True）とUserAccountState(must_change_password=True)を同じatomicで作り、詳細へ移す。
+- 詳細はアカウントの項目とパスワード変更要否、所有大会の名前（大会詳細へリンク）・開催日・公開状態を表示。再設定・無効化/有効化・既存の削除画面へ進む。
+- 自分自身とsuperuserには変更・削除のボタンを出さず「このアカウントはポータルでは操作できません」と表示。再設定・無効化・有効化の直接POSTも404で拒否。POSTはatomic内で対象Userをselect_for_updateして条件を再確認する。
+- 再設定はvalidate_password(user=対象)を通しset_passwordで保存。UserAccountStateはupdate_or_createで変更必須にする。既存セッションは認証ハッシュの不一致により次回アクセス時に失効する。
+- 無効化の確認画面には公開を外す大会と「本部作業者もこの人の大会では使えなくなります」を表示。POSTでis_active=Falseと全所有大会のis_public=Falseを同じatomicで保存する。
+- 所有者が存在しis_active=Falseの大会では、本部作業者の入口はGET/POSTとも404。ログイン中もHqWorkerMiddlewareがclear_worker_sessionする。ownerがnullの大会は従来どおり使える。作業者自体のis_activeやsession_versionは変更しない。
+- 有効化はis_active=Trueだけ。大会の公開は戻さず「大会の公開は戻していません。必要なら大会の画面で公開し直してください」と伝える。
+- `AccountLoginView.get_default_redirect_url` はsuperuserならポータル、一般なら従来の大会一覧へ移す。安全なnextはDjango LoginViewが優先し、外部nextは採用しない。LOGIN_REDIRECT_URLはtournament_listのまま。初回パスワード変更の強制も従来どおり効く。
+- 実装: `core/views/admin_portal.py`、`core/form_defs/admin_portal.py`、`core/templates/core/admin_portal/`。テスト: `core/test_admin_portal.py`、`core/test_account_delete.py`。
 
 ## 進め方
 

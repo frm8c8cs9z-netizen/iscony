@@ -1,5 +1,5 @@
-from django.contrib.auth.views import PasswordChangeView
-from django.urls import reverse_lazy
+from django.contrib.auth.views import LoginView, PasswordChangeView
+from django.urls import reverse, reverse_lazy
 
 from ..forms import InitialPasswordChangeForm
 from ..models import UserAccountState
@@ -15,3 +15,10 @@ class InitialPasswordChangeView(PasswordChangeView):
         response = super().form_valid(form)
         UserAccountState.objects.filter(user=self.request.user).update(must_change_password=False)
         return response
+
+
+class AccountLoginView(LoginView):
+    def get_default_redirect_url(self):
+        if self.request.user.is_superuser:
+            return reverse("admin_portal")
+        return super().get_default_redirect_url()

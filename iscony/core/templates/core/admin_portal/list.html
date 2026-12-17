@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block title %}管理者ポータル{% endblock %}
+{% block content %}
+<h2>管理者ポータル — アカウント一覧</h2>
+<p><a class="button-link" href="{% url 'admin_portal_account_add' %}">アカウントを追加</a> <a href="{% url 'tournament_list' %}">大会一覧へ</a></p>
+<form method="get">
+<label for="status">状態</label>
+<select id="status" name="status"><option value="">すべて</option>{% for value, label in statuses.items %}<option value="{{ value }}"{% if status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<label for="q">ユーザー名</label><input id="q" name="q" value="{{ query }}" type="search">
+<button type="submit">絞り込む</button>
+{% if status or query %}<a href="{% url 'admin_portal' %}">絞り込みを解除</a>{% endif %}
+</form>
+<div style="overflow-x: auto;">
+<table>
+<thead><tr><th>ユーザー名</th><th>状態</th><th>管理者</th><th>所有大会の数</th><th>最終ログイン日時</th><th>作成日時</th></tr></thead>
+<tbody>{% for row in rows %}<tr>
+<td><a href="{% url 'admin_portal_account_detail' row.account.pk %}">{{ row.account.get_username }}</a></td>
+<td>{{ row.status_label }}</td><td>{{ row.account.is_superuser|yesno:"はい,いいえ" }}</td><td>{{ row.account.tournament_count }}</td>
+<td>{{ row.account.last_login|date:"Y-m-d H:i"|default:"なし" }}</td><td>{{ row.account.date_joined|date:"Y-m-d H:i" }}</td>
+</tr>{% empty %}<tr><td colspan="6">該当するアカウントはありません。</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

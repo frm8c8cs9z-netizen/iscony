@@ -186,7 +186,7 @@ class AccountDeleteTests(TestCase):
         self.download()
         with patch("core.services.backups.TournamentBackup.save", side_effect=AssertionError("自動保存禁止")):
             response = self.delete()
-        self.assertRedirects(response, reverse("admin:auth_user_changelist"), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse("admin_portal"), fetch_redirect_response=False)
         self.assertEqual([str(m) for m in response.wsgi_request._messages],
                          [f"{self.owner.username} のアカウントと大会 1 件を削除しました"])
         for model, pk in ((User, self.owner.pk), (Tournament, self.tournament.pk),

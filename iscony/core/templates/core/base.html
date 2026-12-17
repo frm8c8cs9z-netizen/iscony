@@ -2327,6 +2327,7 @@
     {% elif show_session %}
         <div class="session-controls" style="text-align: right; font-size: 0.85rem;">
             <span>{{ user.get_username }}</span>
+            {% if user.is_superuser %}<a href="{% url 'admin_portal' %}">管理者ポータル</a>{% endif %}
             <form method="post" action="{% url 'logout' %}" style="display: inline;">
                 {% csrf_token %}
                 <button type="submit" class="button-link">ログアウト</button>
