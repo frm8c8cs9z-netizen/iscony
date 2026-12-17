@@ -3,7 +3,7 @@
 {% block content %}
 {% include "core/admin_portal/tabs.html" with active="accounts" %}
 <h2>管理者ポータル</h2>
-<h3>今日の状況</h3>
+<h3>今日と近日の大会</h3>
 <div style="overflow-x: auto;">
 <table><thead><tr><th>大会名</th><th>開催日</th><th>所有者</th><th>公開/非公開</th><th>当日変更中か</th></tr></thead>
 <tbody>{% for tournament in today_tournaments %}<tr>

@@ -77,7 +77,7 @@ Django管理サイトを使わずに、superuserがアカウント・大会・�
 
 | URL | 名前 | メソッド・用途 |
 |---|---|---|
-| `portal/` | `admin_portal` | GET: 今日の状況・アカウント一覧 |
+| `portal/` | `admin_portal` | GET: 今日と近日の大会・アカウント一覧 |
 | `portal/accounts/new/` | `admin_portal_account_add` | GET/POST: 一般アカウントの追加 |
 | `portal/accounts/<int:user_id>/` | `admin_portal_account_detail` | GET: 詳細・所有大会 |
 | `portal/accounts/<int:user_id>/password/` | `admin_portal_account_password` | GET/POST: パスワード再設定 |
@@ -88,7 +88,7 @@ Django管理サイトを使わずに、superuserがアカウント・大会・�
 | `portal/backups/deleted/` | `admin_portal_deleted_backups` | GET: 削除した大会のバックアップ一覧・検索 |
 
 - ポータルの各画面上部には共通includeで「アカウント」「大会」「削除した大会」の切り替えを置き、現在の区分を強調する。所有者付け替え画面は「大会」に属する。
-- トップのアカウント一覧の上に「今日の状況」を表示する。開催日がtimezone.localdate()から7日後まで（両端含む）の大会、またはDayChangeSession.outcome=""の行がある大会を重複なく取得する。終えた・取りやめた行だけなら対象外。開催日昇順（空は最後）、同日ならpk順。大会名（大会詳細へ）・開催日・所有者（空なら「なし」）・公開/非公開・当日変更中かを表示し、0件なら「該当する大会はありません」。
+- トップのアカウント一覧の上に「今日と近日の大会」を表示する。開催日がtimezone.localdate()から7日後まで（両端含む）の大会、またはDayChangeSession.outcome=""の行がある大会を重複なく取得する。終えた・取りやめた行だけなら対象外。開催日昇順（空は最後）、同日ならpk順。大会名（大会詳細へ）・開催日・所有者（空なら「なし」）・公開/非公開・当日変更中かを表示し、0件なら「該当する大会はありません」。
 - 大会一覧は全大会の大会名（大会詳細へ）・コード・開催日・所有者（アカウント詳細へ、空なら「なし」）・公開/非公開・当日変更中か・「所有者の付け替え」を表示する。並びは既存大会一覧と同じ-start_date（Postgresでは空が先）、同日ならpk昇順。qは所有者のユーザー名・大会名・大会コードのいずれかへのicontains検索。絞り込み解除リンクを出す。select_related("owner")とExistsでN+1を避ける。既存のtournament_listの画面・表示内容は変更しない。
 - 所有者付け替えのGETでは大会名・コード・開催日・今の所有者を表示する。新所有者は有効（is_active=True）かつsuperuserでない、今の所有者以外のアカウントからユーザー名順で選ぶ。候補0件では案内を出して送信ボタンを隠す。「その大会の保存済みバックアップの所有者も一緒に変わります。本部作業者と公開の状態は変わりません」と明記する。所有者なしの大会への割り当ては可能だが、所有者を外す操作は用意しない。
 - 付け替えPOSTはtransaction.atomic内で大会をselect_for_updateで再取得（なければ404）。フォーム検証中に新所有者もselect_for_updateで再取得し、存在・有効・superuserでない・現在の所有者と違うことを確認する。拒否時はフォームエラーで再表示。成功時はTournament.ownerとTournamentBackup.objects.filter(tournament=対象).ownerを一緒に更新する。削除済み（tournament=null）・他大会のバックアップには触れず、本部作業者・公開状態も変えない。「所有者を X から Y に付け替えました」と表示してポータルの大会一覧へ戻す。URLをTOURNAMENT_UNRELATED_URLSに分類するため、当日変更中でも付け替え可能。
