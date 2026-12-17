@@ -709,3 +709,22 @@ class TournamentCloneForm(forms.Form):
             raise forms.ValidationError("この大会コードは既に使われています。")
 
         return code
+
+
+class TournamentReviveForm(forms.Form):
+    new_code = forms.CharField(
+        label="新しい大会コード", max_length=20,
+        error_messages={
+            "required": "新しい大会コードを入力してください。",
+            "max_length": "新しい大会コードは20文字以内で入力してください。",
+        },
+    )
+
+    def clean_new_code(self):
+        code = self.cleaned_data["new_code"].strip().upper()
+        # 大文字化で文字数が増える入力も保存前に検証する。
+        if len(code) > 20:
+            raise forms.ValidationError("新しい大会コードは20文字以内で入力してください。")
+        if Tournament.objects.filter(code=code).exists():
+            raise forms.ValidationError("この大会コードは既に使われています。")
+        return code

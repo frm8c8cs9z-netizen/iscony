@@ -23,7 +23,7 @@
 
 - バックアップは所有者のもの。作成時の大会の所有者を記録し、ファイルの取り込みでは操作した人を所有者にする。
 - 大会一覧には自分の大会と、自分の削除済み大会のバックアップだけを表示する。superuser はすべて表示する。
-- ファイル内の Tournament に owner は含めない。含まれていても無視する。復元では現在の大会の所有者を保ち、復活ではバックアップの所有者（空なら操作した人）を付ける。スナップショットも owner を写さない。
+- ファイル内の Tournament に owner は含めない。含まれていても無視する。復元では現在の大会の所有者と大会コードを保ち、復活ではバックアップの所有者（空なら操作した人）を付ける。スナップショットも owner を写さない。
 - 他人の現存大会に紐づくファイルの取り込みは拒否する。復活時に別の所有者のバックアップを自動で紐づけない。
 - 全体のバックアップは未決。別に検討する。
 
@@ -92,7 +92,7 @@ Django管理サイトを使わずに、superuserがアカウント・大会・�
 - 大会一覧は全大会の大会名（大会詳細へ）・コード・開催日・所有者（アカウント詳細へ、空なら「なし」）・公開/非公開・当日変更中か・「所有者の付け替え」を表示する。並びは既存大会一覧と同じ-start_date（Postgresでは空が先）、同日ならpk昇順。qは所有者のユーザー名・大会名・大会コードのいずれかへのicontains検索。絞り込み解除リンクを出す。select_related("owner")とExistsでN+1を避ける。既存のtournament_listの画面・表示内容は変更しない。
 - 所有者付け替えのGETでは大会名・コード・開催日・今の所有者を表示する。新所有者は有効（is_active=True）かつsuperuserでない、今の所有者以外のアカウントからユーザー名順で選ぶ。候補0件では案内を出して送信ボタンを隠す。「その大会の保存済みバックアップの所有者も一緒に変わります。本部作業者と公開の状態は変わりません」と明記する。所有者なしの大会への割り当ては可能だが、所有者を外す操作は用意しない。
 - 付け替えPOSTはtransaction.atomic内で大会をselect_for_updateで再取得（なければ404）。フォーム検証中に新所有者もselect_for_updateで再取得し、存在・有効・superuserでない・現在の所有者と違うことを確認する。拒否時はフォームエラーで再表示。成功時はTournament.ownerとTournamentBackup.objects.filter(tournament=対象).ownerを一緒に更新する。削除済み（tournament=null）・他大会のバックアップには触れず、本部作業者・公開状態も変えない。「所有者を X から Y に付け替えました」と表示してポータルの大会一覧へ戻す。URLをTOURNAMENT_UNRELATED_URLSに分類するため、当日変更中でも付け替え可能。
-- 削除した大会はTournamentBackupのtournament=nullの行のみ。payloadをdeferしownerをselect_relatedして、-created_at・pk順に表示する。列は大会名・コード・所有者（詳細へ、空は「なし」）・ラベル・作成日時・object_count・既存tournament_backup_reviveへの「復活」リンク。qは所有者のユーザー名・大会名・大会コードのicontains検索で、解除リンクを出す。復活処理自体は変更しない。
+- 削除した大会はTournamentBackupのtournament=nullの行のみ。payloadをdeferしownerをselect_relatedして、-created_at・pk順に表示する。列は大会名・コード・所有者（詳細へ、空は「なし」）・ラベル・作成日時・object_count・既存tournament_backup_reviveへの「復活」リンク。qは所有者のユーザー名・大会名・大会コードのicontains検索で、解除リンクを出す。既存の復活確認画面を使う。元コードが使用済みの場合だけ新コード入力と未使用候補（X-2等、20文字以内）を表示し、新コードで復活できる。大会一覧・ファイル取り込み後も同じ確認画面を使う。詳細は [仕様書15章](spec/15_backup_snapshot.md)。
 - 状態はDB項目を追加せず、`core/views/admin_portal.py` の `ACCOUNT_STATUSES` と `account_status` で表す。今は `is_active` から「有効」「無効」を導く。申請中・仮登録・本登録の状態追加は将来検討する。
 - 一覧はユーザー名・状態・管理者か・所有大会数・最終ログイン（なければ「なし」）・作成日時。大会数はCountのannotateで集計し、N+1を避ける。`status=active|inactive` と `q`（ユーザー名の大文字小文字を区別しない部分一致）で絞り込み、解除リンクを出す。詳細・追加・大会一覧へのリンクを置く。
 - 追加はユーザー名とパスワード2回。空・重複（大文字小文字だけの違いを含む）・不一致・validate_passwordのエラーを日本語で表示。一般アカウント（is_staff=False、is_superuser=False、is_active=True）とUserAccountState(must_change_password=True)を同じatomicで作り、詳細へ移す。

@@ -161,6 +161,7 @@ sequenceDiagram
 - 対象がsuperuser・管理者自身、または開催日が今日の前後7日（両端含む）の大会を持つ場合は止め、赤で理由を出す。開催日未設定・当日の変更中は止めない。対象の大会・作業者数・保存済みバックアップ件数を表示し、ZIPダウンロードとアカウント名の完全一致を必須にする（パスワード不要）。ダウンロード時の対象ID・大会ID集合・保存済みバックアップID集合をセッションに記録し、POST時に条件と集合を再確認する。増減・記録なしは再ダウンロードを求める。
 - ZIPは現在の大会のその時点のバックアップと、所有者の削除済み大会の保存済みバックアップを格納する。`build_tournament_backup`でDB保存なしに組み立て、`backup_file_data`で通常ダウンロードと同じ取込可能なJSONへ変換する。削除は対象行をロックしたtransaction.atomicで、大会→対象所有者の保存済みバックアップ→アカウントの順。自動バックアップは取らず、例外時は全取消。他所有者のデータは残す。完了後はセッション記録を消して管理者ポータルへ戻す（キャンセルも同じ）（`core/views/account_delete.py`、`core/test_account_delete.py`）。詳細は[大会アクセス設計](../design_tournament_access.md)。
 - バックアップの取り込み・復元・削除済み大会の復活では、全外部キーの参照先をpayload内または明示した許可一覧（大会の所有者・スコアシートの様式、移動履歴の操作ユーザー）に限定し、保存前に検証する。所有者と様式は既存の扱いを維持し、移動履歴の `created_by` はシステム内に存在すれば保持、存在しなければ保存前に未設定にする。
+- 削除済み大会の復活は元コードが使用済みの場合だけ新コード入力を表示し、未使用候補を初期値にする。同じ大会への復元は現在のコードを保持する。入口・所有者確認は既存のまま。詳細は [15章](15_backup_snapshot.md)。
 - 公開URLのQR PDFは本部用のため所有者確認の対象。URL 名は `tournament_public_url_qr_pdf`、パスは `tournament/<code>/public-url-qr/`。
 - `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。

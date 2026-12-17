@@ -9,9 +9,12 @@ from django.utils import timezone
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
+from ..forms import TournamentReviveForm
 from ..models import Tournament, TournamentBackup
 from ..services.backups import (
     backup_model_counts,
+    backup_tournament_identity,
+    suggest_tournament_revive_code,
     backup_file_data,
     build_backup_count_rows,
     create_tournament_backup,
@@ -109,16 +112,36 @@ def tournament_backup_delete(request, code, backup_id):
 @require_http_methods(["GET", "POST"])
 def tournament_backup_revive(request, backup_id):
     backup = get_object_or_404(TournamentBackup, pk=backup_id, tournament__isnull=True)
-    if request.method == "POST":
+    code = backup.tournament_code
+    identity_error = ""
+    try:
+        _, code, _ = backup_tournament_identity(backup.payload)
+    except ValidationError as error:
+        identity_error = " ".join(error.messages)
+    code_conflict = not identity_error and Tournament.objects.filter(code=code).exists()
+    form = None
+    if code_conflict:
+        form = TournamentReviveForm(
+            request.POST if request.method == "POST" else None,
+            initial={"new_code": suggest_tournament_revive_code(code)} if request.method == "GET" else None,
+        )
+    if request.method == "POST" and (form is None or form.is_valid()):
         try:
-            result = revive_tournament_from_backup(backup, owner=request.user if request.user.is_authenticated else None)
+            result = revive_tournament_from_backup(
+                backup, owner=request.user if request.user.is_authenticated else None,
+                new_code=form.cleaned_data["new_code"] if form is not None else None,
+            )
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
-            return redirect("tournament_backup_revive", backup_id=backup.pk)
-        messages.success(request, f"大会を復活しました: {result['restored_objects']}件。")
-        for notice in result["notices"]:
-            messages.warning(request, notice)
-        return redirect("maintenance_menu", code=result["tournament"].code)
+            # 元コードが事前確認後に取得された場合も、この画面で再入力できる。
+            if not code_conflict and not identity_error and Tournament.objects.filter(code=code).exists():
+                code_conflict = True
+                form = TournamentReviveForm(initial={"new_code": suggest_tournament_revive_code(code)})
+        else:
+            messages.success(request, f"大会を復活しました: {result['restored_objects']}件。")
+            for notice in result["notices"]:
+                messages.warning(request, notice)
+            return redirect("maintenance_menu", code=result["tournament"].code)
     schema_error = ""
     version = current_schema_version()
     if backup.schema_version != version:
@@ -133,7 +156,8 @@ def tournament_backup_revive(request, backup_id):
         schema_error = "バックアップのデータが壊れています。"
     return render(request, "core/tournament_backup_revive_confirm.html", {
         "backup": backup, "count_rows": build_backup_count_rows(saved, {}),
-        "schema_error": schema_error,
+        "schema_error": schema_error or identity_error,
+        "backup_code": code, "code_conflict": code_conflict, "form": form,
     })
 
 

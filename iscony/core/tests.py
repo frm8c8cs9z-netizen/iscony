@@ -35889,13 +35889,15 @@ class TournamentBackupTests(TestCase):
                     self.assertEqual(self.client.post(url).status_code, 404)
         self.assertTrue(self.backup_model.objects.filter(pk=backup.pk).exists())
 
-    def test_restoring_original_tournament_code_redirects_to_restored_code(self):
+    def test_restore_keeps_current_tournament_code_and_redirects_to_it(self):
         backup = self.create_backup()
         Tournament.objects.filter(pk=self.tournament.pk).update(code="RENAMEDBACKUP")
         response = self.client.post(reverse(
             "tournament_backup_restore", args=["RENAMEDBACKUP", backup.pk],
         ))
-        self.assertRedirects(response, reverse("tournament_backup_list", args=["BACKUP"]))
+        self.assertRedirects(response, reverse("tournament_backup_list", args=["RENAMEDBACKUP"]))
+        self.tournament.refresh_from_db()
+        self.assertEqual(self.tournament.code, "RENAMEDBACKUP")
 
     def test_missing_template_notice_is_displayed_after_restore(self):
         template = ScoreSheetTemplate.objects.create(name="削除される採点票")
@@ -36206,7 +36208,7 @@ class TournamentBackupStageTwoTests(TestCase):
         backup.schema_version = "old"
         backup.save(update_fields=["schema_version"])
         self.assertNotContains(self.client.get(url), '<button type="submit">')
-        self.assertRedirects(self.client.post(url), url)
+        self.assertContains(self.client.post(url), "データ構造のバージョンが異なる")
         backup.schema_version = version
         backup.save(update_fields=["schema_version"])
         Tournament.objects.create(code=self.tournament.code, name="同コード")

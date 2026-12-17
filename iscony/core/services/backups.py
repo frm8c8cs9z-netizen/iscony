@@ -9,7 +9,7 @@ from django.contrib.admin.utils import NestedObjects
 from django.core import serializers
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import connections, router, transaction
+from django.db import IntegrityError, connections, router, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
@@ -307,6 +307,7 @@ def restore_tournament_backup(backup):
             for item in objects:
                 if isinstance(item.object, Tournament):
                     item.object.owner_id = tournament.owner_id
+                    item.object.code = tournament.code
             current = collect_tournament_objects(tournament)
             current_keys = {(obj._meta.label_lower, obj.pk) for obj in current}
             # 別大会などに使われているIDを上書きしない。
@@ -484,7 +485,17 @@ def _validate_payload_models(payload):
         raise ValidationError("大会のデータ以外が含まれているため読み込めません。")
 
 
-def revive_tournament_from_backup(backup, *, owner=None):
+def suggest_tournament_revive_code(code):
+    """接尾辞を含め20文字以内の未使用コードを、最大998候補から探す。"""
+    for number in range(2, 1000):
+        suffix = f"-{number}"
+        candidate = code[:20 - len(suffix)] + suffix
+        if not Tournament.objects.filter(code=candidate).exists():
+            return candidate
+    return ""
+
+
+def revive_tournament_from_backup(backup, *, owner=None, new_code=None):
     using = router.db_for_write(Tournament)
     try:
         with transaction.atomic(using=using):
@@ -493,10 +504,15 @@ def revive_tournament_from_backup(backup, *, owner=None):
             _validate_schema_version(backup.schema_version)
             _validate_payload_models(backup.payload)
             pk, code, name = backup_tournament_identity(backup.payload)
+            if new_code is not None:
+                code = new_code.strip().upper()
+                if not code or len(code) > 20:
+                    raise ValidationError("新しい大会コードは1文字以上20文字以内で入力してください。")
             objects, keys = _deserialize_backup(backup, using, tournament_pk=pk)
             for item in objects:
                 if isinstance(item.object, Tournament):
                     item.object.owner_id = backup.owner_id or (owner.pk if owner else None)
+                    item.object.code = code
             if Tournament.objects.using(using).filter(code=code).exists():
                 raise ValidationError(f"同じ大会コード({code})の大会が既にあります。")
             by_model = defaultdict(list)
@@ -532,6 +548,13 @@ def revive_tournament_from_backup(backup, *, owner=None):
             }
     except ValidationError:
         raise
+    except IntegrityError as error:
+        # atomicを抜けてから調べ、同時取得による一意制約違反も画面へ返す。
+        if Tournament.objects.using(using).filter(code=code).exists():
+            raise ValidationError(f"同じ大会コード({code})の大会が既にあります。") from error
+        raise ValidationError(
+            f"復元中にエラーが発生したため、何も変更していません: {error}"
+        ) from error
     except Exception as error:
         raise ValidationError(
             f"復元中にエラーが発生したため、何も変更していません: {error}"

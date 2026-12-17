@@ -2,7 +2,7 @@
 {% block title %}削除した大会の復活確認{% endblock %}
 {% block content %}
 <h2>{{ backup.tournament_name }} の復活確認</h2>
-<p>大会コード: {{ backup.tournament_code }}</p>
+<p>大会コード: {{ backup_code }}</p>
 <p>ラベル: {{ backup.label }}</p>
 <p>作成日時: {{ backup.created_at|date:"Y-m-d H:i" }}</p>
 <table>
@@ -17,6 +17,10 @@
 {% else %}
 <form method="post">
     {% csrf_token %}
+    {% if code_conflict %}
+    <p role="alert">この大会コード({{ backup_code }})は別の大会で使われています。新しい大会コードを入れて復活してください。</p>
+    {{ form.as_p }}
+    {% endif %}
     <button type="submit">大会を復活</button>
 </form>
 {% endif %}
