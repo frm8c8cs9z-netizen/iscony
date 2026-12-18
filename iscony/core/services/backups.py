@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 from datetime import date, datetime, time
 import json
+import re
 
 from django.apps import apps
 from django.contrib.admin.utils import NestedObjects
@@ -487,10 +488,18 @@ def _validate_payload_models(payload):
 
 
 def suggest_tournament_revive_code(code):
-    """接尾辞を含め20文字以内の未使用コードを、最大998候補から探す。"""
+    """元コードを整え、必要なら接尾辞を付けて20文字以内の未使用候補を探す。"""
+    base = re.sub(r"[^A-Z0-9_-]", "", code.upper())[:20]
+    if not base:
+        return ""
+    try:
+        validate_tournament_code(code)
+    except ValidationError:
+        if not Tournament.objects.filter(code=base).exists():
+            return base
     for number in range(2, 1000):
         suffix = f"-{number}"
-        candidate = code[:20 - len(suffix)] + suffix
+        candidate = base[:20 - len(suffix)] + suffix
         if not Tournament.objects.filter(code=candidate).exists():
             return candidate
     return ""
@@ -510,6 +519,14 @@ def revive_tournament_from_backup(backup, *, owner=None, new_code=None):
                 if not code or len(code) > 20:
                     raise ValidationError("新しい大会コードは1文字以上20文字以内で入力してください。")
                 validate_tournament_code(code)
+            else:
+                try:
+                    validate_tournament_code(code)
+                except ValidationError as error:
+                    raise ValidationError(
+                        f"元の大会コード({code})には使えない文字が含まれているため、"
+                        "新しい大会コードを指定してください。"
+                    ) from error
             objects, keys = _deserialize_backup(backup, using, tournament_pk=pk)
             for item in objects:
                 if isinstance(item.object, Tournament):

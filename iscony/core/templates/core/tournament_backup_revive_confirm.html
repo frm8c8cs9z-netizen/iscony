@@ -17,8 +17,12 @@
 {% else %}
 <form method="post">
     {% csrf_token %}
-    {% if code_conflict %}
+    {% if code_invalid %}
+    <p role="alert">この大会コード({{ backup_code }})には使えない文字が含まれています。新しい大会コードを入れて復活してください。</p>
+    {% elif code_conflict %}
     <p role="alert">この大会コード({{ backup_code }})は別の大会で使われています。新しい大会コードを入れて復活してください。</p>
+    {% endif %}
+    {% if form %}
     {{ form.as_p }}
     {% endif %}
     <button type="submit">大会を復活</button>

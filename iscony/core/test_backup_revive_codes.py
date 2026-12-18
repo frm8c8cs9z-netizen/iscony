@@ -16,6 +16,15 @@ from .services import backups
 
 
 class ReviveCodeSuggestionTests(TestCase):
+    def test_invalid_code_uses_sanitized_base(self):
+        for code in ("a/b", "A.B", "ab"):
+            with self.subTest(code=code):
+                self.assertEqual(backups.suggest_tournament_revive_code(code), "AB")
+        self.assertEqual(backups.suggest_tournament_revive_code("日本"), "")
+        self.assertEqual(backups.suggest_tournament_revive_code("a" * 21), "A" * 20)
+        Tournament.objects.create(code="AB", name="使用済み")
+        self.assertEqual(backups.suggest_tournament_revive_code("a/b"), "AB-2")
+
     def test_first_unused_suffix(self):
         self.assertEqual(backups.suggest_tournament_revive_code("X"), "X-2")
         Tournament.objects.create(code="X-2", name="使用済み")
@@ -54,6 +63,63 @@ class TournamentReviveCodeTests(TestCase):
 
     def occupy_original_code(self):
         return Tournament.objects.create(code="ORIGINAL", name="別大会", owner=self.owner)
+
+    def set_backup_code(self, code):
+        for item in self.backup.payload:
+            if item["model"] == "core.tournament":
+                item["fields"]["code"] = code
+        self.backup.save(update_fields=["payload"])
+
+    def assert_nothing_revived(self):
+        self.assertFalse(Tournament.objects.filter(pk=self.pk).exists())
+        self.assertFalse(Category.objects.filter(pk=self.category.pk).exists())
+        self.assertEqual(TournamentBackup.objects.filter(tournament__isnull=True).count(), 2)
+
+    def test_invalid_original_code_requires_new_code(self):
+        self.delete_tournament()
+        for code, suggestion in (("a/b", "AB"), ("A.B", "AB"), ("日本", "")):
+            with self.subTest(code=code):
+                self.set_backup_code(code)
+                response = self.client.get(self.url)
+                self.assertContains(response, f"この大会コード({code})には使えない文字が含まれています。")
+                self.assertContains(response, 'name="new_code"')
+                self.assertEqual(response.context["form"]["new_code"].value(), suggestion)
+                for posted in ({}, {"new_code": ""}, {"new_code": "A.B"}):
+                    response = self.client.post(self.url, posted)
+                    self.assertContains(response, "新しい大会コードを入力してください。" if not posted.get("new_code")
+                                        else "大会コードには英数字と _ - だけが使えます。")
+                    self.assert_nothing_revived()
+                with self.assertRaisesMessage(ValidationError, f"元の大会コード({code})には使えない文字"):
+                    backups.revive_tournament_from_backup(self.backup)
+                self.assert_nothing_revived()
+        self.set_backup_code("a/b")
+        self.assertRedirects(self.client.post(self.url, {"new_code": "REVIVED"}),
+                             reverse("maintenance_menu", args=["REVIVED"]))
+        self.assertEqual(Tournament.objects.get(pk=self.pk).code, "REVIVED")
+        self.assertTrue(Category.objects.filter(pk=self.category.pk).exists())
+
+    def test_invalid_original_code_message_takes_priority_over_conflict(self):
+        self.delete_tournament()
+        self.set_backup_code("A.B")
+        Tournament.objects.create(code="A.B", name="使用済み")
+        response = self.client.get(self.url)
+        self.assertTrue(response.context["code_conflict"])
+        self.assertContains(response, "この大会コード(A.B)には使えない文字が含まれています。")
+        self.assertNotContains(response, "は別の大会で使われています。")
+
+    def test_invalid_code_service_error_keeps_bound_form(self):
+        self.delete_tournament()
+        self.set_backup_code("A.B")
+
+        def conflict(*args, **kwargs):
+            Tournament.objects.create(code="A.B", name="使用済み")
+            raise ValidationError("復活できません。")
+
+        with patch("core.views.backup.revive_tournament_from_backup", side_effect=conflict):
+            response = self.client.post(self.url, {"new_code": "NEW"})
+        self.assertContains(response, "復活できません。")
+        self.assertEqual(response.context["form"]["new_code"].value(), "NEW")
+        self.assert_nothing_revived()
 
     def test_without_conflict_has_no_input_and_ignores_posted_code(self):
         self.delete_tournament()

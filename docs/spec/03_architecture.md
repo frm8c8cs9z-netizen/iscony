@@ -161,7 +161,7 @@ sequenceDiagram
 - 対象がsuperuser・管理者自身、または開催日が今日の前後7日（両端含む）の大会を持つ場合は止め、赤で理由を出す。開催日未設定・当日の変更中は止めない。対象の大会・作業者数・保存済みバックアップ件数を表示し、ZIPダウンロードとアカウント名の完全一致を必須にする（パスワード不要）。ダウンロード時の対象ID・大会ID集合・保存済みバックアップID集合をセッションに記録し、POST時に条件と集合を再確認する。増減・記録なしは再ダウンロードを求める。
 - ZIPは現在の大会のその時点のバックアップと、所有者の削除済み大会の保存済みバックアップを格納する。`build_tournament_backup`でDB保存なしに組み立て、`backup_file_data`で通常ダウンロードと同じ取込可能なJSONへ変換する。削除は対象行をロックしたtransaction.atomicで、大会→対象所有者の保存済みバックアップ→アカウントの順。自動バックアップは取らず、例外時は全取消。他所有者のデータは残す。完了後はセッション記録を消して管理者ポータルへ戻す（キャンセルも同じ）（`core/views/account_delete.py`、`core/test_account_delete.py`）。詳細は[大会アクセス設計](../design_tournament_access.md)。
 - バックアップの取り込み・復元・削除済み大会の復活では、全外部キーの参照先をpayload内または明示した許可一覧（大会の所有者・スコアシートの様式、移動履歴の操作ユーザー）に限定し、保存前に検証する。所有者と様式は既存の扱いを維持し、移動履歴の `created_by` はシステム内に存在すれば保持、存在しなければ保存前に未設定にする。
-- 削除済み大会の復活は元コードが使用済みの場合だけ新コード入力を表示し、未使用候補を初期値にする。同じ大会への復元は現在のコードを保持する。入口・所有者確認は既存のまま。詳細は [15章](15_backup_snapshot.md)。
+- 削除済み大会の復活は元コードが使用済み、または英大文字・数字・_・- の1〜20文字の決まりに合わない場合に新コード入力を表示し、未使用候補を初期値にする。同じ大会への復元は現在のコードを保持する。入口・所有者確認は既存のまま。詳細は [15章](15_backup_snapshot.md)。
 - 公開URLのQR PDFは本部用のため所有者確認の対象。URL 名は `tournament_public_url_qr_pdf`、パスは `tournament/<code>/public-url-qr/`。
 - `ISCONY_TOURNAMENT_ACCESS_CHECK` の既定は local_settings 適用後の `ISCONY_LOGIN_REQUIRED`。既存の匿名テストでは無効、新しい認可テストは override_settings で両方を有効にする。
 - 【実装済】`IsconyLoginRequiredMiddleware` は Django の `LoginRequiredMiddleware` を継承しています（`core/middleware.py:17`）。
@@ -188,7 +188,7 @@ sequenceDiagram
 - `core/form_defs/setup.py` の `TournamentCreateForm(owner=...)` は大会名（必須・100文字以内・strip）、大会コード（必須・strip().upper()・変換前後とも20文字以内）、開催日（任意）を日本語のエラーで検証する。大会名は同じ所有者だけ、大会コードは他所有者を含む全体で重複確認する。
 - `core/views/dashboard.py` の `tournament_create` はatomic内でowner=request.user・is_public=Falseを指定し、他の項目はモデル既定値で保存する。同時作成でコードのIntegrityErrorが起きたらatomicを抜けてコード重複を確認し、フォームエラーへ戻す。他のIntegrityErrorは隠さない。成功時は「大会を作りました」を表示しmaintenance_menuへ進む。既存のパレット作成シグナルと、初回利用時のパレット補完・ScheduleBlock.get_defaultをそのまま使う。モデル変更なし。
 - `TournamentCloneForm(owner=...)` と `clone_tournament_without_results(owner=...)` は複製先所有者（操作した人）の中だけで大会名を検証する。owner=Noneなら従来どおり全体で検証する。`clone_tournament_view` のunique_initial_nameも操作した人の中で番号を探し、unique_initial_codeは全体で探す。複製する構造・結果リセットの範囲は従来どおり。
-- 大会コードは英大文字・数字・_・- の1〜20文字に限る（作成・複製・復活の新コード）。入力は前後の空白を除いて大文字化してから検証する。 `core/helpers/tournament_codes.py` の共通RegexValidatorを作成・複製・復活フォーム、および複製・復活（new_code指定時）のサービスで使う。文字種違反は「大会コードには英数字と _ - だけが使えます。」で拒否する。モデルのvalidators・マイグレーションは追加しない。
+- 大会コードは英大文字・数字・_・- の1〜20文字に限る（作成・複製・復活の新コード）。入力は前後の空白を除いて大文字化してから検証する。 `core/helpers/tournament_codes.py` の共通RegexValidatorを作成・複製・復活フォーム、および複製・復活のサービスで使う。復活はnew_code未指定時の元コードも検証し、決まりに合わなければ保存せず新コード指定を求める。文字種違反は「大会コードには英数字と _ - だけが使えます。」で拒否する。モデルのvalidators・マイグレーションは追加しない。
 - テストは `core/test_tournament_create.py` と `core/test_tournament_codes.py`。新規作成、エラー、検証直後のコード競合、権限、一覧ボタン、初回利用、URL非衝突、複製先所有者による名前・初期候補を検証する。
 
 ### 公開画面のキャッシュ

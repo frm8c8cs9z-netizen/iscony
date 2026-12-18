@@ -10,6 +10,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from ..forms import TournamentReviveForm
+from ..helpers.tournament_codes import validate_tournament_code
 from ..models import Tournament, TournamentBackup
 from ..services.backups import (
     backup_model_counts,
@@ -119,8 +120,14 @@ def tournament_backup_revive(request, backup_id):
     except ValidationError as error:
         identity_error = " ".join(error.messages)
     code_conflict = not identity_error and Tournament.objects.filter(code=code).exists()
+    code_invalid = False
+    if not identity_error:
+        try:
+            validate_tournament_code(code)
+        except ValidationError:
+            code_invalid = True
     form = None
-    if code_conflict:
+    if code_conflict or code_invalid:
         form = TournamentReviveForm(
             request.POST if request.method == "POST" else None,
             initial={"new_code": suggest_tournament_revive_code(code)} if request.method == "GET" else None,
@@ -134,7 +141,7 @@ def tournament_backup_revive(request, backup_id):
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             # 元コードが事前確認後に取得された場合も、この画面で再入力できる。
-            if not code_conflict and not identity_error and Tournament.objects.filter(code=code).exists():
+            if form is None and not identity_error and Tournament.objects.filter(code=code).exists():
                 code_conflict = True
                 form = TournamentReviveForm(initial={"new_code": suggest_tournament_revive_code(code)})
         else:
@@ -157,7 +164,8 @@ def tournament_backup_revive(request, backup_id):
     return render(request, "core/tournament_backup_revive_confirm.html", {
         "backup": backup, "count_rows": build_backup_count_rows(saved, {}),
         "schema_error": schema_error or identity_error,
-        "backup_code": code, "code_conflict": code_conflict, "form": form,
+        "backup_code": code, "code_conflict": code_conflict,
+        "code_invalid": code_invalid, "form": form,
     })
 
 
