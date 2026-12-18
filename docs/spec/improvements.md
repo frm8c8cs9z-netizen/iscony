@@ -358,7 +358,8 @@
 
 - 分類: 設計
 - 関係する章: 05_league.md「5.2 グループの生成」、06_tournament.md（未作成）
-- 現状: Stage の追加と、組み合わせ確定の前の Stage 編集では、個人戦のゲーム数（`match_games`）の範囲を確かめない（`StageSlotSetupForm.match_games`、`iscony/core/form_defs/setup.py:220-223`。確かめるのは星取方式の奇数だけ、`:276-287`）。0 は空欄と同じ扱いで基本ゲーム数になり、負の数・偶数・大きな数はそのまま試合に入る。一方、組み合わせ確定の後の Stage 編集（`iscony/core/views/stage.py:1372-1378`）と、大会の基本ゲーム数（`TournamentSettingsForm.clean_default_match_games`）は「3〜9の奇数」を確かめる。
+- 現状: Stage の追加と、組み合わせ確定の前の Stage 編集では、個人戦のゲーム数（`match_games`）の範囲を確かめない（`StageSlotSetupForm.match_games`、`iscony/core/form_defs/setup.py:232-235`。確かめるのは星取方式の奇数だけ、`:288-300`）。0 は空欄と同じ扱いで基本ゲーム数になり、負の数・偶数・大きな数はそのまま試合に入る。一方、組み合わせ確定の後の Stage 編集（`iscony/core/views/stage.py:1372-1378`）と、大会の基本ゲーム数（`TournamentSettingsForm.clean_default_match_games`）は「3〜9の奇数」を確かめる。
+  - トーナメントの試合ごとの編集画面（`TournamentMatchEditForm.clean_match_games`、`iscony/core/form_defs/tournament.py:180-207`）は、2026-12-18 から、値を変えるときだけ、個人戦は「3〜9の奇数」、団体戦は「1以上の奇数」を確かめる。スコア・勝者・リタイアの結果が入った試合では、ゲーム数を変えられない（値を変えなければ表示名などは直せる）。進行表CSVの「ゲーム数」も、2026-12-18 から、値があり今の値と違うときは同じ範囲・奇数の決まりを確かめる（リーグ・トーナメントの両方。`import_schedule`、`iscony/core/views/csv.py:2676-2689`）。空欄は今の値を残し、今の値と同じなら範囲・奇数は確かめない（古い値6なども再取込できる）。正の整数の確認は従来どおり行う。エラーが1行でもあれば全件取り込まない。結果が入った範囲は従来どおり取り込み全体が止まる。
 - 問題・影響: 先取ゲーム数（`(match_games + 1) // 2`）が0以下になると、どのスコアも検証を通らず、試合を入力できない。同じ値の確認が経路ごとに違う。
 - 改善案: 再構築では、ゲーム数（と団体戦の対戦数）の範囲を1か所で決め、Stage の作成・編集・大会の設定・CSV のどれでも同じ確認をする。
 

@@ -184,7 +184,7 @@ flowchart TD
 
 番号の使い分けについて:
 
-- 【実装済】entry_code はカテゴリ内で一意（上の表）。進行表CSVの審判の列（`umpire_entry_code`、見出し「審判番号」）は entry_code で参加者を探す（`iscony/core/csv_headers.py:76`, `iscony/core/views/csv.py:2676-2693`）。
+- 【実装済】entry_code はカテゴリ内で一意（上の表）。進行表CSVの審判の列（`umpire_entry_code`、見出し「審判番号」）は entry_code で参加者を探す（`iscony/core/csv_headers.py:76`, `iscony/core/views/csv.py:2690-2707`）。
 - 【推測】entry_code は「現場で呼ぶ抽選番号」、slot_label は「Stage 内の位置で、人が呼ぶ番号には使わない」という使い分けは、コードで強制しているものではなく、運用と CSV の決まりとして決めたもの。根拠: `docs/design_numbering.md` に「方針決定(2026-11-15)。コードの変更はまだない」とある。コード上、entry_code は自由な文字列。slot_label は保存されている項目ではなく、枠コード（`pair_code`）を返し、空なら表示順（`display_order`）を返す読み取り専用のプロパティ（`iscony/core/models.py:1202-1206`, `:2388-2392`）。
 
 ### 呼び名の揺れ

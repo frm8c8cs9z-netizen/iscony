@@ -175,6 +175,36 @@ class TournamentMatchEditForm(forms.ModelForm):
         self.fields["winner"].queryset = self._winner_queryset(
             entries=entries
         )
+        self.match_category = match_category
+
+    def clean_match_games(self):
+        match_games = self.cleaned_data.get("match_games")
+        if match_games is None:
+            return match_games
+        # 値を変えないときは確かめない(古いデータの値でも表示名などを直せるように)。
+        if self.instance.pk and match_games == self.instance.match_games:
+            return match_games
+        # ModelFormは clean の後で instance に書き込むので、ここでは保存済みの値を見られる。
+        match = self.instance
+        has_result = match.pk and (
+            match.pair1_games is not None
+            or match.pair2_games is not None
+            or match.winner_id is not None
+            or match.result_type == TournamentMatch.RESULT_RETIREMENT
+        )
+        if has_result:
+            raise forms.ValidationError("結果が入力済みのためゲーム数を変更できません。")
+        if (
+            self.match_category is not None
+            and self.match_category.scoring_mode == Category.SCORING_MODE_STAR
+        ):
+            if match_games < 1 or match_games % 2 == 0:
+                raise forms.ValidationError(
+                    "対戦数は奇数で入力してください(過半数で勝敗が決まるため)。"
+                )
+        elif match_games < 3 or match_games > 9 or match_games % 2 == 0:
+            raise forms.ValidationError("ゲーム数は3〜9の奇数で入力してください。")
+        return match_games
 
     def _winner_queryset(self, *, entries=None):
         pair_ids = [

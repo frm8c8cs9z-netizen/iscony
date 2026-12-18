@@ -2673,6 +2673,20 @@ def import_schedule(request, tournament_code):
                     )
                     target_brackets.add(bracket.id)
 
+                # 空欄と現在値は残し、値を変えるときだけ競技方式の決まりを確かめる。
+                if match_games_value and match_games != match.match_games:
+                    if category.scoring_mode == Category.SCORING_MODE_STAR:
+                        if match_games < 1 or match_games % 2 == 0:
+                            errors.append(
+                                f"{row_number}行目: 対戦数は奇数で入力してください(過半数で勝敗が決まるため)。"
+                            )
+                            continue
+                    elif match_games < 3 or match_games > 9 or match_games % 2 == 0:
+                        errors.append(
+                            f"{row_number}行目: ゲーム数は3〜9の奇数で入力してください。"
+                        )
+                        continue
+
                 umpire_entry_code = _cell(row, "umpire_entry_code")
                 umpire = None
                 if umpire_entry_code:
