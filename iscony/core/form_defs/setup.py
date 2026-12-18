@@ -80,6 +80,17 @@ class CategoryForm(forms.ModelForm):
             "color",
         ]
 
+        labels = {
+            "name": "カテゴリ名",
+            "display_order": "表示順",
+            "scoring_mode": "スコアの付け方",
+            "star_entry_mode": "団体戦の入力方法",
+        }
+
+        help_texts = {
+            "star_entry_mode": "団体戦(星取)のときだけ使います。",
+        }
+
     def clean_scoring_mode(self):
         return (
             self.cleaned_data.get("scoring_mode")
