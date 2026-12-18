@@ -60,6 +60,7 @@ from ..forms import (
     ParticipantForm,
     ReceptionMatchSearchForm,
     ScheduleBlockSettingsForm,
+    TournamentBasicInfoForm,
     TournamentCloneForm,
     TournamentCreateForm,
     TournamentSettingsForm,
@@ -1561,6 +1562,29 @@ def reception_match_search(request, code):
     )
 
 
+def tournament_basic_info(request, code):
+    """所有者が大会名と開催日を変更する。アクセス制御はミドルウェアで行う。"""
+    tournament = get_object_or_404(Tournament, code=code)
+    data = request.POST if request.method == "POST" else request.GET
+    return_to = "list" if data.get("return_to") == "list" else "settings"
+    return_url = (reverse("tournament_list") if return_to == "list" else
+                  reverse("tournament_settings", kwargs={"code": tournament.code}))
+    form = TournamentBasicInfoForm(
+        request.POST if request.method == "POST" else None, tournament=tournament,
+    )
+    if request.method == "POST" and form.is_valid():
+        tournament.name = form.cleaned_data["name"]
+        tournament.start_date = form.cleaned_data["start_date"]
+        tournament.save(update_fields=["name", "start_date"])
+        cache.clear()
+        messages.success(request, "大会名と開催日を変更しました。")
+        return redirect(return_url)
+    return render(request, "core/tournament_basic_info.html", {
+        "tournament": tournament, "form": form,
+        "return_to": return_to, "return_url": return_url,
+    })
+
+
 def tournament_settings(request, code):
     """大会全体のデフォルト設定を編集する。"""
 
@@ -1640,6 +1664,7 @@ def tournament_settings(request, code):
                 {
                     "tournament": tournament,
                     "form": form,
+                    "basic_info_form": TournamentBasicInfoForm(tournament=tournament),
                     "public_url": public_url,
                     "schedule_block_forms": list(zip(blocks, block_forms)),
                     "missing_abbreviations": missing_abbreviations,
@@ -1739,6 +1764,7 @@ def tournament_settings(request, code):
         {
             "tournament": tournament,
             "form": form,
+            "basic_info_form": TournamentBasicInfoForm(tournament=tournament),
             "public_url": public_url,
             "schedule_block_forms": schedule_block_forms,
             "missing_abbreviations": missing_abbreviations,

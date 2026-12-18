@@ -92,6 +92,12 @@ urlpatterns = [
     ),
 
     path(
+        "tournament/<str:code>/basic-info/",
+        dashboard.tournament_basic_info,
+        name="tournament_basic_info",
+    ),
+
+    path(
         "tournament/<str:code>/settings/",
         dashboard.tournament_settings,
         name="tournament_settings",

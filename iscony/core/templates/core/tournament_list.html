@@ -30,6 +30,12 @@
                 <span>非公開</span>
             {% endif %}
 
+            {% if request.user.is_authenticated and not request.hq_worker %}
+                {% if request.user.is_superuser or tournament.owner_id == request.user.pk %}
+                    <a href="{% url 'tournament_basic_info' tournament.code %}?return_to=list">名前・開催日を変更</a>
+                {% endif %}
+            {% endif %}
+
         </li>
 
     {% empty %}

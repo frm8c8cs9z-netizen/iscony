@@ -42,7 +42,7 @@ MENU_URLS = {
 
 # Explicit, not the complement of MENU_URLS: newly added routes must fail tests.
 OWNER_ONLY_URLS = frozenset({
-    "tournament_list", "day_change_session_detail", "day_change_session_start",
+    "tournament_basic_info", "tournament_list", "day_change_session_detail", "day_change_session_start",
     "day_change_session_finish", "day_change_session_rollback", "palette_update", "save_hq_comment",
     "stage_start_round_preview", "delete_tournament", "tournament_backup_revive", "tournament_settings",
     "clone_tournament", "category_stage_management", "add_stage", "set_stage_draw_confirmation",

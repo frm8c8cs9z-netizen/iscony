@@ -191,6 +191,16 @@ sequenceDiagram
 - 大会コードは英大文字・数字・_・- の1〜20文字に限る（作成・複製・復活の新コード）。入力は前後の空白を除いて大文字化してから検証する。 `core/helpers/tournament_codes.py` の共通RegexValidatorを作成・複製・復活フォーム、および複製・復活のサービスで使う。復活はnew_code未指定時の元コードも検証し、決まりに合わなければ保存せず新コード指定を求める。文字種違反は「大会コードには英数字と _ - だけが使えます。」で拒否する。モデルのvalidators・マイグレーションは追加しない。
 - テストは `core/test_tournament_create.py` と `core/test_tournament_codes.py`。新規作成、エラー、検証直後のコード競合、権限、一覧ボタン、初回利用、URL非衝突、複製先所有者による名前・初期候補を検証する。
 
+### 大会名・開催日の変更（2026-12-18）
+
+- 画面・URL: `tournament/<str:code>/basic-info/`（`tournament_basic_info`、GET/POST、`core/urls.py:94`）。見出しは「大会名・開催日の変更」。大会コードは「変更できません」と表示し、入力欄を置かない。
+- 大会設定（`core/views/dashboard.py:1588` の `tournament_settings`）の先頭に「大会の基本情報」を置く。既存設定とは独立したフォーム・保存ボタンで専用URLへPOSTする。フォームのIDは `id_basic_*` として既存欄と分け、進行枠設定の入力エラー時にも初期値を渡す。大会一覧の対象範囲は変えず、ログイン中の所有者・superuserにだけ「名前・開催日を変更」を表示する。本部作業者・未ログインには出さない。
+- アクセス権: 既存の `TournamentAccessMiddleware` で所有者・superuserに限定し、他所有者は404。本部作業者は `OWNER_ONLY_URLS`（`core/hq_worker_access.py:44`）に分類して403。`DAY_CHANGE_ALLOWED_URLS` には追加せず、当日の変更中は大会設定と同じくGETでの表示を許可し、POSTを423で止める。
+- 検証: `TournamentBasicInfoForm`（`core/form_defs/setup.py:731`）。大会名は前後空白を除いて1〜100文字。空白だけは「大会名を入力してください。」、100文字超は「大会名は100文字以内で入力してください。」。編集対象の `tournament.owner` の他大会との同名は「この大会名は既に使われています。」。superuserも対象大会の所有者基準で検証し、自分自身は除外する。owner=Noneなら全大会を対象に確認する。作成・複製の挙動は変えない。開催日は任意で空に戻せ、widget・日付エラーは `TournamentCreateForm.start_date` と同じ。
+- 保存: `tournament_basic_info`（`core/views/dashboard.py:1565`）でname/start_dateだけを `update_fields` 指定で保存し、`cache.clear()` を実行する。code/public_tokenや他設定は変更しない。モデル変更・マイグレーションなし。
+- 戻り先: GET/POSTの `return_to` は `settings`（大会設定）/`list`（大会一覧）の2択。不正値・未指定は大会設定。保存時はPOSTの値のみで決め、「大会名と開催日を変更しました。」を表示して戻る。エラー時は専用画面に入力値・エラー・正規化した戻り先を引き継ぐ。戻るリンクも同じ行き先。
+- テスト: `core/test_tournament_basic_info.py`。権限・当日変更停止、所有者基準の重複確認、開催日クリア、他項目の不変、キャッシュ破棄、戻り先の制限、設定・一覧の導線を検証する。
+
 ### 公開画面のキャッシュ
 
 - 【実装済】次の4つの公開画面だけ、`public_view_cache` で短い時間キャッシュします（`core/helpers/cache.py:20-36`）。

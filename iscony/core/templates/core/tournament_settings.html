@@ -180,6 +180,17 @@
 </style>
 
 <h2>{{ tournament.name }} 大会設定</h2>
+
+<section class="settings-section">
+    <h3>大会の基本情報</h3>
+    <p>大会コード: {{ tournament.code }}（変更できません）</p>
+    <form method="post" action="{% url 'tournament_basic_info' tournament.code %}">
+        {% csrf_token %}
+        <input type="hidden" name="return_to" value="settings">
+        {{ basic_info_form.as_p }}
+        <button type="submit">大会名と開催日を保存</button>
+    </form>
+</section>
 <p><a href="{% url 'hq_worker_list' tournament.code %}">本部作業者の管理</a></p>
 
 <details class="settings-section">

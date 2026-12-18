@@ -728,6 +728,41 @@ class TournamentCreateForm(forms.Form):
         return code
 
 
+class TournamentBasicInfoForm(forms.Form):
+    """大会コードを変えずに、大会名と開催日だけを編集する。"""
+
+    name = forms.CharField(
+        max_length=100, label="大会名",
+        error_messages={
+            "required": "大会名を入力してください。",
+            "max_length": "大会名は100文字以内で入力してください。",
+        },
+    )
+    start_date = forms.DateField(
+        required=False, label="開催日",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        error_messages={"invalid": "開催日を正しい日付で入力してください。"},
+    )
+
+    def __init__(self, *args, tournament, **kwargs):
+        self.tournament = tournament
+        kwargs.setdefault("initial", {
+            "name": tournament.name,
+            "start_date": tournament.start_date,
+        })
+        kwargs.setdefault("auto_id", "id_basic_%s")
+        super().__init__(*args, **kwargs)
+
+    def clean_name(self):
+        name = self.cleaned_data["name"].strip()
+        tournaments = Tournament.objects.filter(name=name).exclude(pk=self.tournament.pk)
+        if self.tournament.owner_id is not None:
+            tournaments = tournaments.filter(owner=self.tournament.owner)
+        if tournaments.exists():
+            raise forms.ValidationError("この大会名は既に使われています。")
+        return name
+
+
 class TournamentCloneForm(forms.Form):
 
     name = forms.CharField(
