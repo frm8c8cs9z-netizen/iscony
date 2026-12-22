@@ -1,8 +1,9 @@
 {% load core_extras %}
 {% with schedule=cell.schedule match=cell.schedule.match %}
-<td class="{% if cell.left %}map-border-left {% endif %}{% if cell.top %}map-border-top {% endif %}{% if schedule.is_ghost %}map-ghost{% elif schedule.map_label %}map-match{% if schedule.finished %} map-finished{% endif %}{% endif %}"
+<td class="{% if picker_map %}picker-cell {% if cell.picker %}picker-{{ cell.picker.mode }}{% else %}picker-disabled{% endif %} {% endif %}{% if cell.left %}map-border-left {% endif %}{% if cell.top %}map-border-top {% endif %}{% if schedule.is_ghost %}map-ghost{% elif schedule.map_label %}map-match{% if schedule.finished %} map-finished{% endif %}{% endif %}"
 {% if schedule.map_label %}style="--category-color:{{ schedule.map_color }}"{% endif %}
-{% if interactive_map %}
+{% if picker_map %} data-picker-block="{{ cell.target.schedule_block_id }}" data-picker-court="{{ cell.target.court_id }}" data-picker-order="{{ cell.target.order }}"
+{% elif interactive_map %}
  data-map-cell="true" data-court-name="{{ cell.court.name }}"
  {% if schedule.pk %}id="map-schedule-{{ schedule.pk }}"{% endif %}
  {% if schedule %}{% include 'core/_schedule_cell_attributes.html' with row=schedule %}{% else %}{% include 'core/_schedule_cell_attributes.html' with schedule=cell.target row=cell.target %}{% endif %}
@@ -11,6 +12,8 @@
  {% if schedule.map_label %}data-match-label="{{ schedule.map_label }}" data-category="{% if schedule.is_round_robin %}{{ match.group.category.name }}{% else %}{{ match.bracket.category.name }}{% endif %}" data-has-score="{{ schedule.match_has_score|yesno:'true,false' }}"{% endif %}
 {% elif public_map %}{% if schedule %} tabindex="0" role="button" data-public-map-cell="{{ schedule.pk }}" aria-label="{{ schedule.court.name }} 第{{ schedule.order }}試合{% if schedule.is_ghost %} 移動済み{% else %} {{ schedule.map_label }}{% endif %}"{% endif %}
 {% else %} data-block-id="{{ cell.owner.pk|default:'' }}"{% if schedule.map_label %} data-schedule-id="{{ schedule.pk }}"{% endif %}{% endif %}>
+{% if picker_map and cell.picker %}{% include 'core/_extra_match_picker_button.html' with target=cell.picker %}{% endif %}
+{% if schedule.is_replaceable_retirement_slot and not schedule.is_ghost %}<span class="map-retirement-badge">不戦</span>{% endif %}
 {% if schedule.is_ghost %}{% include 'core/_schedule_map_ghost.html' %}{% elif schedule.map_label %}<span class="map-label-content{% if schedule.move_origin %} map-label-moved{% endif %}"><span class="map-label" title="{{ schedule.map_label }}">{{ schedule.map_label }}</span></span>{% if schedule.move_origin %}<i class="map-moved-in" title="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動" aria-label="{{ schedule.move_origin.court.name }}第{{ schedule.move_origin.order }}試合から移動"></i>{% endif %}{% elif cell.target.append %}<span class="map-append-label">最後に入れる</span>{% endif %}
 {% if interactive_map and schedule.map_label %}<template class="map-match-confirmation">
 <h3>{% if view_mode == 'all' and blocks|length > 1 %}{{ schedule.schedule_block.name }} ／ {% endif %}{{ schedule.court.name }} 第{{ schedule.order }}試合</h3>

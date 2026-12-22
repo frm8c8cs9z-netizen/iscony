@@ -1,6 +1,10 @@
 {% extends "core/base.html" %}
 
 {% block content %}
+{% load static %}
+<link rel="stylesheet" href="{% static 'core/schedule_map_layout.css' %}">
+<link rel="stylesheet" href="{% static 'core/extra_match_picker.css' %}">
+<script src="{% static 'core/extra_match_picker.js' %}" defer></script>
 
 <h2>追加対戦</h2>
 
@@ -24,6 +28,24 @@
     {% csrf_token %}
     {{ form.as_p }}
 
+    <p id="picker-description" role="status" aria-live="polite"></p>
+    <section id="extra-match-picker" aria-label="進行表の挿入位置">
+        <h3>進行表から選ぶ</h3>
+        <p>オレンジの枠は不戦を差し替え、ほかの押せる試合はその前に割り込みます。</p>
+        {% include 'core/_schedule_progress_map_all.html' %}
+        {% for table in picker_append_tables %}
+        <p>{{ table.block.name }}</p>
+        <div class="map-scroll">
+            <table class="progress-map" style="--map-court-count:{{ table.courts|length }}">
+                <colgroup><col class="map-fixed-col"><col class="map-fixed-col">{% for court in table.courts %}<col class="map-court-col">{% endfor %}</colgroup>
+                <thead><tr><th colspan="2">末尾</th>{% for court in table.courts %}<th>{{ court.name }}</th>{% endfor %}</tr></thead>
+                <tbody>{% include 'core/_schedule_map_append.html' with append_cells=table.append_cells picker_append_row=True %}</tbody>
+            </table>
+        </div>
+        {% endfor %}
+        {% if replacement_slots %}<div class="picker-replacements"><h3>差し替えできる不戦の枠</h3>
+        {% for target in replacement_slots %}{% include 'core/_extra_match_picker_button.html' with picker_list=True %}{% endfor %}</div>{% endif %}
+    </section>
     <button type="submit">追加対戦を作成</button>
 </form>
 

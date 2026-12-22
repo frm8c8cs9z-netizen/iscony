@@ -1,0 +1,25 @@
+#extra-match-picker { max-width:100%; min-width:0; margin:1em 0; }
+#extra-match-picker .map-scroll { width:100%; max-width:100%; overflow-x:auto; }
+#extra-match-picker .progress-map { width:calc(var(--map-court-count) * 72px + 69px); table-layout:fixed; border-collapse:collapse; text-align:center; }
+#extra-match-picker th, #extra-match-picker td { border:1px solid #aaa; padding:4px; height:48px; overflow-wrap:anywhere; }
+#extra-match-picker th { background:#f1f3f5; }
+#extra-match-picker .map-match { background-color:var(--category-color); }
+#extra-match-picker .map-finished { background-image:repeating-linear-gradient(135deg,transparent 0,transparent 5px,rgba(0,0,0,.28) 5px,rgba(0,0,0,.28) 6px); }
+#extra-match-picker .picker-disabled { opacity:.35; }
+#extra-match-picker .picker-replace { outline:3px solid #e65100; outline-offset:-3px; }
+#extra-match-picker .picker-button { cursor:pointer; }
+#extra-match-picker td .picker-button { position:absolute; inset:0; width:100%; height:100%; min-height:44px; border:0; background:transparent; z-index:3; border-radius:0; padding:0; }
+.picker-button-label { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+#extra-match-picker .picker-replace.picker-selected { outline-color:#1f5fbf; }
+#extra-match-picker :is(.picker-insert,.picker-append):is(.picker-selected,:hover,:focus-within) { box-shadow:inset 0 5px #1f5fbf; }
+#extra-match-picker .picker-append { outline:1px dashed #555; outline-offset:-4px; }
+#extra-match-picker .picker-shift::after { content:'↓1'; position:absolute; inset:0; background:rgba(31,95,191,.15); color:#123c7a; text-align:right; font-size:10px; pointer-events:none; }
+.picker-replacements .picker-button { display:block; width:100%; text-align:left; min-height:44px; margin:6px 0; }
+.picker-replacements [aria-pressed='true'] { outline:3px solid #1f5fbf; }
+#extra-match-picker .map-day-text { writing-mode:vertical-rl; text-orientation:upright; margin:auto; white-space:nowrap; font-weight:500; }
+#extra-match-picker .map-day-separator { font-weight:900; padding:3px 0; }
+#extra-match-picker .map-border-left { border-left:3px solid #222; }
+#extra-match-picker .map-border-top, #extra-match-picker .map-band-start > * { border-top:3px solid #222; }
+#extra-match-picker .map-band-label small { font-size:10px; font-weight:400; margin-left:8px; }
+#extra-match-picker .map-ghost { color:#999; font-size:10px; }
+#extra-match-picker .map-ghost-badge { background:#c62828; color:white; font-size:9px; padding:0 3px; border-radius:3px; }

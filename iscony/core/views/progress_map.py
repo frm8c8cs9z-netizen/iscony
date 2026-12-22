@@ -234,3 +234,79 @@ def prepare_map_targets(tables, bands, courts):
         band["append_cells"] = [
             {"court": court, "target": target(cell["owner"], court, 10**9, True)}
             for court, cell in zip(courts, band["rows"][-1]["cells"])]
+
+
+def build_extra_match_picker(request, tournament, group):
+    """Reuse all-day map geometry and targets without enabling headquarters actions."""
+    from .dashboard import _schedule_block_tables
+    from ..services.operations import extra_match_insertion_locked
+
+    source = _schedule_block_tables(tournament, append_slots=True)
+    context = build_schedule_map_context(request, tournament, block_tables=source)
+    context.update(picker_map=True, view_mode="all")
+    columns = {}
+    for table in source:
+        for row in table["table"]:
+            for court, schedule in zip(table["courts"], row["cells"]):
+                if schedule and not isinstance(schedule, dict):
+                    columns.setdefault((table["block"].pk, court.pk), []).append(schedule)
+    replacements = []
+    # All block/court append positions remain available even without real rows.
+    all_courts = list(tournament.court_set.order_by("display_order", "name"))
+    append_tables = [{"block": t["block"], "courts": all_courts, "table": [
+        {"order": row["order"], "cells": [next((c for c in row["cells"]
+            if c and not isinstance(c, dict) and c.court_id == court.pk), None)
+            for court in all_courts]} for row in t["table"]]} for t in source]
+    prepare_map_targets(append_tables, [], all_courts)
+    context["picker_append_tables"] = append_tables
+
+    def attach(cell):
+        target = cell["target"]
+        schedule = cell.get("schedule")
+        if not target or (schedule and schedule.is_ghost):
+            return
+        rows = columns.get((target["schedule_block_id"], target["court_id"]), [])
+        mode = None
+        if target["append"]:
+            mode = "append"
+        elif schedule and schedule.is_replaceable_retirement_slot:
+            mode = "replace"
+        elif schedule and not extra_match_insertion_locked(rows, target["order"]):
+            mode = "insert"
+        if not mode:
+            return
+        label = str(schedule.round_robin_match) if mode == "replace" else getattr(schedule, "map_label", "")
+        if mode == "replace":
+            match = schedule.round_robin_match
+            retired = [str(entry) for entry in (match.pair1, match.pair2) if entry.retired]
+            if retired:
+                label += "（リタイア: " + "、".join(retired) + "）"
+        court = target["court"].name
+        order = target["order"]
+        if mode == "replace":
+            description = f"{court} 第{order}試合({label})を、この追加対戦に差し替えます。後ろの試合はずれません。"
+            aria = f"{court} 第{order}試合 {label} 不戦を差し替える"
+        elif mode == "insert":
+            description = f"{court} 第{order}試合の位置に割り込みます。第{order}試合から後ろの{target['shift_count']}試合が1つずつ下がります。"
+            aria = f"{court} 第{order}試合 {label} の前に割り込む"
+        else:
+            description = f"{court}の最後(第{order}試合)に入れます。ほかの試合は動きません。"
+            aria = description
+        cell["picker"] = dict(target, mode=mode, label=label, description=description, aria=aria)
+        if mode == "replace":
+            match = schedule.round_robin_match
+            rank = 0 if match.group_id == group.pk else (1 if match.group.category_id == group.category_id else 2)
+            cell["picker"].update(section=["このリーグ", "同じカテゴリ", "ほかのカテゴリ"][rank], rank=rank)
+            replacements.append(cell["picker"])
+
+    for band in context["bands"]:
+        for row in band["rows"]:
+            for cell in row["cells"]:
+                attach(cell)
+    for table in append_tables:
+        for cell in table["append_cells"]:
+            attach(cell)
+    context["replacement_slots"] = sorted(replacements, key=lambda t: (
+        t["rank"], t["schedule_block"].display_order, t["schedule_block_id"],
+        t["court"].display_order, t["court"].name, t["order"]))
+    return context

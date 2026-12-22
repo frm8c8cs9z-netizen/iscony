@@ -15,3 +15,6 @@
 #map-print-result { margin:8px 0 14px; font-size:14px; color:#123; }
 #map-print-result.warn { color:#b71c1c; }
 @media print { #map-print-result { display:none; } }
+
+.progress-map td { position:relative; }
+.map-retirement-badge { position:absolute; left:1px; top:1px; z-index:2; font-size:9px; line-height:11px; padding:0 2px; background:#e65100; color:white; pointer-events:none; }

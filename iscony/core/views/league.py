@@ -733,6 +733,12 @@ def add_extra_round_robin_match(request, group_id):
             },
         )
 
+    from .progress_map import build_extra_match_picker
+    picker = build_extra_match_picker(request, tournament, group)
+    first = next((slot for slot in picker["replacement_slots"] if slot["rank"] == 0), None)
+    if not form.is_bound and first is not None:
+        form.initial.update(schedule_block=first["schedule_block_id"],
+                            court=first["court_id"], order=first["order"])
     return render(
         request,
         "core/add_extra_round_robin_match.html",
@@ -741,6 +747,7 @@ def add_extra_round_robin_match(request, group_id):
             "group": group,
             "form": form,
             "back_url": back_url,
+            **picker,
         },
     )
 

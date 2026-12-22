@@ -1805,6 +1805,12 @@ def create_extra_round_robin_match(
         )
 
 
+def extra_match_insertion_locked(rows, order):
+    """Match the insertion service's bounded suffix, including moved-out slots."""
+    return any(row.is_locked_for_move for row in rows
+               if order <= row.order < 1000000)
+
+
 def insert_round_robin_schedule(
     match,
     schedule_block,
@@ -1880,7 +1886,7 @@ def insert_round_robin_schedule(
             ).order_by("-order")
         )
 
-        if any(item.is_locked_for_move for item in target_schedules):
+        if extra_match_insertion_locked(target_schedules, order):
             raise ValidationError(
                 "呼出済・試合中・完了・結果入力済の試合より前には追加できません。"
             )

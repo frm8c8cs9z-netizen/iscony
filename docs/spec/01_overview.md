@@ -66,6 +66,7 @@
 
 - 【実装済】公開画面はスマホ向けの表示がある。公開進行表・公開の大会トップ・進行マップは `<meta name="viewport" content="width=device-width…">` を出している（`iscony/core/templates/core/public_schedule.html:4`, `tournament_detail.html:3`（公開表示のときだけ）, `schedule_progress_map.html:2`）。公開進行表にはスマホ用の表示（今 / 次、検索）がある（`iscony/core/static/core/js/public_schedule_mobile.js`、詳細は 12章）。PC・タブレット向けには、「マップ」「詳細」に加えて「コート別」タブがあり、コートごとに今 / 次 / 次の次の3試合をカードで出す。並べ方は「折り返す」「横に並べる」を選べ、端末に記憶する（`iscony/core/templates/core/public_schedule.html:259-267`、`public_schedule_mobile.js:157-204`、判定は `iscony/core/selectors/public_schedule.py:35`。2026-12-07 追加）。
 - 【実装済】進行マップ（本部の進行状況マップ・本部の進行表のマップタブ・公開マップ）のマスの表記と列の幅（2026-12-09 変更。12/19 の大会で試し、使い勝手を見て直す予定）:
+  - 【実装済】共通マップセルは `is_replaceable_retirement_slot` の枠に「不戦」のオレンジ札を左上へ絶対配置する。終了斜線・本部72px/公開58pxの幅を保持し、印刷にも表示。既存の試合先読みを利用して札判定でSQLを追加しない（`_schedule_map_cell.html`、`schedule_map_layout.css`）。
   - 表記は、リーグはリーグの試合の表記、トーナメントは「マッチラベル優先、無ければマッチコード」（`iscony/core/views/progress_map.py:164`, `:168`）。終了は斜線の模様だけで示し、「✓」は付けない（`iscony/core/templates/core/_schedule_map_cell.html:14`）。
   - 全部のコートの列を同じ幅に揃え、入りきらない表記は折り返してその行だけ高くする。文字は 12.5px のまま縮めない（`iscony/core/static/core/schedule_map_layout.css:3-8`）。
   - 本部の2画面には「列の幅」のスライダー（58〜140px、初期値 72px）がある。値はブラウザの localStorage に大会ごとに記憶し、2画面で共有する。DB には保存しない（`iscony/core/templates/core/schedule_progress_map.html:15`, `schedule.html:55`, `iscony/core/static/core/js/schedule_map_width.js:4`）。公開マップにはスライダーがなく、58px 固定（`schedule_map_layout.css:12`）。
