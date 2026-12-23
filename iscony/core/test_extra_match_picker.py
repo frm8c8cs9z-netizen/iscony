@@ -202,8 +202,18 @@ class ExtraMatchPickerTests(TestCase):
         response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
         self.assertContains(response, 'data-picker-mode="append"', count=2)
         self.assertContains(response, 'class="map-append-row"', count=1)
-        self.assertContains(response, '<span class="map-append-label">最後に入れる</span>', count=2)
+        self.assertContains(response, '<span class="map-append-label">＋最後</span>', count=2)
+        self.assertNotContains(response, '<span class="map-append-label">最後に入れる</span>')
         self.assertContains(response, 'picker-disabled')
+
+    def test_headquarters_append_row_keeps_full_label(self):
+        Schedule.objects.create(court=self.court, schedule_block=self.block,
+                                order=1, round_robin_match=self.match())
+        response = self.client.get(reverse('schedule_view', args=[self.t.code]), {'fragment': '1'})
+        self.assertTrue(response.context['interactive_map'])
+        self.assertContains(response, 'class="map-append-row"')
+        self.assertContains(response, '<span class="map-append-label">最後に入れる</span>')
+        self.assertNotContains(response, '＋最後')
 
     def test_no_append_row_when_all_columns_have_space_inside_band(self):
         from .views.progress_map import _all_schedule_bands
