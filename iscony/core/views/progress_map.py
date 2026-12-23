@@ -251,15 +251,6 @@ def build_extra_match_picker(request, tournament, group):
                 if schedule and not isinstance(schedule, dict):
                     columns.setdefault((table["block"].pk, court.pk), []).append(schedule)
     replacements = []
-    # All block/court append positions remain available even without real rows.
-    all_courts = list(tournament.court_set.order_by("display_order", "name"))
-    append_tables = [{"block": t["block"], "courts": all_courts, "table": [
-        {"order": row["order"], "cells": [next((c for c in row["cells"]
-            if c and not isinstance(c, dict) and c.court_id == court.pk), None)
-            for court in all_courts]} for row in t["table"]]} for t in source]
-    prepare_map_targets(append_tables, [], all_courts)
-    context["picker_append_tables"] = append_tables
-
     def attach(cell):
         target = cell["target"]
         schedule = cell.get("schedule")
@@ -282,6 +273,8 @@ def build_extra_match_picker(request, tournament, group):
             if retired:
                 label += "（リタイア: " + "、".join(retired) + "）"
         court = target["court"].name
+        if len(context["blocks"]) > 1:
+            court = f'{target["schedule_block"].name} / {court}'
         order = target["order"]
         if mode == "replace":
             description = f"{court} 第{order}試合({label})を、この追加対戦に差し替えます。後ろの試合はずれません。"
@@ -303,8 +296,7 @@ def build_extra_match_picker(request, tournament, group):
         for row in band["rows"]:
             for cell in row["cells"]:
                 attach(cell)
-    for table in append_tables:
-        for cell in table["append_cells"]:
+        for cell in band["append_cells"]:
             attach(cell)
     context["replacement_slots"] = sorted(replacements, key=lambda t: (
         t["rank"], t["schedule_block"].display_order, t["schedule_block_id"],

@@ -90,7 +90,7 @@ class ExtraMatchPickerTests(TestCase):
         self.assertNotIn('picker', cells[0])
         self.assertEqual(cells[1]['picker']['mode'], 'replace')
         self.assertEqual(cells[2]['picker']['mode'], 'insert')
-        self.assertEqual(self.context()['picker_append_tables'][0]['append_cells'][0]['picker']['mode'], 'append')
+        self.assertEqual(self.context()['bands'][0]['append_cells'][0]['picker']['mode'], 'append')
         with self.assertRaises(ValidationError):
             insert_round_robin_schedule(self.match(), self.block, self.court, 1)
         insert_round_robin_schedule(self.match(), self.block, self.court, 3)
@@ -119,15 +119,56 @@ class ExtraMatchPickerTests(TestCase):
                 self.assertNotIn('picker', cells[1])
                 self.assertEqual(cells[2]['picker']['mode'], 'insert')
                 self.assertNotIn('picker', cells[3])
-                self.assertEqual(context['picker_append_tables'][0]['append_cells'][0]['picker']['order'], 5)
+                self.assertEqual(context['bands'][0]['append_cells'][0]['picker']['order'], 5)
                 with self.assertRaises(ValidationError):
                     insert_round_robin_schedule(self.match(), self.block, self.court, 1)
         insert_round_robin_schedule(self.match(), self.block, self.court, 5)
 
     def test_no_replacements_and_empty_append(self):
         response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
-        self.assertContains(response, '最後に入れる')
+        self.assertNotContains(response, '最後に入れる')
+        self.assertNotIn('picker_append_tables', response.context)
         self.assertNotContains(response, '差し替えできる不戦の枠')
+
+    def test_append_rows_for_days_sharing_a_court(self):
+        second = ScheduleBlock.objects.create(tournament=self.t, name='2日目', display_order=2)
+        for block, last in ((self.block, 2), (second, 3)):
+            for order in range(1, last + 1):
+                Schedule.objects.create(court=self.court, schedule_block=block,
+                                        order=order, round_robin_match=self.match())
+        context = self.context()
+        self.assertNotIn('picker_append_tables', context)
+        self.assertEqual(len(context['bands']), 2)
+        for band, block, order in zip(context['bands'], (self.block, second), (3, 4)):
+            picker = band['append_cells'][0]['picker']
+            self.assertEqual((picker['schedule_block_id'], picker['court_id'], picker['order']),
+                             (block.pk, self.court.pk, order))
+            self.assertEqual(picker['mode'], 'append')
+            self.assertEqual(picker['description'],
+                             f'{block.name} / Bコートの最後(第{order}試合)に入れます。ほかの試合は動きません。')
+            self.assertEqual(picker['aria'], picker['description'])
+        response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
+        self.assertContains(response, 'class="map-append-row"', count=2)
+        self.assertContains(response, 'data-picker-mode="append"', count=2)
+
+    def test_append_columns_for_blocks_using_separate_courts(self):
+        second = ScheduleBlock.objects.create(tournament=self.t, name='第二本部', display_order=2)
+        other = Court.objects.create(tournament=self.t, name='Cコート', display_order=2)
+        Court.objects.create(tournament=self.t, name='未使用コート', display_order=3)
+        for block, court, last in ((self.block, self.court, 2), (second, other, 3)):
+            for order in range(1, last + 1):
+                Schedule.objects.create(court=court, schedule_block=block,
+                                        order=order, round_robin_match=self.match())
+        context = self.context()
+        self.assertEqual(len(context['bands']), 1)
+        pickers = [cell['picker'] for cell in context['bands'][0]['append_cells']]
+        self.assertEqual([(p['schedule_block_id'], p['court_id'], p['order']) for p in pickers],
+                         [(self.block.pk, self.court.pk, 3), (second.pk, other.pk, 4)])
+        response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
+        self.assertContains(response, 'class="map-append-row"', count=1)
+        self.assertContains(response, 'data-picker-mode="append"', count=2)
+        for picker in pickers:
+            self.assertContains(response, picker['description'])
 
     def test_badge_shared_cell(self):
         from django.template.loader import render_to_string
