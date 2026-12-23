@@ -90,6 +90,10 @@ def undo_last_schedule_move(tournament, *, user=None, worker_name="") -> Schedul
     rows = {row.pk: row for row in Schedule.all_objects.select_for_update().filter(
         schedule_block__tournament=tournament,
     ).order_by("pk")}
+    return _undo_one_schedule_move(history, rows)
+
+
+def _undo_one_schedule_move(history, rows):
     schedule = rows[history.schedule_id]
     if schedule.is_locked_for_move:
         raise ValidationError("試合に入ったため、元に戻せません。")
@@ -106,10 +110,33 @@ def undo_last_schedule_move(tournament, *, user=None, worker_name="") -> Schedul
     schedule.schedule_block_id, schedule.court_id, schedule.order = (
         ghost.schedule_block_id, ghost.court_id, ghost.order,
     )
+    ghost_pk = ghost.pk
     ghost.delete()
+    rows.pop(ghost_pk, None)
     schedule.save(update_fields=["schedule_block", "court", "order"])
     # Undo preserves the original mover (account or worker) in the audit row.
     history.ghost_id = None
     history.reverted_at = timezone.now()
     history.save(update_fields=["reverted_at"])
     return history
+
+
+@transaction.atomic
+def undo_schedule_move(tournament, history, *, user=None, worker_name=""):
+    """指定した試合の履歴を、新しいものから指定位置まで一括で戻す。"""
+    Tournament.objects.select_for_update().get(pk=tournament.pk)
+    history = ScheduleMoveHistory.objects.select_for_update().get(pk=history.pk)
+    if history.tournament_id != tournament.pk:
+        raise ValidationError("同じ大会の移動を指定してください。")
+    if history.reverted_at is not None:
+        raise ValidationError("この移動はすでに元に戻されています。")
+    histories = list(ScheduleMoveHistory.objects.select_for_update().filter(
+        tournament=tournament, schedule_id=history.schedule_id,
+        reverted_at__isnull=True, id__gte=history.pk,
+    ).order_by("-pk"))
+    rows = {row.pk: row for row in Schedule.all_objects.select_for_update().filter(
+        schedule_block__tournament=tournament,
+    ).order_by("pk")}
+    for item in histories:
+        _undo_one_schedule_move(item, rows)
+    return histories[-1]

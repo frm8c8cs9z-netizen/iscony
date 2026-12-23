@@ -47,6 +47,111 @@ class ScheduleMoveTests(TestCase):
         row.refresh_from_db()
         return row.schedule_block_id, row.court_id, row.order
 
+    def test_targeted_undo_chain_and_preview_matches_database(self):
+        from .services.schedule_moves import undo_schedule_move
+        from .selectors.schedule_moves import attach_schedule_moves
+        for latest_only in (True, False):
+            with self.subTest(latest_only=latest_only):
+                before = self.state()
+                first = self.move()
+                second = self.move(block=self.other_block, court=self.a)
+                rows = list(Schedule.all_objects.filter(schedule_block__tournament=self.tournament))
+                attach_schedule_moves(rows, self.tournament)
+                import json
+                ghost = next(r for r in rows if r.pk == (second.ghost_id if latest_only else first.ghost_id))
+                from .selectors.schedule_moves import schedule_move_candidates
+                candidates = schedule_move_candidates(rows, list(ScheduleMoveHistory.objects.filter(
+                    tournament=self.tournament, reverted_at__isnull=True)))
+                preview = json.loads(json.dumps(candidates[second.pk if latest_only else first.pk]))
+                self.assertEqual(preview["count"], 1 if latest_only else 2)
+                self.assertEqual(preview["current"], self.rows[0].pk)
+                self.assertEqual(preview["intermediate"], [] if latest_only else [second.ghost_id])
+                original = {r.pk: r.order for r in rows}
+                undo_schedule_move(self.tournament, second if latest_only else first)
+                actual = {str(r.pk): [r.schedule_block_id, r.court_id, r.order]
+                          for r in Schedule.all_objects.filter(schedule_block__tournament=self.tournament)}
+                self.assertEqual(preview["positions"], actual)
+                for pk, count in preview["raised"].items():
+                    if pk in actual and int(pk) != self.rows[0].pk:
+                        self.assertEqual(original[int(pk)] - actual[pk][2], count)
+                if latest_only:
+                    undo_schedule_move(self.tournament, first)
+                self.assertEqual(self.state(), before)
+
+    def test_preview_repeated_raise_and_blocked_reasons(self):
+        from .services.schedule_moves import undo_schedule_move
+        from .selectors.schedule_moves import attach_schedule_moves, schedule_move_candidates
+        first = self.move()
+        self.move(order=3)
+        rows = list(Schedule.all_objects.filter(schedule_block__tournament=self.tournament))
+        attach_schedule_moves(rows, self.tournament)
+        histories = list(ScheduleMoveHistory.objects.filter(tournament=self.tournament))
+        preview = schedule_move_candidates(rows, histories)[first.pk]
+        self.assertIn(2, preview["raised"].values())
+        self.assertTrue(preview["shifts"])
+        undo_schedule_move(self.tournament, first)
+        actual = {str(r.pk): [r.schedule_block_id, r.court_id, r.order]
+                  for r in Schedule.all_objects.filter(schedule_block__tournament=self.tournament)}
+        self.assertEqual(preview["positions"], actual)
+        first = self.move()
+        self.rows[0].called = True
+        self.rows[0].save(update_fields=["called"])
+        rows = list(Schedule.all_objects.filter(schedule_block__tournament=self.tournament))
+        attach_schedule_moves(rows, self.tournament)
+        import json
+        data = json.loads(next(r for r in rows if r.pk == self.rows[0].pk).undo_move_data)
+        self.assertEqual(data["reason"], "試合に入ったため、元に戻せません。")
+        self.rows[0].called = False
+        self.rows[0].save(update_fields=["called"])
+        self.move(block=self.other_block)
+        first.ghost.delete()
+        rows = list(Schedule.all_objects.filter(schedule_block__tournament=self.tournament))
+        attach_schedule_moves(rows, self.tournament)
+        # Latest history remains selectable; the deleted older origin is not a candidate.
+        self.assertTrue(next(r for r in rows if r.pk == self.rows[0].pk).undo_move_data)
+
+    def test_targeted_undo_independent_locked_and_atomic(self):
+        from .services.schedule_moves import undo_schedule_move
+        first = self.move()
+        second = self.move(block=self.other_block)
+        other = self.move(row=self.rows[1], block=self.other_block)
+        self.rows[0].called = True
+        self.rows[0].save(update_fields=["called"])
+        before = self.state()
+        with self.assertRaisesMessage(ValidationError, "試合に入った"):
+            undo_schedule_move(self.tournament, first)
+        self.assertEqual(before, self.state())
+        undo_schedule_move(self.tournament, other)
+        self.rows[0].called = False
+        self.rows[0].save(update_fields=["called"])
+        first.ghost.delete()
+        before = self.state()
+        with self.assertRaisesMessage(ValidationError, "枠が残っていない"):
+            undo_schedule_move(self.tournament, first)
+        self.assertEqual(before, self.state())
+        second.refresh_from_db()
+        self.assertIsNone(second.reverted_at)
+
+    def test_targeted_undo_shifts_called_match_and_preserves_other_move(self):
+        from .services.schedule_moves import undo_schedule_move
+        from .selectors.schedule_moves import attach_schedule_moves
+        import json
+        first = self.move()
+        other = self.move(row=self.rows[1], block=self.other_block)
+        self.rows[3].called = True
+        self.rows[3].save(update_fields=["called"])
+        rows = list(Schedule.all_objects.filter(schedule_block__tournament=self.tournament))
+        attach_schedule_moves(rows, self.tournament)
+        preview = json.loads(next(r for r in rows if r.pk == self.rows[0].pk).undo_move_data)
+        self.assertIn(self.rows[3].pk, [r["id"] for r in preview["locked"]])
+        undo_schedule_move(self.tournament, first)
+        self.assertEqual(self.position(self.rows[3])[2], 1)
+        other.refresh_from_db()
+        self.assertIsNone(other.reverted_at)
+        self.assertTrue(Schedule.all_objects.filter(pk=other.ghost_id).exists())
+        with self.assertRaisesMessage(ValidationError, "すでに元に戻されています"):
+            undo_schedule_move(self.tournament, first)
+
     def test_other_court_keeps_source_numbers_and_shifts_destination(self):
         h = self.move(order=2)
         self.assertEqual(self.position(self.rows[1]), (self.block.pk, self.a.pk, 2))
@@ -483,6 +588,80 @@ class ScheduleMoveScreenTests(TestCase):
         data = self.payload()
         data.update(overrides)
         return self.client.post(self.move_url, data, content_type='application/json')
+
+    def test_browser_targeted_undo_dialog_map_marks_and_detail(self):
+        from playwright.sync_api import sync_playwright
+        from urllib.parse import urlsplit
+        from pathlib import Path
+        import json
+        first = self.move()
+        self.move(block=self.other_block)
+        url = reverse("schedule_view", args=[self.tournament.code])
+        html = self.client.get(url).content.decode()
+        with sync_playwright() as playwright:
+            with playwright.chromium.launch() as browser:
+                page = browser.new_page()
+                errors, requests = [], []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                def respond(route):
+                    path = urlsplit(route.request.url).path
+                    if path == self.undo_url:
+                        requests.append(json.loads(route.request.post_data))
+                        route.fulfill(json={"success": True, "schedule_id": self.rows[0].pk})
+                    elif path == url:
+                        route.fulfill(content_type="text/html", body=html)
+                    else:
+                        asset = Path(__file__).parent / "static" / path.removeprefix("/static/")
+                        if asset.is_file():
+                            route.fulfill(path=str(asset))
+                        else:
+                            route.fulfill(body="")
+                page.route("**/*", respond)
+                page.goto("http://testserver" + url)
+                page.locator('[data-mode="undo"]').click()
+                page.locator(f"#map-schedule-{first.ghost_id}").click()
+                self.assertIn("2 回移動", page.locator("#scheduleMapDialogContent").inner_text())
+                self.assertEqual(page.locator("[data-undo-role]").count(), 3)
+                self.assertGreater(page.locator(".undo-raised").count(), 0)
+                page.locator("#scheduleMapCancel").click()
+                page.wait_for_function("document.querySelectorAll('.undo-mark').length === 0")
+                self.assertEqual(page.locator(".undo-mark").count(), 0)
+                page.locator(f"#map-schedule-{first.ghost_id}").click()
+                page.locator("#scheduleMapProceed").click()
+                page.wait_for_function("location.hash.startsWith('#schedule-')")
+                self.assertEqual(requests, [{"history_id": first.pk}])
+                page.locator('[data-schedule-tab="detail"]').click()
+                page.locator(f"#schedule-{first.ghost_id}").click()
+                self.assertIn("2 回移動", page.locator("#scheduleMapDialogContent").inner_text())
+                page.locator("#scheduleMapCancel").click()
+                self.assertFalse(errors, errors)
+
+    def test_targeted_api_and_private_attributes(self):
+        first = self.move()
+        second = self.move(row=self.rows[1], block=self.other_block)
+        page = self.client.get(reverse("schedule_view", args=[self.tournament.code]))
+        self.assertContains(page, 'data-mode="undo"')
+        self.assertContains(page, 'data-undo-move=', count=8)
+        self.tournament.is_public = True
+        self.tournament.save(update_fields=["is_public"])
+        public = self.client.get(reverse("public_schedule_view_token", args=[self.tournament.public_token]))
+        self.assertNotContains(public, "data-undo-move")
+        for value in ("1", True, 1.5, None):
+            self.assertEqual(self.client.post(self.undo_url, {"history_id": value},
+                             content_type="application/json").status_code, 400)
+        other = Tournament.objects.create(name="他", code="UNDO_OTHER")
+        foreign_url = reverse("undo_schedule_move_api", args=[other.code])
+        self.assertEqual(self.client.post(foreign_url, {"history_id": first.pk},
+                         content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.post(self.undo_url, {"history_id": 999999},
+                         content_type="application/json").status_code, 404)
+        self.assertEqual(self.client.post(self.undo_url, {"history_id": first.pk},
+                         content_type="application/json").status_code, 200)
+        self.assertEqual(self.client.post(self.undo_url, {"history_id": first.pk},
+                         content_type="application/json").status_code, 400)
+        second.refresh_from_db()
+        self.assertIsNone(second.reverted_at)
+        self.assertEqual(self.client.post(self.undo_url).status_code, 200)
 
     def test_api_move_and_undo(self):
         before = self.state()

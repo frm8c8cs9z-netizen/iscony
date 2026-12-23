@@ -595,13 +595,13 @@ erDiagram
 - 【実装済】`get_default()`（`:1699-1710`）: 「本日程」という区分を探し、無ければ作る。
 - 【実装済】`result_input_default` を true で保存すると、同じ大会の他の区分を false にする（`:1712-1723`）。DB の制約ではなく、保存処理で「大会に1つ」を保っている。
 
-### Schedule（進行表の1試合、`:2835`）
+### Schedule（進行表の1試合、`:2880`）
 
 | 項目 | 型 | 説明 | 状態 |
 |---|---|---|---|
 | `schedule_block` | → ScheduleBlock（CASCADE） | 日程区分 | 【実装済】 |
 | `court` | → Court（CASCADE） | コート | 【実装済】 |
-| `order` | 整数 | 第何試合か。(schedule_block, court, order) で一意。既定の並びは `court`, `order`（`:2947-2950`） | 【実装済】 |
+| `order` | 整数 | 第何試合か。(schedule_block, court, order) で一意。既定の並びは `court`, `order`（`:2992-2995`） | 【実装済】 |
 | `round_robin_match` / `tournament_match` | → 各試合（CASCADE）・null可 | 置いた試合（どちらか一方） | 【実装済】 |
 | `called` / `started` / `finished` | 真偽 | 呼出・開始・終了 | 【実装済】 |
 | `is_ghost` / `ghost_of` | 真偽 / → Schedule（自己参照、CASCADE、`ghosts`） | 当日の移動で元の位置に残す「抜け殻」と、その移動先 | 【実装済】 |
@@ -609,19 +609,19 @@ erDiagram
 | `referee_source_type` / `_stage` / `_group` / `_rank` / `_match` / `_result` | 選択・→ 各モデル（SET_NULL） | 審判（「Aリーグ1位」のような進出元で指定） | 【実装済】 |
 | `referee_note` | 文字列(100) | 審判のメモ | 【実装済】 |
 
-- 【実装済】マネージャーが2つある（`:2830-2839`）。`Schedule.objects` は抜け殻（`is_ghost=True`）を除いた行だけを返す。`Schedule.all_objects` はすべて返す。関連からたどるときの既定（`base_manager_name`）は `all_objects`。
-- 【実装済】`clean()`（`:2952-2988`）で確かめること:
+- 【実装済】マネージャーが2つある（`:2875-2884`）。`Schedule.objects` は抜け殻（`is_ghost=True`）を除いた行だけを返す。`Schedule.all_objects` はすべて返す。関連からたどるときの既定（`base_manager_name`）は `all_objects`。
+- 【実装済】`clean()`（`:2997-3041`）で確かめること:
   - 日程区分とコートが同じ大会のもの
   - 抜け殻は試合を持たず、`ghost_of` が必須で、進行状態・審判を持たない
   - 抜け殻でなければ、リーグかトーナメントの試合の **どちらか一方** を持つ
   - 審判は直接指定か進出元指定の一方だけ
   - 直接指定の `referee_participant` はコートと同じ大会の参加者でなければ `Schedule.clean()` が ValidationError を返す（マイグレーション不要）
-- 【実装済】`save()` は日程区分が空なら「本日程」を入れる（`:2990-2996`）。`clean()` は呼ばない。
-- 【実装済】`is_locked_for_move`（`:3033`）: 呼出・開始・終了のどれかが true か、スコアが入っていれば、移動できない。
+- 【実装済】`save()` は日程区分が空なら「本日程」を入れる（`:3043-3051`）。`clean()` は呼ばない。
+- 【実装済】`is_locked_for_move`（`:3085`）: 呼出・開始・終了のどれかが true か、スコアが入っていれば、移動できない。
 - 【実装済】試合を消すと、その試合を置いた行も消える（CASCADE）。
 - 審判を `referee` と呼んでいる → [I2](improvements.md#i2-審判を-referee-と呼んでいる)。進出元の指定が AdvancementSource と同じ形の項目を別に持っている → [I16](improvements.md#i16-進出元の指定と同じ形の項目を審判にも持っている)。抜け殻を同じテーブルに持っている → [I17](improvements.md#i17-抜け殻を本物の行と同じテーブルに持っている)
 
-### ScheduleMoveHistory（当日の移動の履歴、`:3078`）
+### ScheduleMoveHistory（当日の移動の履歴、`:3130`）
 
 | 項目 | 型 | 説明 | 状態 |
 |---|---|---|---|
@@ -635,6 +635,8 @@ erDiagram
 | `reverted_at` | 日時・null可 | 取り消した日時 | 【実装済】 |
 
 並びは新しい順（`-created_at`, `-id`）。
+
+- 【実装済】取り消しは `reverted_at` を記録する。上部の「元に戻す」ボタンは大会の最新1件を戻す。「移動を戻す」モードは、同じ試合の指定した履歴以降（`id` が指定以上）の未取消履歴を新しい順にまとめて戻す（2026-12-23 から。`undo_last_schedule_move` / `undo_schedule_move`、`iscony/core/services/schedule_moves.py`）。モデルの変更はない。
 
 ### ScheduleReplacementHistory（棄権枠の差し替えの履歴、`:3100`）
 

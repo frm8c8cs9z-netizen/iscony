@@ -39,6 +39,9 @@
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M19 9l3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
         移動
     </button>{% endif %}
+    {% can_use 'undo_schedule_move_api' 'POST' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button" data-mode="undo" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 4 3 10l6 6M3 10h11a7 7 0 0 1 7 7"/></svg>移動を戻す
+    </button>{% endif %}
     {% can_use 'set_schedule_referee_api' 'GET' as permitted %}{% if permitted %}<button type="button" class="schedule-mode-button" data-mode="referee" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l2.4 7.2H22l-6 4.8 2.4 7.2L12 16.8 5.6 21.2 8 14 2 9.2h7.6z"/></svg>
         審判
@@ -800,6 +803,7 @@
         }
 
         function canOperate(cell) {
+            if (selectedMode === "undo") return Boolean(cell.dataset.undoMove);
             if (cell.dataset.isGhost || cell.dataset.isAppend) return selectedMode === "move";
             if (selectedMode === "move") return !cell.dataset.moveLocked;
             return Boolean(selectedMode === "referee"
@@ -821,6 +825,9 @@
                 const enabled = canOperate(cell);
                 cell.draggable = selectedMode === "move" && enabled && !cell.dataset.isGhost && !cell.dataset.isAppend;
                 cell.classList.toggle("is-mode-disabled", !enabled);
+                const undoData = cell.dataset.undoMove ? JSON.parse(cell.dataset.undoMove) : null;
+                cell.classList.toggle("undo-available", selectedMode === "undo" && Boolean(undoData) && !undoData.reason);
+                cell.classList.toggle("undo-unavailable", selectedMode === "undo" && Boolean(undoData?.reason));
                 cell.setAttribute("aria-disabled", String(!enabled));
                 cell.setAttribute("aria-label", modeButton.textContent.trim()
                     + "：" + cell.textContent
@@ -830,6 +837,7 @@
 
         function operateCell(cell) {
             if (busy) return;
+            if (selectedMode === "undo") { headquartersMap.undoCell(cell, false); return; }
             if (selectedMode === "move") { operateMove(cell); return; }
             if (cell.dataset.isAppend) return;
             if (cell.dataset.isGhost) { showReason("移動済みの枠です。"); return; }
@@ -967,7 +975,7 @@
             });
         });
         updateMode();
-        setupHeadquartersMap({openReferee: openDialog, postMove, moveUrl, targetLockedReason,
+        const headquartersMap = setupHeadquartersMap({undoUrl, openReferee: openDialog, postMove, moveUrl, targetLockedReason,
             getMode: () => selectedMode,
             detailBusy: () => busy || Boolean(moveSource),
             cancelDetailMove: cancelMove});

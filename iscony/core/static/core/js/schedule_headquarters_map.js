@@ -34,6 +34,7 @@ function setupHeadquartersMap(api) {
   const paused = () => panel.hidden || document.hidden || source || dragging || api.detailBusy() || document.querySelector('dialog[open]');
   const position = cell => `${cell.dataset.blockName} ${cell.dataset.courtName} 第${cell.dataset.order}試合`;
   function cancelMove() {
+    clearUndoMarks();
     source = null;
     document.getElementById('scheduleMoveInstruction').textContent = '';
     updateCells();
@@ -42,9 +43,12 @@ function setupHeadquartersMap(api) {
     const mode = api.getMode();
     panel.classList.toggle('map-selecting', Boolean(source));
     cells().forEach(cell => {
-      const enabled = mode === 'move'
+      const enabled = mode === 'undo' ? Boolean(cell.dataset.undoMove) : mode === 'move'
         ? Boolean(cell.dataset.blockId) && !cell.dataset.moveLocked && (source || isMatch(cell))
         : isMatch(cell) && (mode === 'referee' || Boolean(cell.dataset[mode + 'Url']));
+      const undoData = cell.dataset.undoMove ? JSON.parse(cell.dataset.undoMove) : null;
+      cell.classList.toggle('undo-available', mode === 'undo' && Boolean(undoData) && !undoData.reason);
+      cell.classList.toggle('undo-unavailable', mode === 'undo' && Boolean(undoData?.reason));
       cell.draggable = mode === 'move' && isMatch(cell) && !cell.dataset.moveLocked;
       cell.classList.toggle('is-mode-disabled', !enabled);
       cell.classList.toggle('map-target-disabled', Boolean(source) && Boolean(cell.dataset.moveLocked));
@@ -64,12 +68,50 @@ function setupHeadquartersMap(api) {
     dialog.showModal();
   }
   cancel.addEventListener('click', () => dialog.close());
-  dialog.addEventListener('close', () => { pendingAction = null; });
+  dialog.addEventListener('close', () => { pendingAction = null; clearUndoMarks(); });
   proceed.addEventListener('click', () => {
     const action = pendingAction;
     dialog.close();
     if (action) action();
   });
+  function clearUndoMarks() {
+    content.querySelectorAll('.undo-mark').forEach(el => el.remove());
+    content.querySelectorAll('[data-undo-role]').forEach(el => delete el.dataset.undoRole);
+  }
+  function undoCell(cell, mark) {
+    if (!api.undoUrl || !cell.dataset.undoMove || api.detailBusy()) return;
+    clearUndoMarks();
+    const data = JSON.parse(cell.dataset.undoMove);
+    const fragment = document.createDocumentFragment();
+    const add = (text, warning = false) => {
+      const p = document.createElement('p'); p.textContent = text;
+      if (warning) p.className = 'undo-warning';
+      fragment.append(p);
+    };
+    add(`${data.label}(${data.category})の移動を元に戻します`);
+    if (data.reason) {
+      add(data.reason); add('動かす場合は「移動」を使ってください。');
+      showDialog(fragment); return;
+    }
+    if (data.count > 1) add(`この試合は ${data.count} 回移動しています。新しい移動から順に ${data.count} 回分戻し、押した枠まで戻します。`);
+    data.steps.forEach(step => add(`${step.from} → ${step.to}(移動済みの枠に戻る)`));
+    data.shifts.forEach(shift => add(`${shift.court}は第${shift.start}試合から後ろの ${shift.count} 枠が、1つずつ上がります。`));
+    if (data.locked.length) add('呼出済・試合中の試合も番号が上がります: ' + data.locked.map(row => row.position + ' ' + row.label).join('、'), true);
+    if (mark) {
+      const badge = (id, text, role) => {
+        const target = content.querySelector('#map-schedule-' + id);
+        if (!target) return;
+        const span = document.createElement('span');
+        span.className = 'undo-mark ' + (role ? 'undo-role' : 'undo-raised');
+        span.textContent = text; target.append(span);
+        if (role) target.dataset.undoRole = role;
+      };
+      badge(data.current, '今', 'current'); badge(data.target, '戻り先', 'target');
+      data.intermediate.forEach(id => badge(id, '途中', 'intermediate'));
+      Object.entries(data.raised).forEach(([id, count]) => badge(id, '↑' + count));
+    }
+    showDialog(fragment, '', '元に戻す', () => api.postMove(api.undoUrl, {history_id: data.history_id}));
+  }
   function selectSource(cell) {
     source = cell;
     updateCells();
@@ -99,6 +141,7 @@ function setupHeadquartersMap(api) {
   }
   function operate(cell) {
     if (api.detailBusy()) return;
+    if (api.getMode() === 'undo') { undoCell(cell, true); return; }
     if (api.getMode() === 'move') {
       if (source) { moveTo(cell); return; }
       if (cell.dataset.moveLocked) { showDialog(null, cell.dataset.moveDisabledReason); return; }
@@ -147,7 +190,7 @@ function setupHeadquartersMap(api) {
   });
   content.addEventListener('dragend', () => { dragging = false; cancelMove(); });
   document.getElementById('scheduleModeToolbar').addEventListener('click', event => {
-    if (event.target.closest('[data-mode]')) { cancelMove(); updateCells(); }
+    if (event.target.closest('[data-mode]')) { if (dialog.open) dialog.close(); cancelMove(); updateCells(); }
   });
   function highlight() {
     const id = location.hash.match(/^#schedule-(\d+)$/)?.[1];
@@ -216,4 +259,5 @@ function setupHeadquartersMap(api) {
   window.addEventListener('hashchange', highlight);
   setInterval(refresh, 30000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  return {undoCell};
 }

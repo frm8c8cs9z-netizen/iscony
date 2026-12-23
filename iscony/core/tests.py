@@ -34162,7 +34162,7 @@ class TournamentScheduleBehaviorTests(TestCase):
         ).group(0)
         self.assertContains(response, 'id="scheduleModeToolbar"', count=1)
         self.assertEqual(re.findall(r'data-mode="([^"]+)"', toolbar),
-                         ["score", "overview", "pdf", "move", "referee"])
+                         ["score", "overview", "pdf", "move", "undo", "referee"])
         self.assertEqual(toolbar.count('aria-pressed="true"'), 1)
         self.assertIn('class="schedule-mode-button is-active" data-mode="score" '
                       'aria-pressed="true"', toolbar)

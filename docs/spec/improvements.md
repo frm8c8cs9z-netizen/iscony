@@ -198,7 +198,7 @@
 
 - 分類: 設計
 - 関係する章: 02_data_model.md「Schedule」、09_schedule.md
-- 現状: 当日の移動で元の位置に残す「抜け殻」を、Schedule の行（`is_ghost=True`）として持っている。抜け殻を隠すために既定のマネージャーを差し替えている（`Schedule.objects` は抜け殻を除く、`all_objects` はすべて、`iscony/core/models.py:2830-2837`）。
+- 現状: 当日の移動で元の位置に残す「抜け殻」を、Schedule の行（`is_ghost=True`）として持っている。抜け殻を隠すために既定のマネージャーを差し替えている（`Schedule.objects` は抜け殻を除く、`all_objects` はすべて、`iscony/core/models.py:2875-2882`）。 2026-12-23 の試合ごとの取り消しも、この持ち方のまま実装した(抜け殻の今の位置を使って戻す)。
 - 問題・影響: `Schedule.objects` と `all_objects` の使い分けを誤ると、抜け殻が試合として数えられたり、逆に見えなくなったりする。抜け殻にも (schedule_block, court, order) の一意が効くため、移動の処理が複雑になる（`docs/design_day_of_schedule_move.md`）。
 - 改善案: 再構築では、抜け殻は移動履歴（ScheduleMoveHistory）から表示時に作るか、別のテーブルに持つ。進行表の行と分ける。
 

@@ -124,7 +124,7 @@ class HqWorkerVisibilityTests(TestCase):
                             if "score_sheet" in menus:
                                 expected.add("pdf")
                             if "schedule_ops" in menus:
-                                expected.update({"move", "referee"})
+                                expected.update({"move", "undo", "referee"})
                             self.assertEqual(html.modes, expected)
                         if name == "schedule_view":
                             for query in ("?fragment=1&view=all", f"?fragment=1&view=block&block={self.block.pk}"):
@@ -168,7 +168,7 @@ class HqWorkerVisibilityTests(TestCase):
         response = self.client.get(self.url("schedule_view"))
         parser = OperationURLs(self.url("schedule_view"))
         parser.feed(response.content.decode())
-        self.assertEqual(parser.modes, {"overview", "score", "pdf", "move", "referee"})
+        self.assertEqual(parser.modes, {"overview", "score", "pdf", "move", "undo", "referee"})
         start(self.tournament, self.owner)
         response = self.client.get(self.url("tournament_detail"))
         self.assertContains(response, reverse("day_change_session_detail", args=[code]))

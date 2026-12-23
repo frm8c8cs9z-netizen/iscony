@@ -1,5 +1,6 @@
 {% load core_extras %}
                         {% if schedule %}
+                            {% can_use 'undo_schedule_move_api' 'POST' as undo_permitted %}{% if undo_permitted and schedule.undo_move_data %}data-undo-move="{{ schedule.undo_move_data }}"{% endif %}
                             data-block-id="{{ schedule.schedule_block_id }}"
                             data-block-name="{{ schedule.schedule_block.name }}"
                             data-court-id="{{ schedule.court_id }}"

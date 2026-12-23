@@ -4678,15 +4678,28 @@ def day_schedule_move_api(request, code):
 
 
 def undo_schedule_move_api(request, code):
-    from ..services.schedule_moves import undo_last_schedule_move
+    from ..services.schedule_moves import undo_last_schedule_move, undo_schedule_move
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "POSTで送信してください。"}, status=405)
     tournament = get_object_or_404(Tournament, code=code)
     try:
-        history = undo_last_schedule_move(
-            tournament, user=request.user if request.user.is_authenticated else None,
+        payload = json.loads(request.body) if request.body and request.content_type == "application/json" else {}
+        if not isinstance(payload, dict):
+            raise ValueError
+        history_id = payload.get("history_id")
+        operation = undo_last_schedule_move
+        args = [tournament]
+        if "history_id" in payload:
+            if isinstance(history_id, bool) or not isinstance(history_id, int):
+                raise ValueError
+            args.append(get_object_or_404(ScheduleMoveHistory, pk=history_id, tournament=tournament))
+            operation = undo_schedule_move
+        history = operation(
+            *args, user=request.user if request.user.is_authenticated else None,
             worker_name=getattr(getattr(request, "hq_worker", None), "name", ""),
         )
+    except (ValueError, TypeError):
+        return JsonResponse({"success": False, "error": "history_id は整数で指定してください。"}, status=400)
     except ValidationError as exc:
         return JsonResponse({"success": False, "error": " / ".join(exc.messages)}, status=400)
     return JsonResponse({"success": True, "schedule_id": history.schedule_id})

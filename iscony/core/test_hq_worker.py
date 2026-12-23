@@ -262,6 +262,24 @@ class HqWorkerTests(TestCase):
                            ("hq_worker_action", (self.tournament.code, self.worker.pk, "delete"))):
             self.assertEqual(self.client.post(self.url(name, *args)).status_code, 403)
 
+    def test_targeted_undo_permissions_and_data(self):
+        from .services.schedule_moves import move_schedule_with_ghost
+        history = move_schedule_with_ghost(self.schedule, self.block, self.other_court, 1)
+        self.menus()
+        self.enter()
+        page = self.client.get(self.url("schedule_view"))
+        self.assertNotContains(page, 'data-mode="undo"')
+        self.assertNotContains(page, "data-undo-move")
+        payload = json.dumps({"history_id": history.pk})
+        self.assertEqual(self.client.post(self.url("undo_schedule_move_api"), payload,
+                         content_type="application/json").status_code, 403)
+        self.menus("schedule_ops")
+        page = self.client.get(self.url("schedule_view"))
+        self.assertContains(page, 'data-mode="undo"')
+        self.assertContains(page, "data-undo-move")
+        self.assertEqual(self.client.post(self.url("undo_schedule_move_api"), payload,
+                         content_type="application/json").status_code, 200)
+
     def test_move_undo_audit_survives_worker_deletion(self):
         self.menus("schedule_ops")
         self.enter()
