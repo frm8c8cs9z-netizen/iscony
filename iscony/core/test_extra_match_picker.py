@@ -1,4 +1,7 @@
 """Map picker uses the same insertion suffix rule as the service."""
+from itertools import chain
+from unittest.mock import patch
+
 from django.test import TestCase, RequestFactory
 from django.contrib.auth import get_user_model
 from django.urls import reverse
@@ -25,6 +28,12 @@ class ExtraMatchPickerTests(TestCase):
 
     def context(self):
         return build_extra_match_picker(RequestFactory().get('/'), self.t, self.group)
+
+    def append_pickers(self, context):
+        return [cell['picker'] for band in context['bands']
+                for cell in chain(chain.from_iterable(row['cells'] for row in band['rows']),
+                                  band['append_cells'])
+                if cell.get('picker', {}).get('mode') == 'append']
 
     def test_list_priority_and_initial_and_bound_values(self):
         other_cat = Category.objects.create(tournament=self.t, name='別カテゴリ')
@@ -139,6 +148,7 @@ class ExtraMatchPickerTests(TestCase):
         context = self.context()
         self.assertNotIn('picker_append_tables', context)
         self.assertEqual(len(context['bands']), 2)
+        self.assertEqual(len(self.append_pickers(context)), 2)
         for band, block, order in zip(context['bands'], (self.block, second), (3, 4)):
             picker = band['append_cells'][0]['picker']
             self.assertEqual((picker['schedule_block_id'], picker['court_id'], picker['order']),
@@ -161,7 +171,10 @@ class ExtraMatchPickerTests(TestCase):
                                         order=order, round_robin_match=self.match())
         context = self.context()
         self.assertEqual(len(context['bands']), 1)
-        pickers = [cell['picker'] for cell in context['bands'][0]['append_cells']]
+        band = context['bands'][0]
+        self.assertEqual(band['rows'][2]['cells'][0]['picker']['mode'], 'append')
+        self.assertNotIn('picker', band['append_cells'][0])
+        pickers = self.append_pickers(context)
         self.assertEqual([(p['schedule_block_id'], p['court_id'], p['order']) for p in pickers],
                          [(self.block.pk, self.court.pk, 3), (second.pk, other.pk, 4)])
         response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
@@ -169,6 +182,80 @@ class ExtraMatchPickerTests(TestCase):
         self.assertContains(response, 'data-picker-mode="append"', count=2)
         for picker in pickers:
             self.assertContains(response, picker['description'])
+
+    def test_append_immediately_below_each_courts_last_slot(self):
+        other = Court.objects.create(tournament=self.t, name='Cコート', display_order=2)
+        for court, last in ((self.court, 3), (other, 5)):
+            for order in range(1, last + 1):
+                Schedule.objects.create(court=court, schedule_block=self.block,
+                                        order=order, round_robin_match=self.match())
+        context = self.context()
+        band = context['bands'][0]
+        short = band['rows'][3]['cells'][0]['picker']
+        long = band['append_cells'][1]['picker']
+        self.assertEqual((short['mode'], short['order']), ('append', 4))
+        self.assertEqual((long['mode'], long['order']), ('append', 6))
+        self.assertNotIn('picker', band['rows'][4]['cells'][0])
+        self.assertNotIn('picker', band['append_cells'][0])
+        self.assertIsNone(band['append_cells'][0]['target'])
+        self.assertEqual(len(self.append_pickers(context)), 2)
+        response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
+        self.assertContains(response, 'data-picker-mode="append"', count=2)
+        self.assertContains(response, 'class="map-append-row"', count=1)
+        self.assertContains(response, '<span class="map-append-label">最後に入れる</span>', count=2)
+        self.assertContains(response, 'picker-disabled')
+
+    def test_no_append_row_when_all_columns_have_space_inside_band(self):
+        from .views.progress_map import _all_schedule_bands
+
+        other = Court.objects.create(tournament=self.t, name='Cコート', display_order=2)
+        for court, order in ((self.court, 2), (other, 1), (other, 3)):
+            Schedule.objects.create(court=court, schedule_block=self.block,
+                                    order=order, round_robin_match=self.match())
+
+        def bands_with_trailing_space(tables, courts):
+            bands, headers = _all_schedule_bands(tables, courts)
+            band = bands[0]
+            band['end'] += 2
+            band['rows'][0]['group']['span'] += 2
+            for order in (4, 5):
+                band['rows'].append({'order': order, 'cells': [
+                    {'owner': self.block, 'schedule': None} for court in courts], 'group': None})
+            return bands, headers
+
+        # Exercise geometry with spare rows without changing the shared map builder.
+        with patch('core.views.progress_map._all_schedule_bands', side_effect=bands_with_trailing_space):
+            context = self.context()
+            self.assertEqual(context['bands'][0]['append_cells'], [])
+            self.assertEqual([p['order'] for p in self.append_pickers(context)], [3, 4])
+            self.assertNotIn('picker', context['bands'][0]['rows'][0]['cells'][0])
+            self.assertNotIn('picker', context['bands'][0]['rows'][-1]['cells'][0])
+            response = self.client.get(reverse('add_extra_round_robin_match', args=[self.group.pk]))
+            self.assertNotContains(response, 'class="map-append-row"')
+            self.assertContains(response, 'data-picker-mode="append"', count=2)
+
+    def test_ghost_is_counted_for_inline_append_and_bands_do_not_duplicate(self):
+        second = ScheduleBlock.objects.create(tournament=self.t, name='2日目', display_order=2)
+        other = Court.objects.create(tournament=self.t, name='Cコート', display_order=2)
+        for block in (self.block, second):
+            first = Schedule.objects.create(court=self.court, schedule_block=block,
+                                            order=1, round_robin_match=self.match())
+            Schedule.all_objects.create(court=self.court, schedule_block=block,
+                                        order=3, is_ghost=True, ghost_of=first)
+            Schedule.objects.create(court=other, schedule_block=block,
+                                    order=5, round_robin_match=self.match())
+        context = self.context()
+        self.assertEqual(len(context['bands']), 2)
+        for band in context['bands']:
+            self.assertNotIn('picker', band['rows'][1]['cells'][0])
+            self.assertNotIn('picker', band['rows'][2]['cells'][0])
+            self.assertEqual(band['rows'][3]['cells'][0]['picker']['order'], 4)
+            self.assertNotIn('picker', band['append_cells'][0])
+        pickers = self.append_pickers(context)
+        self.assertCountEqual(
+            [(p['schedule_block_id'], p['court_id'], p['order']) for p in pickers],
+            [(block.pk, court.pk, order) for block in (self.block, second)
+             for court, order in ((self.court, 4), (other, 6))])
 
     def test_badge_shared_cell(self):
         from django.template.loader import render_to_string

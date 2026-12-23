@@ -292,12 +292,32 @@ def build_extra_match_picker(request, tournament, group):
             cell["picker"].update(section=["このリーグ", "同じカテゴリ", "ほかのカテゴリ"][rank], rank=rank)
             replacements.append(cell["picker"])
 
+    # Count ghosts as occupied slots, just as prepare_map_targets does.
+    append_orders = {key: max(schedule.order for schedule in rows) + 1
+                     for key, rows in columns.items()}
+    appended = set()
     for band in context["bands"]:
         for row in band["rows"]:
             for cell in row["cells"]:
+                target = cell["target"]
+                if target and not cell.get("schedule"):
+                    key = (target["schedule_block_id"], target["court_id"])
+                    if (key not in appended
+                            and row["order"] == append_orders.get(key)):
+                        cell["target"] = dict(target, append=True)
+                        appended.add(key)
                 attach(cell)
         for cell in band["append_cells"]:
+            target = cell["target"]
+            key = (target["schedule_block_id"], target["court_id"]) if target else None
+            if (not columns.get(key) or key in appended
+                    or target["insert_order"] != band["end"] + 1):
+                cell["target"] = None
+                continue
             attach(cell)
+            appended.add(key)
+        if not any(cell.get("picker") for cell in band["append_cells"]):
+            band["append_cells"] = []
     context["replacement_slots"] = sorted(replacements, key=lambda t: (
         t["rank"], t["schedule_block"].display_order, t["schedule_block_id"],
         t["court"].display_order, t["court"].name, t["order"]))
