@@ -622,7 +622,7 @@ def _resolve_rank_or_result_reference(
         rankings = GroupRanking.objects.filter(
             group=source_group,
             rank=source_rank,
-        ).select_related("pair")
+        ).select_related("pair__participant")
 
         if rankings.count() != 1:
             raise ValidationError(

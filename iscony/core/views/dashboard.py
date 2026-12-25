@@ -247,6 +247,9 @@ def _schedule_block_tables(tournament, *, append_slots=False):
             "referee_participant",
             "referee_source_group",
             "referee_source_match__bracket",
+            "referee_source_match__winner__participant",
+            "referee_source_match__pair1__participant",
+            "referee_source_match__pair2__participant",
 
             "round_robin_match",
             "round_robin_match__pair1",
@@ -382,7 +385,9 @@ def _attach_resolved_referee_participants(block_tables):
     for block_table in block_tables:
         for row in block_table["table"]:
             for schedule in row["cells"]:
-                if schedule and not isinstance(schedule, dict) and schedule.referee_source_type:
+                if (schedule and not isinstance(schedule, dict) and not schedule.is_ghost
+                        and schedule.referee_source_type
+                        and not hasattr(schedule, "referee_resolved_participant")):
                     schedule.referee_resolved_participant = (
                         resolve_schedule_referee(schedule)
                     )

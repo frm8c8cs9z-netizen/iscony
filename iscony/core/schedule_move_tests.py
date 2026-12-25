@@ -924,7 +924,7 @@ class ScheduleMoveScreenTests(TestCase):
                 page.locator(source).tap()
                 self.assertNotIn('is-move-source', page.locator(source).get_attribute('class'))
                 page.locator(source).drag_to(page.locator(target))
-                page.wait_for_function('(args) => document.querySelector(args[0]).dataset.courtId === args[1]',
+                page.wait_for_function('(args) => document.querySelector(args[0])?.dataset.courtId === args[1]',
                                        arg=[source, str(self.b.pk)])
                 self.assertEqual(requests[-1][1], self.payload())
                 self.assertEqual(page.locator('#scheduleModeToolbar .is-active').get_attribute('data-mode'), 'move')
@@ -937,7 +937,7 @@ class ScheduleMoveScreenTests(TestCase):
                 page.locator('[data-mode="move"]').click()
                 page.locator(source).tap()
                 page.locator(f'#schedule-{ghost.pk}').tap()
-                page.wait_for_function('(args) => document.querySelector(args[0]).dataset.courtId === args[1]',
+                page.wait_for_function('(args) => document.querySelector(args[0])?.dataset.courtId === args[1]',
                                        arg=[source, str(self.a.pk)])
                 self.assertEqual(requests[-1][1]['target_court_id'], self.a.pk)
                 # A locked destination explains why insertion is refused.
@@ -962,11 +962,11 @@ class ScheduleMoveScreenTests(TestCase):
                     dialog.accept()
                 page.on('dialog', accept)
                 page.locator(destination).tap()
-                page.wait_for_function('(args) => document.querySelector(args[0]).dataset.blockId === args[1]',
+                page.wait_for_function('(args) => document.querySelector(args[0])?.dataset.blockId === args[1]',
                                        arg=[source, str(self.other_block.pk)])
                 self.assertEqual(requests[-1][1]['target_block_id'], self.other_block.pk)
                 page.locator('#scheduleUndoButton').click()
-                page.wait_for_function('(args) => document.querySelector(args[0]).dataset.blockId === args[1]',
+                page.wait_for_function('(args) => document.querySelector(args[0])?.dataset.blockId === args[1]',
                                        arg=[source, str(self.block.pk)])
                 self.assertEqual(confirmations[-1], 'この移動を元に戻します。よろしいですか。')
                 self.assertEqual(requests[-1], (self.undo_url, {}))

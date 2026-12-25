@@ -118,11 +118,16 @@ def schedule_progress_map(request, tournament_code):
     return render(request, template, context)
 
 
-def build_schedule_map_context(request, tournament, *, block_tables=None, interactive=False, public_map=False):
+def build_schedule_map_context(request, tournament, *, block_tables=None, interactive=False, public_map=False, show_map_umpire=None):
     """Share map geometry; public maps use real rows, all blocks and no operator controls."""
     from .dashboard import _schedule_block_tables
 
     source = block_tables if block_tables is not None else _schedule_block_tables(tournament, append_slots=not public_map)
+    if show_map_umpire is None:
+        show_map_umpire = not public_map
+    if show_map_umpire:
+        from .dashboard import _attach_resolved_referee_participants
+        _attach_resolved_referee_participants(source)
     tables = [dict(table, table=[
         {"order": row["order"], "cells": [None if isinstance(cell, dict) else cell for cell in row["cells"]]}
         for row in (table["table"] if public_map else table["table"][:-1])
@@ -169,6 +174,15 @@ def build_schedule_map_context(request, tournament, *, block_tables=None, intera
                     schedule.map_label = match.match_label or match.match_code
                 else:
                     continue
+                schedule.map_umpire_code = ""
+                if show_map_umpire:
+                    participant = schedule.referee_participant
+                    if not participant and schedule.referee_source_type:
+                        resolved = getattr(schedule, "referee_resolved_participant", None)
+                        # The resolver returns a LeagueEntry/TournamentEntry slot.
+                        participant = resolved.participant if resolved else None
+                    if participant:
+                        schedule.map_umpire_code = participant.entry_code or ""
                 schedule.map_color = colors[category.pk]
                 table["total"] += 1
                 table["finished"] += bool(schedule.finished)
@@ -181,15 +195,11 @@ def build_schedule_map_context(request, tournament, *, block_tables=None, intera
     courts = sorted({court.pk: court for table in tables for court in table["courts"]
                      if court.pk in used_courts}.values(), key=lambda court: (court.display_order, court.name))
     bands, header_blocks = _all_schedule_bands(tables, courts)
-    context = {"public_map": public_map, "interactive_map": interactive, "view_mode": view_mode, "bands": bands, "courts": courts,
+    context = {"show_map_umpire": show_map_umpire, "public_map": public_map, "interactive_map": interactive, "view_mode": view_mode, "bands": bands, "courts": courts,
                "block_summaries": [t for t in tables if t["block"].pk not in header_blocks],
                "tournament": tournament, "blocks": blocks, "selected": selected,
                "legend": [c for c in categories if c.pk in used], "total": total,
                "finished": finished, "updated_at": timezone.localtime()}
-    if interactive:
-        from .dashboard import _attach_resolved_referee_participants
-        if block_tables is None:
-            _attach_resolved_referee_participants(source)
     prepare_map_targets(tables, bands, courts)
     return context
 
@@ -242,7 +252,7 @@ def build_extra_match_picker(request, tournament, group):
     from ..services.operations import extra_match_insertion_locked
 
     source = _schedule_block_tables(tournament, append_slots=True)
-    context = build_schedule_map_context(request, tournament, block_tables=source)
+    context = build_schedule_map_context(request, tournament, block_tables=source, show_map_umpire=False)
     context.update(picker_map=True, view_mode="all")
     columns = {}
     for table in source:

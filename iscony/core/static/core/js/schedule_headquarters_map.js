@@ -54,7 +54,7 @@ function setupHeadquartersMap(api) {
       cell.classList.toggle('map-target-disabled', Boolean(source) && Boolean(cell.dataset.moveLocked));
       cell.classList.toggle('is-move-source', cell === source);
       cell.setAttribute('aria-disabled', String(!enabled));
-      cell.setAttribute('aria-label', `${position(cell)} ${cell.dataset.matchLabel || (cell.dataset.isGhost ? '移動済み' : '空き枠')}`);
+      cell.setAttribute('aria-label', `${position(cell)} ${cell.dataset.matchLabel || (cell.dataset.isGhost ? '移動済み' : '空き枠')}${cell.dataset.mapUmpireCode ? ' 審判 ' + cell.dataset.mapUmpireCode : ''}`);
     });
   }
   function showDialog(fragment, message, label, action) {

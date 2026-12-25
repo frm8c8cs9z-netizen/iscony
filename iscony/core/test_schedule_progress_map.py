@@ -226,6 +226,185 @@ class ProgressMapTests(TestCase):
                 self.assertContains(self.client.get(url),
                                     'class="map-label" title="22-24">22-24</span>')
 
+    def operator_map_responses(self):
+        for url in (self.url, reverse("schedule_view", args=[self.tournament.code])):
+            for params in ({}, {"fragment": "1"}):
+                yield self.client.get(url, params)
+
+    def test_direct_umpire_code_in_operator_and_print_maps(self):
+        participant = self.current.round_robin_match.pair1.participant
+        participant.entry_code = "3A5"
+        participant.save(update_fields=["entry_code"])
+        self.current.referee_participant = participant
+        self.current.save(update_fields=["referee_participant"])
+        for response in self.operator_map_responses():
+            self.assertTrue(response.context["show_map_umpire"])
+            self.assertContains(response, '<wbr><span class="map-umpire-code">(3A5)</span>', count=1)
+            self.assertContains(response, 'title="3A5-P2 審判 3A5"')
+            if response.context["interactive_map"]:
+                self.assertContains(response, 'data-map-umpire-code="3A5"', count=1)
+
+    @override_settings(PUBLIC_VIEW_CACHE_SECONDS=0)
+    def test_public_and_extra_picker_hide_umpire(self):
+        from unittest.mock import patch
+        participant = self.current.round_robin_match.pair1.participant
+        self.current.referee_participant = participant
+        self.current.save(update_fields=["referee_participant"])
+        public_url = self.map_urls()[2]
+        response = self.client.get(public_url)
+        self.assertFalse(response.context["show_map_umpire"])
+        self.assertNotContains(response, 'class="map-umpire-code"')
+        self.assertContains(response, participant.short_name)
+        group = self.current.round_robin_match.group
+        with patch("core.views.dashboard._attach_resolved_referee_participants") as attach:
+            response = self.client.get(reverse("add_extra_round_robin_match", args=[group.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, 'class="map-umpire-code"')
+        attach.assert_not_called()
+
+    def test_result_umpire_uses_participant_entry_code_and_waits_for_result(self):
+        source = TournamentMatch.objects.get(match_code="MAP-FINAL")
+        self.current.referee_source_type = "tournament_result"
+        self.current.referee_source_match = source
+        self.current.referee_source_result = "winner"
+        self.current.save()
+        for response in self.operator_map_responses():
+            self.assertNotContains(response, 'class="map-umpire-code"')
+        source.winner = source.pair1
+        source.save(update_fields=["winner"])
+        for response in self.operator_map_responses():
+            self.assertContains(response, '<span class="map-umpire-code">(P1)</span>', count=1)
+            self.assertNotContains(response, '(T1)</span>')
+        self.current.referee_source_result = "loser"
+        self.current.save(update_fields=["referee_source_result"])
+        for response in self.operator_map_responses():
+            self.assertContains(response, '<span class="map-umpire-code">(P2)</span>', count=1)
+
+    def test_note_ghost_and_empty_entry_code_are_hidden(self):
+        participant = self.current.round_robin_match.pair1.participant
+        ghost = Schedule.all_objects.get(is_ghost=True)
+        ghost.referee_participant = participant
+        ghost.save(update_fields=["referee_participant"])
+        self.current.referee_note = "本部担当"
+        self.current.save(update_fields=["referee_note"])
+        for response in self.operator_map_responses():
+            self.assertNotContains(response, 'class="map-umpire-code"')
+        participant.entry_code = ""
+        participant.save(update_fields=["entry_code"])
+        self.current.referee_participant = participant
+        self.current.save(update_fields=["referee_participant"])
+        for response in self.operator_map_responses():
+            self.assertNotContains(response, 'class="map-umpire-code"')
+
+    def test_code_preparation_adds_no_queries_and_public_flag_is_reusable(self):
+        from django.test import RequestFactory
+        from unittest.mock import patch
+        from .views.dashboard import _schedule_block_tables, _attach_resolved_referee_participants
+        from .views.progress_map import build_schedule_map_context
+        from .services.category_colors import category_color_rows
+        participant = self.current.round_robin_match.pair1.participant
+        self.current.referee_participant = participant
+        self.current.save(update_fields=["referee_participant"])
+        source = TournamentMatch.objects.get(match_code="MAP-FINAL")
+        source.winner = source.pair1
+        source.save(update_fields=["winner"])
+        Schedule.objects.filter(tournament_match=self.pending).update(
+            referee_source_type="tournament_result", referee_source_match=source,
+            referee_source_result="winner")
+        tables = _schedule_block_tables(self.tournament, append_slots=True)
+        with self.assertNumQueries(0):
+            _attach_resolved_referee_participants(tables)
+        categories = category_color_rows(self.tournament, read_only=True)
+        with patch("core.views.progress_map.category_color_rows", return_value=categories):
+            with self.assertNumQueries(0):
+                context = build_schedule_map_context(RequestFactory().get("/"), self.tournament,
+                    block_tables=tables, show_map_umpire=True)
+        self.assertTrue(context["show_map_umpire"])
+        self.assertEqual(self._map_schedule(context, self.current.pk).map_umpire_code, "P1")
+        public_tables = _schedule_block_tables(self.tournament, append_slots=False)
+        with patch("core.views.dashboard._attach_resolved_referee_participants") as attach:
+            build_schedule_map_context(RequestFactory().get("/"), self.tournament,
+                block_tables=public_tables, public_map=True)
+        attach.assert_not_called()
+        context = build_schedule_map_context(RequestFactory().get("/"), self.tournament,
+            block_tables=public_tables, public_map=True, show_map_umpire=True)
+        self.assertEqual(self._map_schedule(context, self.current.pk).map_umpire_code, "P1")
+
+    @staticmethod
+    def _map_schedule(context, pk):
+        return next(cell["schedule"] for band in context["bands"] for row in band["rows"]
+                    for cell in row["cells"] if cell["schedule"] and cell["schedule"].pk == pk)
+
+    def test_league_rank_and_unassigned_result_slot(self):
+        from .models import GroupRanking
+        match = self.current.round_robin_match
+        self.current.referee_source_type = "league_rank"
+        self.current.referee_source_group = match.group
+        self.current.referee_source_rank = 1
+        self.current.save()
+        GroupRanking.objects.create(group=match.group, pair=match.pair1, rank=1)
+        for response in self.operator_map_responses():
+            self.assertNotContains(response, 'class="map-umpire-code"')
+        match.pair1_games, match.pair2_games = 4, 0
+        match.save(update_fields=["pair1_games", "pair2_games"])
+        for response in self.operator_map_responses():
+            self.assertContains(response, '<span class="map-umpire-code">(P1)</span>', count=1)
+        match.pair1.participant = None
+        match.pair1.save(update_fields=["participant"])
+        for response in self.operator_map_responses():
+            self.assertNotContains(response, 'class="map-umpire-code"')
+
+    def test_browser_umpire_wrap_and_headquarters_accessible_name(self):
+        from pathlib import Path
+        from urllib.parse import urlsplit
+        from playwright.sync_api import sync_playwright
+        schedule = Schedule.objects.get(tournament_match=self.pending)
+        schedule.referee_participant = self.current.round_robin_match.pair1.participant
+        schedule.save(update_fields=["referee_participant"])
+        self.pending.match_label = "ABCDEFGHIJKLM" * 3
+        self.pending.save(update_fields=["match_label"])
+        static = Path(__file__).parent / "static"
+        pages = [(url, self.client.get(url).content.decode()) for url in
+                 (self.url, reverse("schedule_view", args=[self.tournament.code]))]
+        with sync_playwright() as pw, pw.chromium.launch() as browser:
+            for url, html in pages:
+                page = browser.new_page()
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+
+                def serve(route):
+                    path = urlsplit(route.request.url).path
+                    if path.startswith("/static/"):
+                        route.fulfill(path=str(static / path.removeprefix("/static/")))
+                    else:
+                        route.fulfill(body=html, content_type="text/html")
+
+                page.route("**/*", serve)
+                page.goto("http://map.test/")
+                label = page.locator('.map-label').filter(has=page.locator('.map-umpire-code')).first
+                label.wait_for(state="visible")
+                dimensions = label.evaluate("""e => {
+                    const code = e.querySelector('.map-umpire-code');
+                    const range = document.createRange();
+                    range.selectNodeContents(code);
+                    return {rects: range.getClientRects().length,
+                        codeTop:code.getBoundingClientRect().top, labelTop:e.getBoundingClientRect().top,
+                        codeFont:getComputedStyle(code).fontSize, labelFont:getComputedStyle(e).fontSize,
+                        width:e.closest('td').getBoundingClientRect().width};
+                }""")
+                self.assertEqual(dimensions["rects"], 1)
+                self.assertGreater(dimensions["codeTop"], dimensions["labelTop"], (url, dimensions))
+                self.assertEqual(dimensions["codeFont"], dimensions["labelFont"])
+                if url == self.url:
+                    self.assertAlmostEqual(dimensions["width"], 72, delta=0.1)
+                if url != self.url:
+                    cell = label.locator("xpath=ancestor::td")
+                    self.assertIn("審判 P1", cell.get_attribute("aria-label"))
+                baseline_width = label.evaluate("e => {e.querySelector('.map-umpire-code').remove(); return e.closest('td').getBoundingClientRect().width;}")
+                self.assertAlmostEqual(dimensions["width"], baseline_width, delta=0.1)
+                self.assertEqual(errors, [])
+                page.close()
+
     def test_map_width_and_print_controls(self):
         urls = self.map_urls()
         for index, url in enumerate(urls):
