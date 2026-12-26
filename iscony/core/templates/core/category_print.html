@@ -1,0 +1,46 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% load core_extras %}
+{% block content %}
+<h2>{{ category.name }}をまとめて印刷</h2>
+<link rel="stylesheet" href="{% static 'core/hq_comment.css' %}">
+{% include "core/_stage_print_style.html" %}
+{% include "core/_print_league_style.html" %}
+<div class="stage-print-controls">
+    {% can_use 'category_stage_overview' 'GET' as can_view_stage_overview %}
+    {% if can_view_stage_overview %}<a href="{% url 'category_stage_overview' category.id %}">← 横断表示へ戻る</a>{% endif %}
+    <label>用紙 <select id="print-paper"><option value="A4"{% if category.print_paper == 'A4' %} selected{% endif %}>A4</option><option value="A3"{% if category.print_paper == 'A3' %} selected{% endif %}>A3</option></select></label>
+    <label>向き <select id="print-orientation"><option value="portrait"{% if category.print_orientation == 'portrait' %} selected{% endif %}>縦</option><option value="landscape"{% if category.print_orientation == 'landscape' %} selected{% endif %}>横</option></select></label>
+    {% include "core/_stage_print_repeat_header.html" %}
+    <label><input type="checkbox" id="print-frame"> リーグを囲む枠を表示する</label>
+    <button type="button" id="print-button">印刷</button>
+</div>
+<div id="print-stage-controls">
+{% for row in print_stages %}
+    <fieldset data-stage-control="{{ row.stage.pk }}">
+        <legend><label><input type="checkbox" data-setting="selected" checked> {{ row.stage.name }}</label></legend>
+        {% if row.stage.stage_type == 'league' %}
+        <label>1行に並べる数 <select data-setting="columns">{% for n in column_choices %}<option value="{{ n }}"{% if n == row.stage.print_columns %} selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+        {% elif row.has_split %}
+        <label>上位トーナメントの置き方 <select data-setting="winner-placement"><option value="separate">別のページ</option><option value="together">最後のページに一緒に</option></select></label>
+        {% endif %}
+        <label><input type="checkbox" data-setting="continue"{% if row.stage.print_continue %} checked{% endif %}{% if forloop.first %} disabled{% endif %}> 上のStageに続けて印刷</label>
+    </fieldset>
+{% empty %}<p>Stageがありません。</p>{% endfor %}
+</div>
+{% include "core/_print_save.html" %}
+<main id="league-print" data-category-print>
+    {% include "core/_stage_print_page.html" %}
+    <div id="print-pages"></div>
+    <div id="print-sources" hidden>
+    {% for row in print_stages %}
+        <section data-print-stage data-stage-id="{{ row.stage.pk }}" data-stage-type="{{ row.stage.stage_type }}" data-stage-name="{{ row.stage.name }}">
+        {% if row.stage.stage_type == 'league' %}{% include "core/_print_league_source.html" with display_groups=row.display_groups %}
+        {% else %}{% include "core/_print_tournament_source.html" with display_brackets=row.display_brackets %}{% endif %}
+        </section>
+    {% endfor %}
+    </div>
+</main>
+<script src="{% static 'core/js/round_robin_rows.js' %}"></script>
+<script src="{% static 'core/js/stage_print.js' %}"></script>
+{% endblock %}

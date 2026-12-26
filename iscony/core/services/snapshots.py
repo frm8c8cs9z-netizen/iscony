@@ -288,6 +288,10 @@ def build_category_snapshot_payload(category):
         "bracket_comments": list(TournamentBracket.objects.filter(category=category).order_by("pk").values("id", "hq_comment")),
         "league_entries": league_entries,
         "tournament_entries": tournament_entries,
+        "print_settings": {
+            "paper": category.print_paper, "orientation": category.print_orientation,
+            "stages": list(Stage.objects.filter(category=category).values("id", "print_columns", "print_continue")),
+        },
         "stage_leg_settings": [
             {"id": stage.pk, "leg_number_start": stage.leg_number_start,
              "show_leg_numbers": stage.show_leg_numbers}
@@ -516,6 +520,16 @@ def _restore_category_payload(
             for item in payload.get(key, []):
                 model.objects.filter(category=category, pk=item["id"]).update(
                     hq_comment=item.get("hq_comment", ""),
+                )
+        if "print_settings" in payload:
+            printing = payload["print_settings"]
+            Category.objects.filter(pk=category.pk).update(
+                print_paper=printing.get("paper", "A4"), print_orientation=printing.get("orientation", "portrait"),
+            )
+            Stage.objects.filter(category=category).update(print_columns=3, print_continue=False)
+            for item in printing.get("stages", []):
+                Stage.objects.filter(pk=item["id"], category=category).update(
+                    print_columns=item["print_columns"], print_continue=item["print_continue"],
                 )
         current_rr_ids, _ = _current_category_match_ids(category)
 

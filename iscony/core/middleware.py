@@ -37,6 +37,8 @@ class IsconyLoginRequiredMiddleware(LoginRequiredMiddleware):
 TOURNAMENT_URL_LOOKUPS = {
     'tournament_backup_revive': (TournamentBackup, 'backup_id', 'pk', 'tournament'),
     'category_detail': (Category, 'category_id', 'pk', 'tournament'),
+    'category_print': (Category, 'category_id', 'pk', 'tournament'),
+    'category_print_settings_api': (Category, 'category_id', 'pk', 'tournament'),
     'league_stage_print': (Category, 'category_id', 'pk', 'tournament'),
     'tournament_stage_print': (Category, 'category_id', 'pk', 'tournament'),
     'category_stage_overview': (Category, 'category_id', 'pk', 'tournament'),

@@ -12,7 +12,7 @@ MENU_URLS = {
     "view": frozenset({
         "tournament_detail", "category_stage_overview", "schedule_view", "category_detail",
         "tournament_bracket_detail", "league_stage_print", "tournament_stage_print",
-        "schedule_print", "schedule_progress_map",
+        "schedule_print", "schedule_progress_map", "category_print", "category_print_settings_api",
     }),
     "result_input": frozenset({
         "result_input_select", "reception_match_search", "input_match_score",
@@ -85,7 +85,8 @@ def allowed_urls(worker):
 def worker_can_use(worker, url_name, method="GET"):
     """URL・メソッドの許可判定。大会の一致は呼び出し側で確かめる。"""
     return (url_name in allowed_urls(worker)
-            and (url_name not in MENU_URLS["view"] or method.upper() in {"GET", "HEAD"}))
+            and (url_name not in MENU_URLS["view"] or method.upper() in {"GET", "HEAD"}
+                 or (url_name == "category_print_settings_api" and method.upper() == "POST")))
 
 
 def clear_worker_session(request):

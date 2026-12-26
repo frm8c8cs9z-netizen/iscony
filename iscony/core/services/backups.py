@@ -415,6 +415,7 @@ def _compatible_schema_version(saved, current):
         "0083_tournament_score_sheet_print_match_key",
         "0084_tournament_ownership",
         "0085_hq_worker",
+        "0086_category_print_settings",
     ]
     return saved == current or (
         saved in compatible and current in compatible

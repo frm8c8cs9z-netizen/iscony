@@ -176,6 +176,8 @@ def clone_tournament_without_results(source, *, name, code, owner=None):
                 name=old.name,
                 display_order=old.display_order,
                 color=color_map.get(old.color_id),
+                print_paper=old.print_paper,
+                print_orientation=old.print_orientation,
             )
 
         for old in TournamentOrganizationField.objects.filter(
@@ -201,6 +203,8 @@ def clone_tournament_without_results(source, *, name, code, owner=None):
                 stage_type=old.stage_type,
                 leg_number_start=old.leg_number_start,
                 show_leg_numbers=old.show_leg_numbers,
+                print_columns=old.print_columns,
+                print_continue=old.print_continue,
                 display_order=old.display_order,
             )
 

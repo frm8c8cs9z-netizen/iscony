@@ -1,36 +1,13 @@
 {% extends "core/base.html" %}
 {% load tz static %}
+{% load core_extras %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'core/hq_comment.css' %}">
 {% include "core/_stage_print_style.html" %}
-<style>
-    .league-print-controls { display: flex; flex-wrap: wrap; gap: 1em; align-items: center; margin: 1em 0; }
-    #league-print { width: max-content; box-sizing: border-box; color: #000; background: #fff; }
-    #league-print h2 { font-size: 16pt; margin: 0 0 4mm; }
-    .league-print-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; align-items: start; }
-    .league-print-group { min-width: 0; padding: 2mm; border: 1px solid #999; break-inside: avoid; page-break-inside: avoid; }
-    #league-print .print-no-league-frame .league-print-group { border: 0; background: transparent; border-radius: 0; box-shadow: none; }
-    .league-print-group h3, .league-print-group h4 { font-size: 1.1em; margin: 0 0 0.5em; }
-    #league-print table { min-width: 0; width: max-content; table-layout: auto; margin: 0 0 1em; font-size: inherit; }
-    #league-print table:not(.round-robin-table) { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
-    #league-print table:not(.round-robin-table) th:first-child { width: 44%; }
-    #league-print th, #league-print td { padding: 0.25em; }
-    #league-print .rr-code-col { width: 2.2em; }
-    #league-print .rr-name-col { width: 10em; }
-    #league-print .rr-score-col, #league-print .rr-stat-col { width: 2.2em; }
-    #league-print .score-chip { min-width: 1.5em; min-height: 1.5em; padding: 0 0.2em; border-width: 1px; }
-    #league-print, #league-print * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-    #league-print [hidden] { display: none !important; }
-    .league-print-time { font-size: 9pt; text-align: right; margin-top: 3mm; }
-    @media print {
-        html, body { margin: 0 !important; padding: 0 !important; min-width: 0 !important; background: #fff !important; }
-        body > :not(#league-print) { display: none !important; }
-        #league-print { margin: 0; }
-        #league-print a, #league-print button { display: none !important; }
-
-    }
-</style>
+{% include "core/_print_league_style.html" %}
 <div class="league-print-controls">
+    {% can_use 'category_stage_overview' 'GET' as can_view_stage_overview %}
+    {% if can_view_stage_overview %}<a href="{% url 'category_stage_overview' category.id %}#stage-{{ stage.id }}">← 横断表示へ戻る</a>{% endif %}
     <label>印刷内容
         <select id="print-content">
             <option value="league"{% if print_options.content == "league" %} selected{% endif %}>リーグ表(追加試合を含む)</option>
@@ -66,19 +43,8 @@
 <main id="league-print">
     {% include "core/_stage_print_page.html" %}
     <div id="print-pages"></div>
-    <div id="print-sources" hidden>
-    <div class="league-print-grid" data-content="league"{% if print_options.content == "tie" %} hidden{% endif %}>
-        {% for data in display_groups %}
-            <section class="league-print-group">
-                <h3>{{ data.group.name }}</h3>
-                {% include "core/_round_robin_table.html" with data=data pairs=data.pairs rows=data.table_rows row_template="core/_round_robin_main_row.html" row_score_link_kind="plain" blank_unfinished_stats=True use_league_score_colors=use_league_score_colors table_kind="main" %}
-                {% include "core/_round_robin_extra_matches.html" with extra_matches=data.extra_matches link_kind="plain" %}
-                {% include "core/_hq_comment.html" with comment=data.group.hq_comment %}
-            </section>
-        {% empty %}
-            <p>リーグがありません。</p>
-        {% endfor %}
-    </div>
+    <div id="print-sources" hidden data-stage-id="{{ stage.pk }}" data-stage-type="{{ stage.stage_type }}">
+{% include "core/_print_league_source.html" %}
     <div class="league-print-grid" data-content="tie"{% if print_options.content != "tie" %} hidden{% endif %}>
         {% for data in display_groups %}
             {% if data.tie_tables %}
@@ -97,5 +63,6 @@
     </div>
 </main>
 <script src="{% static 'core/js/round_robin_rows.js' %}"></script>
+{% include "core/_print_save.html" %}
 <script src="{% static 'core/js/stage_print.js' %}"></script>
 {% endblock %}

@@ -125,7 +125,7 @@ class HqWorkerTests(TestCase):
                     request.hq_worker = self.worker
                     request.resolver_match = SimpleNamespace(url_name=name, namespace="")
                     with patch("core.middleware.resolve_request_tournament", return_value=self.tournament):
-                        if menu == "view" and method == "POST":
+                        if menu == "view" and method == "POST" and name != "category_print_settings_api":
                             self.assertEqual(middleware.process_view(request, None, (), {}).status_code, 403)
                         else:
                             self.assertIsNone(middleware.process_view(request, None, (), {}))

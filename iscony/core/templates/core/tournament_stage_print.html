@@ -1,9 +1,12 @@
 {% extends "core/base.html" %}
 {% load static %}
+{% load core_extras %}
 {% block content %}
 <link rel="stylesheet" href="{% static 'core/hq_comment.css' %}">
 {% include "core/_stage_print_style.html" %}
 <div class="stage-print-controls">
+    {% can_use 'category_stage_overview' 'GET' as can_view_stage_overview %}
+    {% if can_view_stage_overview %}<a href="{% url 'category_stage_overview' category.id %}#stage-{{ stage.id }}">← 横断表示へ戻る</a>{% endif %}
     <label>用紙 <select id="print-paper">
         <option value="A4"{% if print_options.paper == "A4" %} selected{% endif %}>A4</option>
         <option value="A3"{% if print_options.paper == "A3" %} selected{% endif %}>A3</option>
@@ -22,27 +25,10 @@
 <main id="tournament-print">
     {% include "core/_stage_print_page.html" %}
     <div id="print-pages"></div>
-    <div id="print-sources" hidden>
-        {% for data in display_brackets %}
-            <section data-bracket-name="{{ data.bracket.name }}">
-                {% for svg_bracket in data.svg_brackets %}
-                    <div class="print-diagram" data-split-role="{{ svg_bracket.split_role|default:'whole' }}" data-title="{% if svg_bracket.split_role == 'winner' %}上位トーナメント{% elif svg_bracket.split_role == 'block' %}ブロック{{ svg_bracket.block_number }}{% endif %}">
-                        <h3>{{ data.bracket.name }}{% if svg_bracket.split_role == 'winner' or svg_bracket.split_role == 'block' %} / {% endif %}{% if svg_bracket.split_role == 'winner' %}上位トーナメント{% elif svg_bracket.split_role == 'block' %}ブロック{{ svg_bracket.block_number }}{% endif %}</h3>
-                        {% include "core/_svg_bracket.html" with svg_bracket=svg_bracket aria_label=data.bracket.name %}
-                        {% if forloop.last %}{% include "core/_hq_comment.html" with comment=data.bracket.hq_comment %}{% endif %}
-                    </div>
-                {% empty %}
-                    {% if data.svg_bracket %}
-                        <div class="print-diagram" data-split-role="whole" data-title="">
-                            <h3>{{ data.bracket.name }}</h3>
-                            {% include "core/_svg_bracket.html" with svg_bracket=data.svg_bracket aria_label=data.bracket.name %}
-                        {% include "core/_hq_comment.html" with comment=data.bracket.hq_comment %}
-                        </div>
-                    {% else %}<p>対戦表がありません。</p>{% include "core/_hq_comment.html" with comment=data.bracket.hq_comment %}{% endif %}
-                {% endfor %}
-            </section>
-        {% empty %}<p>トーナメント表がありません。</p>{% endfor %}
+    <div id="print-sources" hidden data-stage-id="{{ stage.pk }}" data-stage-type="{{ stage.stage_type }}">
+{% include "core/_print_tournament_source.html" %}
     </div>
 </main>
+{% include "core/_print_save.html" %}
 <script src="{% static 'core/js/stage_print.js' %}"></script>
 {% endblock %}

@@ -28,3 +28,7 @@
 なお、ファイル取り込み時の既存大会IDとコードの一致確認は維持します。旧コードのファイルを、新コードで復活済みの同じIDの大会へ再取り込みする仕様は追加していません。上記の復元は保存済み・再紐付けされたバックアップを使います。
 
 検証: `core/test_backup_revive_codes.py`、`core/tests.py` の `TournamentBackupTests`・`TournamentBackupStageTwoTests`。
+
+### 印刷設定の保存・復元（2026-12-26）
+
+【実装済】Categoryの `print_paper` / `print_orientation`、Stageの `print_columns` / `print_continue`（0086）は大会バックアップの汎用シリアライズと復元に含む。0085以前の互換バックアップはモデル既定値を補う。大会の複製は4項目を明示してコピーする。大会／カテゴリのスナップショットはカテゴリpayloadの `print_settings` に保存し、該当範囲の復元で戻す。項目のない旧スナップショットでは印刷設定を変更しない。カテゴリの日程区分だけの復元では印刷設定を変えない。

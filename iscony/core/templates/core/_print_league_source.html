@@ -1,0 +1,12 @@
+    <div class="league-print-grid" data-content="league"{% if print_options.content == "tie" %} hidden{% endif %}>
+        {% for data in display_groups %}
+            <section class="league-print-group">
+                <h3>{{ data.group.name }}</h3>
+                {% include "core/_round_robin_table.html" with data=data pairs=data.pairs rows=data.table_rows row_template="core/_round_robin_main_row.html" row_score_link_kind="plain" blank_unfinished_stats=True use_league_score_colors=use_league_score_colors table_kind="main" %}
+                {% include "core/_round_robin_extra_matches.html" with extra_matches=data.extra_matches link_kind="plain" %}
+                {% include "core/_hq_comment.html" with comment=data.group.hq_comment %}
+            </section>
+        {% empty %}
+            <p>リーグがありません。</p>
+        {% endfor %}
+    </div>

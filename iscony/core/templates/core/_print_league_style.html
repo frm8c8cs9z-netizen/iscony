@@ -1,0 +1,27 @@
+<style>
+    .league-print-controls { display: flex; flex-wrap: wrap; gap: 1em; align-items: center; margin: 1em 0; }
+    #league-print { width: max-content; box-sizing: border-box; color: #000; background: #fff; }
+    #league-print h2 { font-size: 16pt; margin: 0 0 4mm; }
+    .league-print-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4mm; align-items: start; }
+    .league-print-group { min-width: 0; padding: 2mm; border: 1px solid #999; break-inside: avoid; page-break-inside: avoid; }
+    #league-print .print-no-league-frame .league-print-group { border: 0; background: transparent; border-radius: 0; box-shadow: none; }
+    .league-print-group h3, .league-print-group h4 { font-size: 1.1em; margin: 0 0 0.5em; }
+    #league-print table { min-width: 0; width: max-content; table-layout: auto; margin: 0 0 1em; font-size: inherit; }
+    #league-print table:not(.round-robin-table) { width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
+    #league-print table:not(.round-robin-table) th:first-child { width: 44%; }
+    #league-print th, #league-print td { padding: 0.25em; }
+    #league-print .rr-code-col { width: 2.2em; }
+    #league-print .rr-name-col { width: 10em; }
+    #league-print .rr-score-col, #league-print .rr-stat-col { width: 2.2em; }
+    #league-print .score-chip { min-width: 1.5em; min-height: 1.5em; padding: 0 0.2em; border-width: 1px; }
+    #league-print, #league-print * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    #league-print [hidden] { display: none !important; }
+    .league-print-time { font-size: 9pt; text-align: right; margin-top: 3mm; }
+    @media print {
+        html, body { margin: 0 !important; padding: 0 !important; min-width: 0 !important; background: #fff !important; }
+        body > :not(#league-print) { display: none !important; }
+        #league-print { margin: 0; }
+        #league-print a, #league-print button { display: none !important; }
+
+    }
+</style>

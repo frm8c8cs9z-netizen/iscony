@@ -16,6 +16,8 @@
 {% endblock %}
 
 {% block content %}
+{% can_use 'category_print' 'GET' as can_print_category %}
+{% if can_print_category %}<a class="button" href="{% url 'category_print' category.pk %}">カテゴリをまとめて印刷</a>{% endif %}
 <link rel="stylesheet" href="{% static 'core/hq_comment.css' %}">
 
 <style>

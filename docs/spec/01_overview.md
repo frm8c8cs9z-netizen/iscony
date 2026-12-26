@@ -22,11 +22,13 @@
 | 結果入力 | 【実装済】 | `input_match_score`（`urls.py:297`）、`input_tournament_match_score`（`urls.py:704`） | 10章 |
 | 順位・勝ち上がり・次の Stage への進出 | 【実装済】 | `_calculate_group_ranks`（`iscony/core/services/operations.py:2810`）、`advance_tournament_winner`（`:3764`）、`auto_apply_stage_advancements_if_ready`（`:1040`） | 5〜7章 |
 | 公開（大会トップ・進行表・カテゴリ別結果） | 【実装済】 | `public_tournament_detail`（`urls.py:156`）、`public_schedule_view_token`（`urls.py:291`）、`public_category_results_token`（`urls.py:168`） | 12章 |
-| 印刷・スコアシートPDF | 【実装済】 | `schedule_print`（`urls.py:279`）、`league_stage_print`（`urls.py:101`）、`score_sheet_pdf`（`urls.py:333`） | 13章 |
+| カテゴリ・Stage印刷・スコアシートPDF | 【実装済】 | `category_print`（`core/views/stage.py`）、 `schedule_print`（`urls.py:279`）、`league_stage_print`（`urls.py:101`）、`score_sheet_pdf`（`urls.py:333`） | 13章 |
 | バックアップとスナップショット | 【実装済】 | `tournament_backup_list`（`urls.py:175`）、`tournament_snapshot_list`（`urls.py:199`） | 15章 |
 
 - 【実装済】今のスコアの数え方はソフトテニスに合わせてある。試合はゲーム数で数え（`match_games` の既定値7、`iscony/core/models.py:1430`, `:2469`。新しい Stage・グループの試合を作るときの既定値は大会の基本ゲーム数 `Tournament.default_match_games`（既定7）。2026-12-08 から。詳しくは 02章 2.3 RoundRobinMatch の `match_games`）、参加者は選手2名（ダブルス）を前提にしている（`Participant.player1_name` / `player2_name`）。
 - 【未実装】**他の競技への拡張を前提にする**（[Q1](open_questions.md#q1-対象とする競技の範囲) の回答）。再構築では、スコアの数え方や1組の人数を競技ごとに切り替えられる構造にする。どの競技・方式を対象にするかの具体的な範囲は [17_roadmap.md](17_roadmap.md) で整理する。ソフトテニスに固定されている箇所は [I6](improvements.md#i6-ソフトテニスに固定された前提がコードに散らばっている) にまとめる。
+
+【実装済・2026-12-26】Stage進行/横断表示の「カテゴリをまとめて印刷」で、印刷対象を選び、表示順にリーグ・トーナメントをまとめます。続ける設定は新しい行の左端から配置し、オフなら改ページします。後続トーナメントは直前Stageの文字サイズにとどめ、用紙幅に合わせて拡大しません。その大きさでページの残りに収まらなければ次のページへ送り、1ページに収まらない図だけ縮小します。最初に印刷するStageがトーナメントのときだけ、ページ全体に合わせて拡大します。用紙・向き・列数・続ける設定は変更時に保存し、単独印刷も共用します。選択チェック・反復ヘッダー・枠・上位トーナメントの置き方は保存しません。カテゴリまとめ印刷・リーグStage印刷・トーナメントStage印刷の設定欄の先頭に「← 横断表示へ戻る」リンクを表示し、Stage印刷はそのStageの位置へ戻ります。横断表示を開けない係には表示せず、印刷結果にも出しません。詳細は [印刷設計](../design_print.md)。
 
 ## 1.2 利用者と役割
 

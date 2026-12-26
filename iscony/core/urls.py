@@ -23,6 +23,8 @@ from .views import (
 
 
 urlpatterns = [
+    path("category/<int:category_id>/print/", stage.category_print, name="category_print"),
+    path("category/<int:category_id>/print/settings/", stage.category_print_settings_api, name="category_print_settings_api"),
     path("tournaments/new/", dashboard.tournament_create, name="tournament_create"),
     path("portal/", admin_portal.admin_portal, name="admin_portal"),
     path("portal/tournaments/", admin_portal.admin_portal_tournaments, name="admin_portal_tournaments"),

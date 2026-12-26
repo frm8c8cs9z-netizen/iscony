@@ -39014,7 +39014,7 @@ class LeagueStagePrintAndNameTests(TestCase):
         self.assertEqual(response.context["print_options"], {"content": "tie", "paper": "A3", "orientation": "portrait", "columns": "6"})
         self.assertContains(response, "2026年10月21日 08:45 時点")
         response = self.client.get(self.url, {"content": "bad", "paper": "bad", "orientation": "bad", "columns": "99"})
-        self.assertEqual(response.context["print_options"], {"content": "league", "paper": "A4", "orientation": "landscape", "columns": "3"})
+        self.assertEqual(response.context["print_options"], {"content": "league", "paper": "A4", "orientation": "portrait", "columns": "3"})
 
     def test_unfinished_stats_are_blank_only_on_print(self):
         GroupRanking.objects.filter(group__in=self.groups).delete()
@@ -39144,7 +39144,7 @@ class StagePrintPaginationTests(TestCase):
         self.assertEqual(response.context["print_options"], {"paper": "A3", "orientation": "portrait", "winner_placement": "together"})
         self.assertNotContains(response, 'id="print-repeat-header" checked')
         response = self.client.get(self.url, {"paper": "bad", "orientation": "bad", "winner_placement": "bad"})
-        self.assertEqual(response.context["print_options"], {"paper": "A4", "orientation": "landscape", "winner_placement": "separate"})
+        self.assertEqual(response.context["print_options"], {"paper": "A4", "orientation": "portrait", "winner_placement": "separate"})
         empty = Stage.objects.create(category=self.category, name="空の決勝", stage_type=Stage.TYPE_TOURNAMENT)
         self.assertContains(self.client.get(reverse("tournament_stage_print", args=[self.category.pk, empty.pk])), "トーナメント表がありません。")
 
@@ -41194,3 +41194,6 @@ class LeagueRosterNoticeTests(TestCase):
                     self.assertNotEqual(colors[0], colors[1])
                 self.assertEqual(posts, [])
                 self.assertEqual(errors, [])
+
+
+from .category_print_tests import PrintRegressionTests, CategoryPrintTests, CategoryPrintPermissionTests  # noqa: E402,F401

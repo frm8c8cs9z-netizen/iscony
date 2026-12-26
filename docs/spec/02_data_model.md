@@ -187,6 +187,8 @@ erDiagram
 | `display_order` | 整数 | 並び順 | 【実装済】 |
 | `color` | → TournamentColor（SET_NULL） | カテゴリの色。同じ大会の色でなければならない（`clean()`、`:456-461`） | 【実装済】 |
 | `scoring_mode` | 選択（**individual** 個人戦 / star 団体戦(星取)） | スコアの付け方 | 【実装済】 |
+| `print_paper` | 選択（A4 / A3、既定A4） | 印刷用紙。印刷画面で変更時に保存（0086） | 【実装済】 |
+| `print_orientation` | 選択（portrait / landscape、既定portrait） | 印刷の向き。単独・まとめ印刷で共用（0086） | 【実装済】 |
 | `star_entry_mode` | 選択（**summary** 集計のみ / detailed 各戦タップ） | 団体戦の入力方法 | 【実装済】 |
 
 - 【実装済】並び順（`Meta.ordering`）は指定していない。画面ごとに `order_by` で並べている。→ 並び順の指定がないモデルについては [I15](improvements.md#i15-並び順の既定がないモデルがある)
@@ -293,6 +295,8 @@ erDiagram
 | `advancement_source_stage` | → Stage（自己参照、CASCADE、`advancement_target_stages`）・null可 | 進出元の Stage（この Stage の枠に、どの Stage の結果が入るか） | 【実装済】 |
 | `leg_number_start` | 正の整数（既定1、1以上） | トーナメントのレッグ番号の開始値 | 【実装済】 |
 | `show_leg_numbers` | 真偽（既定 true） | レッグ番号を表示するか | 【実装済】 |
+| `print_columns` | PositiveSmallIntegerField（1〜6、既定3） | リーグ印刷で1行に並べる数。Min/MaxValueValidatorとAPIで範囲を確認（0086） | 【実装済】 |
+| `print_continue` | 真偽（既定false） | 上のStageに続けて印刷。印刷対象の先頭では使わない（0086） | 【実装済】 |
 | `draw_confirmed_at` | 日時・null可 | 組み合わせ確定の日時。null なら未確定 | 【実装済】 |
 
 - 【実装済】(category, name) と (category, code) がそれぞれ一意。重複時のエラーメッセージを日本語にしている（`unique_error_message`、`:544-556`）。

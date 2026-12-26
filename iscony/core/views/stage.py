@@ -14,7 +14,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import JsonResponse
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -630,9 +630,9 @@ def league_stage_print(request, category_id, stage_id):
     )
     options = {
         "content": ("league", "tie"),
-        "paper": ("A4", "A3"),
-        "orientation": ("landscape", "portrait"),
-        "columns": ("3", "1", "2", "4", "5", "6"),
+        "paper": (category.print_paper, "A4", "A3"),
+        "orientation": (category.print_orientation, "landscape", "portrait"),
+        "columns": (str(stage.print_columns), "1", "2", "3", "4", "5", "6"),
     }
     print_options = {
         key: request.GET.get(key) if request.GET.get(key) in choices else choices[0]
@@ -664,20 +664,11 @@ def tournament_stage_print(request, category_id, stage_id):
         category_id=category_id,
         stage_type=Stage.TYPE_TOURNAMENT,
     )
-    display_brackets = []
-    for bracket in TournamentBracket.objects.filter(stage=stage).order_by("display_order", "name"):
-        display_data = build_tournament_bracket_display_data(bracket)
-        # 印刷では結果入力・公開進行表へのリンクを付けない。
-        svgs = display_data.get("svg_brackets") or [display_data.get("svg_bracket")]
-        for svg in svgs:
-            if svg:
-                for label in svg["labels"]:
-                    label.pop("url", None)
-                    label.pop("public_url", None)
-        display_brackets.append({"bracket": bracket, **display_data})
+    category = stage.category
+    display_brackets = _print_brackets(stage)
     options = {
-        "paper": ("A4", "A3"),
-        "orientation": ("landscape", "portrait"),
+        "paper": (category.print_paper, "A4", "A3"),
+        "orientation": (category.print_orientation, "landscape", "portrait"),
         "winner_placement": ("separate", "together"),
     }
     return render(request, "core/tournament_stage_print.html", {
@@ -1993,3 +1984,80 @@ def public_category_results_by_public_tokens(
         tournament__is_public=True,
     )
     return _render_public_category_results(request, category)
+
+
+def _print_brackets(stage):
+    display_brackets = []
+    for bracket in TournamentBracket.objects.filter(stage=stage).order_by("display_order", "name"):
+        display_data = build_tournament_bracket_display_data(bracket)
+        # 印刷では結果入力・公開進行表へのリンクを付けない。
+        svgs = display_data.get("svg_brackets") or [display_data.get("svg_bracket")]
+        for svg in svgs:
+            if svg:
+                for label in svg["labels"]:
+                    label.pop("url", None)
+                    label.pop("public_url", None)
+        display_brackets.append({"bracket": bracket, **display_data})
+    return display_brackets
+
+
+def category_print(request, category_id):
+    category = get_object_or_404(Category.objects.select_related("tournament"), pk=category_id)
+    rows = []
+    for stage in category.stage_set.order_by("display_order", "name"):
+        row = {"stage": stage}
+        if stage.stage_type == Stage.TYPE_LEAGUE:
+            row["display_groups"], _ = build_category_group_data(
+                category, groups=Group.objects.filter(stage=stage).order_by("display_order", "name"),
+                include_operations=False,
+            )
+        else:
+            row["display_brackets"] = _print_brackets(stage)
+            row["has_split"] = any(svg.get("split_role") == "block"
+                for data in row["display_brackets"] for svg in data.get("svg_brackets", []))
+        rows.append(row)
+    return render(request, "core/category_print.html", {
+        "category": category, "tournament": category.tournament, "print_stages": rows,
+        "column_choices": range(1, 7), "repeat_header": True,
+        "printed_at": timezone.localtime(timezone.now(), ZoneInfo("Asia/Tokyo")),
+        "use_league_score_colors": category.tournament.default_league_score_color_mode != Tournament.LEAGUE_SCORE_COLOR_NONE,
+    })
+
+
+@require_POST
+def category_print_settings_api(request, category_id):
+    category = get_object_or_404(Category, pk=category_id)
+    try:
+        data = json.loads(request.body)
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"error": "JSONを確認してください。"}, status=400)
+    if not isinstance(data, dict) or not data or set(data) - {"paper", "orientation", "stage_id", "columns", "continue"}:
+        return JsonResponse({"error": "設定項目を確認してください。"}, status=400)
+    category_fields, stage_fields = {}, {}
+    for key, choices, field in (("paper", ("A4", "A3"), "print_paper"),
+                                ("orientation", ("portrait", "landscape"), "print_orientation")):
+        if key in data:
+            if not isinstance(data[key], str) or data[key] not in choices:
+                return JsonResponse({"error": "用紙・向きを確認してください。"}, status=400)
+            category_fields[field] = data[key]
+    stage = None
+    if "stage_id" in data:
+        if type(data["stage_id"]) is not int:
+            return JsonResponse({"error": "Stageを確認してください。"}, status=400)
+        stage = get_object_or_404(Stage, pk=data["stage_id"], category=category)
+    if "columns" in data:
+        if not stage or stage.stage_type != Stage.TYPE_LEAGUE or type(data["columns"]) is not int or not 1 <= data["columns"] <= 6:
+            return JsonResponse({"error": "リーグの列数は1〜6で指定してください。"}, status=400)
+        stage_fields["print_columns"] = data["columns"]
+    if "continue" in data:
+        if not stage or type(data["continue"]) is not bool:
+            return JsonResponse({"error": "続けて印刷する設定を確認してください。"}, status=400)
+        stage_fields["print_continue"] = data["continue"]
+    if not category_fields and not stage_fields:
+        return JsonResponse({"error": "保存する設定がありません。"}, status=400)
+    with transaction.atomic():
+        if category_fields:
+            Category.objects.filter(pk=category.pk).update(**category_fields)
+        if stage_fields:
+            Stage.objects.filter(pk=stage.pk).update(**stage_fields)
+    return JsonResponse({"ok": True})

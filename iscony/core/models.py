@@ -8,7 +8,7 @@ from django.conf import settings
 
 from django.db import models, transaction
 from django.core.exceptions import ValidationError
-from django.core.validators import MinValueValidator
+from django.core.validators import MinValueValidator, MaxValueValidator
 from django.core.validators import RegexValidator
 
 from .helpers.display import (
@@ -438,6 +438,9 @@ class TournamentColor(models.Model):
 
 
 class Category(models.Model):
+    print_paper = models.CharField(max_length=2, choices=[("A4", "A4"), ("A3", "A3")], default="A4")
+    print_orientation = models.CharField(max_length=9, choices=[("portrait", "縦"), ("landscape", "横")], default="portrait")
+
     color = models.ForeignKey(TournamentColor, verbose_name="色", null=True, blank=True,
                               on_delete=models.SET_NULL)
 
@@ -527,6 +530,9 @@ class Category(models.Model):
 # 順位リーグ
 # =========================================================
 class Stage(models.Model):
+    print_columns = models.PositiveSmallIntegerField(default=3, validators=[MinValueValidator(1), MaxValueValidator(6)])
+    print_continue = models.BooleanField(default=False)
+
 
     draw_confirmed_at = models.DateTimeField(null=True, blank=True)
 
