@@ -274,7 +274,7 @@
     }
 
     .schedule-operation-table-wrapper {
-        max-height: calc(100vh - var(--schedule-table-head-top, 114px) - 20px);
+        max-height: max(240px, calc(100vh - var(--schedule-table-head-top, 114px) - var(--schedule-below-table-height, 0px) - 20px));
     }
 
     .schedule-operation-table-wrapper td[data-schedule-id] {
@@ -800,7 +800,8 @@
     .schedule-court-table-wrap {
         overflow-x: auto;
         overflow-y: auto;
-        max-height: calc(100vh - var(--schedule-table-head-top, 114px) - 20px);
+        box-sizing: border-box;
+        max-height: max(240px, calc(100vh - var(--schedule-table-head-top, 114px) - var(--schedule-below-table-height, 0px) - 20px));
         margin: 1rem 0;
         padding-bottom: 0.5rem;
     }
@@ -1103,7 +1104,7 @@
 
     .pair-assignment-layout--schedule > div:last-child {
         top: var(--schedule-table-head-top, 114px);
-        max-height: calc(100vh - var(--schedule-table-head-top, 114px) - 20px);
+        max-height: max(240px, calc(100vh - var(--schedule-table-head-top, 114px) - var(--schedule-below-table-height, 0px) - 20px));
     }
 
     .edit-pair-dialog {

@@ -1,0 +1,56 @@
+<script>
+    // Measure the page tail with the previous height correction removed. This
+    // keeps a taller sibling panel (or a viewport-sized page) from feeding the
+    // corrected table height back into the next measurement.
+    function setupScheduleTableViewport(stickyControls, tableSelector, afterUpdate) {
+        const root = document.documentElement;
+        let pending = false;
+
+        function updateOffset() {
+            pending = false;
+            root.style.setProperty(
+                "--schedule-table-head-top",
+                "calc(var(--schedule-sticky-top) + " + stickyControls.offsetHeight + "px)"
+            );
+            root.style.removeProperty("--schedule-below-table-height");
+            const wrappers = Array.from(document.querySelectorAll(tableSelector))
+                .filter(function(wrapper) { return wrapper.getClientRects().length; });
+            const lastWrapper = wrappers[wrappers.length - 1];
+            if (lastWrapper) {
+                // body geometry, unlike scrollHeight, has no viewport-height
+                // floor. Include its bottom margin in the page's trailing space.
+                const pageBottom = document.body.getBoundingClientRect().bottom
+                    + parseFloat(getComputedStyle(document.body).marginBottom);
+                const belowHeight = Math.max(0, Math.ceil(
+                    pageBottom - lastWrapper.getBoundingClientRect().bottom
+                ));
+                root.style.setProperty("--schedule-below-table-height", belowHeight + "px");
+            }
+            if (afterUpdate) afterUpdate();
+        }
+
+        function requestUpdate() {
+            if (pending) return;
+            pending = true;
+            window.requestAnimationFrame(updateOffset);
+        }
+
+        updateOffset();
+        window.addEventListener("load", requestUpdate);
+        window.addEventListener("resize", requestUpdate);
+        if (window.ResizeObserver) {
+            const observer = new ResizeObserver(requestUpdate);
+            observer.observe(stickyControls);
+            observer.observe(document.body);
+            const chrome = document.querySelector(".site-chrome-sticky");
+            if (chrome) observer.observe(chrome);
+        }
+        // Modes, filters and map/detail tabs can change the table position or
+        // trailing content without changing the controls' dimensions. Exclude
+        // style attributes: our own CSS variable writes must not retrigger this.
+        new MutationObserver(requestUpdate).observe(document.body, {
+            subtree: true, childList: true, characterData: true,
+            attributes: true, attributeFilter: ["hidden", "class"]
+        });
+    }
+</script>

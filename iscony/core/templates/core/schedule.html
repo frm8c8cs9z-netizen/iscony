@@ -202,6 +202,7 @@
 </dialog>
 <script src="{% static 'core/js/schedule_map_width.js' %}"></script>
 <script src="{% static 'core/js/schedule_headquarters_map.js' %}"></script>
+{% include "core/_schedule_sticky_offsets.html" %}
 <script>
     function setupScheduleRefereeMode() {
         const dialog = document.querySelector("#scheduleRefereeDialog");
@@ -1061,10 +1062,6 @@
         }
 
         function updateOffset() {
-            document.documentElement.style.setProperty(
-                "--schedule-table-head-top",
-                "calc(var(--schedule-sticky-top) + " + stickyControls.offsetHeight + "px)"
-            );
             document.querySelectorAll(".schedule-operation-table-wrapper").forEach(
                 function(wrapper) {
                     wrapper.style.setProperty("--schedule-head-height",
@@ -1081,16 +1078,12 @@
             }
         }
 
-        updateOffset();
+        setupScheduleTableViewport(
+            stickyControls, ".schedule-operation-table-wrapper", updateOffset
+        );
         window.addEventListener("load", function() {
-            updateOffset();
             window.setTimeout(restoreCellPosition, 0);
         });
-        window.addEventListener("resize", updateOffset);
-        if (window.ResizeObserver) {
-            const observer = new ResizeObserver(updateOffset);
-            observer.observe(stickyControls);
-        }
     }
 
     document.addEventListener("DOMContentLoaded", function() {

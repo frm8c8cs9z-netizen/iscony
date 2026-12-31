@@ -8580,6 +8580,81 @@ class ScheduleBlockDetailTests(TestCase):
             for cell in row["cells"] if cell["kind"] == "assigned"
         ]
 
+    def test_court_headers_stay_below_controls_after_layout_changes(self):
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            self.skipTest("Playwright is unavailable")
+        self.create_numbered_schedule_matches(("A", "B", "C"))
+        html = self.client.get(self.url).content.decode()
+        with sync_playwright() as playwright:
+            try:
+                browser = playwright.chromium.launch()
+            except Exception as exc:
+                self.skipTest(f"Chromium is unavailable: {exc}")
+            with browser:
+                page = browser.new_page()
+                errors = []
+                page.on("pageerror", lambda exc: errors.append(str(exc)))
+                page.route("**/*", lambda route: route.fulfill(
+                    content_type="text/html", body=html,
+                ))
+                page.goto("http://schedule.test" + self.url)
+                # A long table and changeable trailing content exercise both
+                # the internal scroll container and the page's bottom limit.
+                page.evaluate("""() => {
+                    const tbody = document.querySelector('.schedule-court-table tbody');
+                    const row = tbody.querySelector('tr');
+                    for (let i = 0; i < 50; i++) tbody.append(row.cloneNode(true));
+                    // A full unassigned panel must shrink along with the table,
+                    // otherwise its height becomes the page's bottom limit.
+                    const list = document.querySelector('#unassigned-match-list');
+                    for (let i = 0; i < 50; i++) {
+                        const item = document.createElement('li');
+                        item.textContent = '未配置の試合';
+                        list.append(item);
+                    }
+                    const footer = document.createElement('div');
+                    footer.id = 'extra-footer';
+                    footer.hidden = true;
+                    footer.style.height = '60px';
+                    document.body.append(footer);
+                    window.offsetWrites = 0;
+                    new MutationObserver(records => offsetWrites += records.length)
+                        .observe(document.documentElement, {
+                            attributes: true, attributeFilter: ['style']
+                        });
+                }""")
+                for width, height in ((1366, 900), (1024, 768)):
+                    page.set_viewport_size({"width": width, "height": height})
+                    for mode in ("place", "move", "delete"):
+                        with self.subTest(width=width, mode=mode):
+                            page.locator(f'.schedule-mode-button[data-mode="{mode}"]').click()
+                            page.evaluate("document.querySelector('#extra-footer').hidden = false")
+                            page.wait_for_timeout(100)
+                            before = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--schedule-below-table-height')")
+                            page.evaluate("document.querySelector('#extra-footer').hidden = true")
+                            page.wait_for_timeout(100)
+                            after = page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--schedule-below-table-height')")
+                            self.assertGreater(float(before.removesuffix("px")),
+                                               float(after.removesuffix("px")))
+                            page.evaluate("""() => {
+                                const wrap = document.querySelector('.schedule-court-table-wrap');
+                                wrap.scrollTop = wrap.scrollHeight;
+                                window.scrollTo(0, document.documentElement.scrollHeight);
+                            }""")
+                            page.wait_for_timeout(100)
+                            gap = page.evaluate("""() =>
+                                document.querySelector('.schedule-court-table-head-row th').getBoundingClientRect().top
+                                - document.querySelector('.schedule-sticky-controls').getBoundingClientRect().bottom
+                            """)
+                            self.assertGreaterEqual(gap, 0)
+                            writes = page.evaluate("offsetWrites")
+                            page.wait_for_timeout(100)
+                            self.assertEqual(page.evaluate("offsetWrites"), writes,
+                                             "Height measurements must settle without a feedback loop")
+                self.assertEqual(errors, [])
+
     def test_league_tiles_use_entry_codes_in_display_order(self):
         _, entries, matches = self.create_numbered_schedule_matches(("3G3", "3G4", "3G5"))
         # pair1/pair2の格納順や抽選番号の辞書順ではなく枠の並び順を使う。
