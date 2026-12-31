@@ -1,0 +1,35 @@
+{% load core_extras %}
+<div class="admin-menu-disclosure" id="admin-menu-disclosure">
+    <button type="button" class="admin-menu-toggle" aria-expanded="false" aria-controls="admin-menu-tree">メニュー</button>
+    <nav class="admin-menu-tree" id="admin-menu-tree" aria-label="大会管理メニュー">
+        <a class="admin-menu-home" href="{% url 'maintenance_menu' admin_navigation.code %}"{% if admin_navigation.home_active %} aria-current="page"{% endif %}>大会管理</a>
+        {% if admin_navigation.public_token %}<a href="{% url 'public_tournament_detail' admin_navigation.public_token %}" target="_blank" rel="noopener">公開表示 ↗</a>{% endif %}
+        {% for section in admin_navigation.sections %}
+        <section><h2>{{ section.label }}</h2><ul>{% for item in section.children %}<li>{% include "core/_admin_menu_node.html" %}</li>{% endfor %}</ul></section>
+        {% endfor %}
+    </nav>
+</div>
+<script>
+(function () {
+    const menu = document.getElementById("admin-menu-disclosure");
+    const button = menu.querySelector(".admin-menu-toggle");
+    const tree = menu.querySelector(".admin-menu-tree");
+    function showCurrentItem() {
+        const current = tree.querySelector('[aria-current="page"]');
+        if (!current || !tree.clientHeight) return;
+        const itemBounds = current.getBoundingClientRect();
+        const treeBounds = tree.getBoundingClientRect();
+        if (itemBounds.top < treeBounds.top || itemBounds.bottom > treeBounds.bottom) {
+            tree.scrollTop += itemBounds.top - treeBounds.top - tree.clientHeight / 2;
+        }
+    }
+    window.addEventListener("load", showCurrentItem);
+    requestAnimationFrame(showCurrentItem);
+    button.addEventListener("click", function () {
+        const expanded = button.getAttribute("aria-expanded") !== "true";
+        button.setAttribute("aria-expanded", String(expanded));
+        menu.classList.toggle("is-open", expanded);
+        if (expanded) showCurrentItem();
+    });
+})();
+</script>

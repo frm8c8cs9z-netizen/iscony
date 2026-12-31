@@ -326,4 +326,5 @@ class JapaneseCsvHeaderTests(TestCase):
         self.assertContains(response, "?columns=full&headers=en")
         self.assertContains(response, "対戦回(meeting_number)")
         response = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
-        self.assertContains(response, "英語の見出しで出力")
+        self.assertNotContains(response, "英語の見出しで出力")
+        self.assertContains(response, "左のメニューから作業を選んでください。")

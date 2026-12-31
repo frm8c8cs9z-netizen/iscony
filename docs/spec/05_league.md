@@ -270,7 +270,7 @@ Stage 編集（`edit_stage`、`views/stage.py:1409`）では、状態によっ�
 
 ### 入口と画面
 
-- 【実装済】入口は、管理メニューの「当日の追加・組み替え」→ カテゴリ → Stage です（`category_select`・`stage_select`、`views/day_addition.py:39-57`、`templates/core/maintenance_menu.html:124`）。Stage を選ぶ表の列は「当日の操作」で、リンクはリーグなら「追加・組み替えへ」、トーナメントなら「組を追加する」です（`templates/core/day_addition_stages.html:6-7`）。URL は同じで、Stage の種類で画面が分かれます（トーナメントは 6章）。
+- 【実装済】入口は、大会管理ツリーの「試合前の調整 › 当日の追加・組み替え」→ カテゴリ → Stage です（`category_select`・`stage_select`、`views/day_addition.py:39-57`、`core/admin_menu.py`）。Stage を選ぶ表の列は「当日の操作」で、リンクはリーグなら「追加・組み替えへ」、トーナメントなら「組を追加する」です（`templates/core/day_addition_stages.html:6-7`）。URL は同じで、Stage の種類で画面が分かれます（トーナメントは 6章）。
 - 【実装済】カテゴリを選ぶ画面には、「当日の変更を始める」のボタン（変更中なら、始めた人・時刻と「終える・取りやめる」へのリンク）と、これまでの当日の変更の一覧（新しい順に20件。始めた時刻・人、終わった時刻・人、結果）を出します（`views/dashboard.py:604-606`、`templates/core/participant_category_select.html:28-33`, `:59-67`）。
 - 【実装済】リーグの Stage で使えないのは、前の Stage の結果から枠が埋まる Stage だけです（`unavailable_reason`、`services/day_addition.py:23-28`）。トーナメントの Stage は、トーナメント側の判定と画面に回します（`views/day_addition.py:56`, `:96-97`）。
   - 以前あった「結果が入っている Stage は使えない」は無くなり、下の「リーグ単位の実際の結果」に置き換わりました（2026-12-11）。

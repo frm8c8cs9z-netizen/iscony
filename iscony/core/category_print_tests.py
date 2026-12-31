@@ -7,13 +7,13 @@ from pathlib import Path
 from django.conf import settings
 from django.test import TestCase
 from django.urls import reverse
-from . import tests as fixtures
 from .models import Stage, TournamentBracket
 
 
 class PrintRegressionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        from . import tests as fixtures
         fixtures.LeagueStagePrintAndNameTests.setUpTestData.__func__(cls)
         cls.league_url = cls.url
         # The second fixture uses a different tournament and category.
@@ -58,6 +58,7 @@ class PrintRegressionTests(TestCase):
 class CategoryPrintTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        from . import tests as fixtures
         fixtures.LeagueStagePrintAndNameTests.setUpTestData.__func__(cls)
         cls.stage.display_order = 1
         cls.stage.print_columns = 2

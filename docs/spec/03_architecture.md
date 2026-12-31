@@ -138,6 +138,16 @@ sequenceDiagram
     Note over MW: 応答を返したら、足番号の判定キャッシュを捨てる
 ```
 
+### 大会管理の左メニュー（2026-12-28）
+
+- `core/admin_menu.py` の `MENU_TARGETS` に表示対象と現在項目、`NO_MENU_URLS` に非表示対象を明記する。`OWNER_ONLY_URLS`・`MENU_URLS` の全URLが片方だけに含まれることをテストし、新規画面の分類を必須にする。[対応表と非表示一覧](admin_menu_urls.md)。
+- `owner_admin_navigation` タグはビューの大会とログインユーザーの所有権（またはsuperuser）を確認する。本部作業者、未ログイン、公開、大会外にはツリーを作らない。表示対象の画面をテンプレート描画するときはHTTPメソッドに関係なく表示し、入力エラーによるPOSTの再表示でも現在位置を維持する。カテゴリ・Stage・日程区分は各1クエリ、当日変更セッションは既存のリクエスト内キャッシュを共有する1クエリで、件数によらずツリー単体4クエリ。既存の変更中表示とセッション取得を共有するため、大会管理入口の共通ベース描画に対する増加は3クエリ。現在位置の関連オブジェクトが未取得の画面では、その解決に定数個のクエリが別途必要。カテゴリは選択項目の枝だけ初期展開し、カテゴリ名は開閉専用。
+- `base.html` のロゴ下4リンクを維持し、所有者には右端に「大会管理」を追加する。所有者側の☰を廃止し、ログアウトは右上、公開表示と保存・復元はツリーへ。本部作業者の上部リンクと☰には変更なし。公開表示は公開中かつpublic_tokenありの場合だけ新しいタブで開く。
+- `maintenance_menu` のURLを維持し、本文は大会名・短い案内・変更中の通知にする。旧3段一覧を廃止。CSV取込各画面にフォーマットとStage枠／進行表のCSV書き出し（日英の見出しを含む）が既存のまま残る。旧メニューだけに入口があった採点票の一括出力は「日程・コート › 採点票の印刷」に残す。印刷対象の選択画面にはツリーを出さない。
+- 幅280pxのツリーと `minmax(0, 1fr)` の本文で構成。現在項目がツリー内の表示範囲外ならツリーだけスクロールして見せる。本文の横に長い表やドラッグの座標系を変えるoverflow・transformは設定しない。ツリーだけ縦スクロールでき、stickyの上端と高さは `--site-chrome-sticky-height` に追従。印刷では非表示。
+- CSSのレイアウト幅820px以下ではツリーを隠し、本文上の「メニュー」ボタンで開閉する。`aria-expanded` と現在項目の `aria-current="page"` を付ける。既存のviewport指定は追加しないため、viewport未指定の実機では約980 CSS pxのレイアウト幅になることがあり、端末の物理幅が820px以下でもPC配置になる。幅判定はCSS viewportが基準。
+- 「続けて開く」の枠は今回の対象外。モデル・マイグレーションの変更なし。
+
 ### ミドルウェア
 
 - 【実装済】順番は Security、Session、Common、Csrf、Authentication、`HqWorkerMiddleware`、`InitialPasswordChangeMiddleware`、`IsconyLoginRequiredMiddleware`、`TournamentAccessMiddleware`、Messages、`DayChangeSessionMiddleware`、XFrameOptions（`config/settings.py` の `MIDDLEWARE`）。

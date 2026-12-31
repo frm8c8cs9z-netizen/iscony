@@ -41,7 +41,7 @@
     </tr>
 
     {% for row in stage_rows %}
-        <tr>
+        <tr id="stage-{{ row.stage.id }}">
             <td>{{ row.stage.display_order }}</td>
             <td>
                 {{ row.stage.name }}

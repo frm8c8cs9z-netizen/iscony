@@ -1,0 +1,9 @@
+{% if item.url %}
+<a href="{{ item.url }}"{% if item.active %} aria-current="page"{% endif %}>{{ item.label }}{% if item.changing %} <span class="admin-menu-changing">変更中</span>{% endif %}</a>
+{% if item.children %}<ul>{% for child in item.children %}<li>{% include "core/_admin_menu_node.html" with item=child only %}</li>{% endfor %}</ul>{% endif %}
+{% elif item.children %}
+<details{% if item.open or item.always_open %} open{% endif %}>
+    <summary>{{ item.label }}</summary>
+    <ul>{% for child in item.children %}<li>{% include "core/_admin_menu_node.html" with item=child only %}</li>{% endfor %}</ul>
+</details>
+{% else %}<span class="admin-menu-empty">{{ item.label }}</span>{% endif %}

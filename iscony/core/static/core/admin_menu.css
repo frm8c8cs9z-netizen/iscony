@@ -1,0 +1,30 @@
+.admin-layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; margin-top: 16px; }
+.admin-content { min-width: 0; }
+/* Keep the content's wide tables and existing drag/sticky coordinate systems intact. */
+.admin-menu-disclosure { min-width: 0; position: sticky; top: calc(var(--site-chrome-sticky-height, 0px) + 8px); }
+.admin-menu-disclosure > .admin-menu-tree { display: block; }
+.admin-menu-toggle { display: none; }
+.admin-menu-tree { box-sizing: border-box; max-height: calc(100vh - var(--site-chrome-sticky-height, 0px) - 24px); overflow-y: auto; overflow-x: hidden; padding: 12px; border: 1px solid #ccd6df; border-radius: 8px; background: #f7f9fb; font-size: 14px; }
+.admin-menu-tree ul { list-style: none; margin: 0; padding-left: 12px; border-left: 1px solid #d3dce5; }
+.admin-menu-tree section > ul { padding-left: 0; border: 0; }
+.admin-menu-tree li { margin: 0; padding: 0; }
+.admin-menu-tree h2 { font-size: 13px; margin: 18px 0 5px; color: #526273; }
+.admin-menu-tree a, .admin-menu-tree summary, .admin-menu-empty { box-sizing: border-box; min-height: 36px; padding: 8px; border-radius: 5px; overflow-wrap: anywhere; }
+.admin-menu-tree a, .admin-menu-empty { display: block; }
+.admin-menu-tree summary { cursor: pointer; }
+.admin-menu-tree a:hover, .admin-menu-tree summary:hover { background: #e8eff6; }
+.admin-menu-tree a[aria-current="page"] { background: #dcecff; color: #123f73; font-weight: bold; }
+.admin-menu-home { font-weight: bold; }
+.admin-menu-changing { display: inline-block; background: #ffdfaf; color: #853e00; font-weight: bold; border: 1px solid #d98217; border-radius: 4px; padding: 1px 4px; }
+.admin-content [id^="stage-"] { scroll-margin-top: calc(var(--site-chrome-sticky-height, 0px) + 16px); }
+@media (max-width: 820px) {
+    .admin-layout { display: block; }
+    .admin-menu-disclosure { position: static; margin-bottom: 16px; }
+    .admin-menu-toggle { display: block; cursor: pointer; width: fit-content; min-height: 36px; box-sizing: border-box; padding: 8px 14px; border: 1px solid #aabed2; border-radius: 6px; color: #1565c0; background: #f0f6fc; }
+    .admin-menu-disclosure:not(.is-open) > .admin-menu-tree { display: none; }
+    .admin-menu-tree { margin-top: 8px; max-height: 65vh; }
+}
+@media print {
+    .admin-menu-disclosure { display: none !important; }
+    .admin-layout { display: block; margin: 0; }
+}

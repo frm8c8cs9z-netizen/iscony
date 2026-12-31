@@ -125,7 +125,7 @@ flowchart TD
 | スコアシート・進行表を印刷 | 【実装済】 | `score_sheet_pdf`（`urls.py:333`）、`schedule_print`（`urls.py:279`） |
 | 呼出・開始 → 結果入力 | 【実装済】 | `Schedule.called` / `started`（`models.py:2872-2878`）、`result_input_select`（`urls.py:80`）、`reception_match_search`（`urls.py:432`） |
 | 順位計算・勝ち上がり・進出 | 【実装済】 | 順位はスコアの保存などのたびに自動で計算する（`update_group_ranking`、`iscony/core/services/operations.py:2861`。05_league.md 5.6）。手で直すのは `edit_group_ranking`（`urls.py:303`）。進出の反映は `apply_stage_results`（`urls.py:450`）、1.1節の表。カテゴリ単位の一括の「順位計算」の入り口は 2026-12-14 `9f75f2b` で削除した |
-| 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:402`）、追加・リーグの組み替え `day_addition_category_select`（`urls.py:30`。管理メニューの「当日の追加・組み替え」。「当日の変更を始める」で大会の書き込みを止めてから行う。終える・取りやめるは `day_change_session_detail`、`urls.py:23`）、棄権 `retire_pair`（`urls.py:315`）、試合の移動 `day_schedule_move_api`（`urls.py:827`） |
+| 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:402`）、追加・リーグの組み替え `day_addition_category_select`（`urls.py:30`。大会管理ツリーの「試合前の調整 › 当日の追加・組み替え」。「当日の変更を始める」で大会の書き込みを止めてから行う。終える・取りやめるは `day_change_session_detail`、`urls.py:23`）、棄権 `retire_pair`（`urls.py:315`）、試合の移動 `day_schedule_move_api`（`urls.py:827`） |
 | 公開 | 【実装済】 | 1.1節の表 |
 
 【実装済】大会設定の「スコアシートにQRと検索キーを印字する」（`score_sheet_print_match_key`、既定オン）で、スコアシート右上のQRコードと検索キーをまとめて切り替えます。外すと、1枚出力・日程区分ごとの出力・まとめ刷り・相手未定の事前印刷で両方を印字しません。欄外の「○コート第○試合」の位置、結果入力画面などの検索キー表示は変わりません（`iscony/core/form_defs/setup.py` の `TournamentSettingsForm`、`iscony/core/views/pdf.py` の `_score_sheet_match_key`）。
@@ -214,7 +214,7 @@ flowchart TD
 | `Participant` は選手個人ではなく出場枠として扱う | 【実装済】 | 1件に選手1・選手2を持ち、選手の交代は `current_player*` で表す（`models.py:593` 以下）。選手個人のマスタはない |
 | 1 Stage = 1競技方式。リーグとトーナメントを同じ Stage に混ぜない | 【一部実装】 | できていること: `Stage.stage_type` は league / tournament のどちらか一方（`models.py:491`）。アプリの Stage 追加画面は方式に応じてグループかブラケットの一方だけを作る（`views/stage.py:1058`）。足りないこと: モデルでは保証していない。`Group.stage` と `TournamentBracket.stage` は方式を問わずどの Stage も参照でき（`models.py:1086-1091`, `:1845-1850`）、Django 管理画面でも方式の一致を確かめていない（GroupAdmin `iscony/core/admin.py:164-180`、TournamentBracketAdmin `:407-435`、共通の確認 `iscony/core/draw_confirmation_admin.py:49-61`）。→ [I5](improvements.md#i5-stage-の方式とグループブラケットの対応をdbで保証していない) |
 | DB上の Stage は分け、運営の流れは画面の導線と表示順でつなぐ | 【実装済】 | Stage の順は `display_order`。カテゴリの Stage を並べて見せる画面 `category_stage_overview`（`iscony/core/urls.py:113`）。Stage 間のつながりは `Stage.advancement_source_stage` と `AdvancementSource` |
-| 管理メニューと当日運営の導線を分ける | 【実装済】 | ロゴ下の常設メニュー（試合選択・QR/キー検索・進行表）と、管理メニュー（運営ハブ / 構成管理 / 危険操作・初期化）（`base.html:2371-2377`, `maintenance_menu.html:30`, `:84`, `:193`） |
+| 管理メニューと当日運営の導線を分ける | 【実装済】 | ロゴ下は試合選択・QR/キー検索・進行表・カテゴリを維持し、所有者・superuserに「大会管理」を追加。大会管理のHTML GET画面には左のツリーを常設し、現在位置とカテゴリの枝を開く。`maintenance_menu` は短い案内の入口。管理者の☰は廃止、本部作業者の上部リンク・☰は維持（[URL対応表](admin_menu_urls.md)、`core/admin_menu.py`） |
 | 結果入力係と、組み合わせや Stage を変更できる係を分ける | 【未実装】 | 本部作業者のメニュー別許可は3回目（1.2節）。出典: `docs/design_tournament_access.md`, `docs/manual_tournament_setup_flow.md` |
 | CSV は初期投入、画面編集は確認・微修正・当日対応 | 【一部実装】 | できていること: 参加者・Stage枠・進行表の CSV 取込と、画面での微修正・当日対応（選手変更、当日の追加・組み替え、試合の移動）。足りないこと: 画面だけで最初から作る流れ（1.3節） |
 | `Stage` は内部の概念で、運営者には前面に出しすぎない | 【一部実装】 | できていること: 公開画面のテンプレート（`templates/core/public*.html`）には Stage という言葉が出てこない（`grep` で確認）。足りないこと: 管理画面には「Stage管理」「Stage進行」など Stage という言葉がそのまま出ている（11章で詳しく書く） |

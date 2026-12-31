@@ -584,3 +584,9 @@ def current_day_change_session(context):
 @register.filter
 def day_change_actor(user):
     return (user.get_full_name() or user.get_username()) if user else "担当者不明"
+
+
+@register.simple_tag(takes_context=True)
+def owner_admin_navigation(context):
+    from core.admin_menu import owner_navigation
+    return owner_navigation(context)

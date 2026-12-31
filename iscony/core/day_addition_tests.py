@@ -255,11 +255,17 @@ class DayAdditionTests(TestCase):
         self.assertFalse(LeagueEntry.objects.filter(added_on_day=True).exists())
 
     def test_menu_and_login_required(self):
+        from django.contrib.auth import get_user_model
+        owner = get_user_model().objects.create_user("addition-menu-owner")
+        self.tournament.owner = owner
+        self.tournament.save(update_fields=["owner"])
+        self.client.force_login(owner)
         menu = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
         self.assertContains(menu, reverse("day_addition_category_select", args=[self.tournament.code]))
         self.assertContains(menu, "当日の追加・組み替え")
-        self.assertContains(menu, "カテゴリを選ぶ")
-        self.assertContains(menu, "当日のエントリー漏れの追加と、リタイアなどによるリーグの移動・入れ替えを行います。")
+        self.assertContains(menu, 'aria-label="大会管理メニュー"')
+        self.assertContains(menu, "左のメニューから作業を選んでください。")
+        self.client.logout()
         with override_settings(ISCONY_LOGIN_REQUIRED=True):
             for name, args in [("day_addition_category_select", [self.tournament.code]),
                                ("day_addition_stage_select", [self.tournament.code, self.category.pk]),

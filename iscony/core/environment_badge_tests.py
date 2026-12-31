@@ -40,6 +40,8 @@ class EnvironmentBadgeTests(TestCase):
         from .models import Court, Group, RoundRobinMatch, Schedule, ScheduleBlock
         StagePrintPaginationTests.setUpTestData.__func__(cls)
         cls.user = get_user_model().objects.create_user(username="environment-operator")
+        cls.tournament.owner = cls.user
+        cls.tournament.save(update_fields=["owner"])
         court = Court.objects.create(tournament=cls.tournament, name="1コート")
         block = ScheduleBlock.objects.create(tournament=cls.tournament, name="1日目")
         for n in range(12):
@@ -158,11 +160,9 @@ class EnvironmentBadgeTests(TestCase):
                             self.assertAlmostEqual(chrome["y"], 30 if enabled else 0, delta=1)
                             controls = page.locator(".schedule-sticky-controls").bounding_box()
                             self.assertAlmostEqual(controls["y"], chrome["y"] + chrome["height"], delta=1)
-                            page.locator(".site-menu > summary").click()
-                            self.assertTrue(page.locator(".site-menu").evaluate("e => e.open"))
-                            self.assertTrue(page.locator(".site-menu-panel a").first.is_visible())
+                            self.assertEqual(page.locator(".site-menu").count(), 0)
+                            self.assertTrue(page.locator(".admin-management-button").is_visible())
                             page.screenshot(path=str(shots / f"hq-menu-{suffix}.png"))
-                            page.locator(".site-menu > summary").click()
                             page.locator("#scheduleMapDialog").evaluate("e => e.showModal()")
                             self.assertGreaterEqual(page.locator("#scheduleMapDialog").bounding_box()["y"], 30 if enabled else 0)
                             page.screenshot(path=str(shots / f"hq-dialog-{suffix}.png"))

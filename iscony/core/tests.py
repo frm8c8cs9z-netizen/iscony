@@ -16943,9 +16943,11 @@ class ImportScheduleCsvTests(TestCase):
         self._assert_only_direct_umpire(Schedule.objects.get(tournament_match=tournament), participants[2])
 
     def test_schedule_export_links(self):
-        for name in ("import_schedule", "maintenance_menu"):
-            response = self.client.get(reverse(name, args=[self.tournament.code]))
-            self.assertContains(response, "進行表CSVを書き出す")
+        response = self.client.get(reverse("import_schedule", args=[self.tournament.code]))
+        self.assertContains(response, "進行表CSVを書き出す")
+        self.assertContains(response, reverse("export_schedule", args=[self.tournament.code]))
+        menu = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
+        self.assertNotContains(menu, "進行表CSVを書き出す")
 
     def test_umpire_csv_format_and_explanation(self):
         response = self.client.get(reverse("download_csv_format", kwargs={
@@ -18274,116 +18276,22 @@ class TournamentCloneTests(TestCase):
 
 
 class MaintenanceMenuTests(TestCase):
-
-    def test_category_quick_actions_are_displayed_in_display_order(self):
-        tournament = Tournament.objects.create(
-            name="運用導線大会",
-            code="MENUTEST",
-        )
-        later_category = Category.objects.create(
-            tournament=tournament,
-            name="女子B",
-            display_order=2,
-        )
-        first_category = Category.objects.create(
-            tournament=tournament,
-            name="男子A",
-            display_order=1,
-        )
-
-        response = self.client.get(
-            reverse(
-                "maintenance_menu",
-                kwargs={"code": tournament.code},
-            )
-        )
-
-        content = response.content.decode()
-
-        self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "運営ハブ")
-        self.assertContains(response, "結果入力")
-        self.assertContains(response, "QR/キー検索")
-        self.assertContains(response, "スコアシート一括出力")
-        self.assertContains(response, "構成管理")
-        self.assertContains(response, "危険操作・初期化")
-        self.assertContains(response, "カテゴリ管理")
-        self.assertContains(response, "参加者名簿")
-        self.assertContains(response, "選手変更")
-        self.assertContains(response, "表示順調整")
-        self.assertContains(response, "リーグ表示順")
-        self.assertContains(response, "日程区分管理")
-        self.assertContains(response, "日程区分(ScheduleBlock)を管理する")
-        self.assertNotContains(response, "カテゴリ・リーグ表示順")
-        self.assertContains(response, "大会設定")
-        self.assertContains(response, "大会複製")
-        self.assertContains(response, "進出元一覧・入れ替え")
-        self.assertNotContains(response, "リーグ枠調整")
-        self.assertContains(response, "試合進行CSV取込")
-        self.assertContains(response, "Stage枠CSV取込")
-        self.assertContains(
-            response,
-            reverse(
-                "reception_match_search",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "result_input_select",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "bulk_score_sheet_select",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "schedule_view",
-                kwargs={"tournament_code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "category_management",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "participant_category_select",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "tournament_settings",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "clone_tournament",
-                kwargs={"code": tournament.code},
-            ),
-        )
-        self.assertContains(
-            response,
-            reverse(
-                "day_player_change_category_select",
-                kwargs={"code": tournament.code},
-            ),
-        )
+    def test_management_entrance_has_tree_and_short_guidance(self):
+        from django.contrib.auth import get_user_model
+        owner = get_user_model().objects.create_user("menu-owner")
+        self.client.force_login(owner)
+        tournament = Tournament.objects.create(name="運用導線大会", code="MENUTEST", owner=owner)
+        Category.objects.create(tournament=tournament, name="女子B", display_order=2)
+        Category.objects.create(tournament=tournament, name="男子A", display_order=1)
+        response = self.client.get(reverse("maintenance_menu", args=[tournament.code]))
+        self.assertContains(response, "左のメニューから作業を選んでください。")
+        self.assertContains(response, 'aria-label="大会管理メニュー"')
+        self.assertNotContains(response, "運営ハブ")
+        self.assertNotContains(response, "危険操作・初期化")
+        html = response.content.decode()
+        self.assertLess(html.index("男子A"), html.index("女子B"))
+        for name in ("import_participants", "import_stage_slots", "import_schedule", "clone_tournament"):
+            self.assertContains(response, reverse(name, args=[tournament.code]))
 
 
 class CategoryManagementTests(TestCase):
@@ -27202,7 +27110,7 @@ class TournamentSettingsTests(TestCase):
         self.assertEqual(detail_response.status_code, 200)
         self.assertContains(detail_response, "管理側非公開大会")
         self.assertContains(detail_response, "試合選択")
-        self.assertContains(detail_response, "管理メニュー")
+        self.assertNotContains(detail_response, 'class="site-menu-panel"')
 
         public_response = self.client.get(
             reverse(
@@ -28965,7 +28873,7 @@ class CategoryStageOverviewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         content = response.content.decode()
-        self.assertContains(response, "大会スナップショット")
+        self.assertNotContains(response, 'class="site-menu-panel"')
         self.assertNotContains(response, 'class="stage-notice-bar"')
         self.assertNotContains(response, "運営通知")
         self.assertNotContains(response, "後続1枠反映待ち")
@@ -34072,7 +33980,7 @@ class TournamentScheduleBehaviorTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "試合選択")
-        self.assertContains(response, "管理メニュー")
+        self.assertNotContains(response, 'class="site-menu-panel"')
         detail = response.content.decode().split('<section id="scheduleDetailPanel" hidden>', 1)[1].split('</section>', 1)[0]
         self.assertNotIn("1 第1試合", detail)
         self.assertNotIn("1 第2試合", detail)
@@ -35798,7 +35706,10 @@ class TournamentBackupTests(TestCase):
         self.assertEqual(data["format_version"], 1)
         self.assertEqual(len(data["objects"]), backup.object_count)
         self.assertEqual(data["objects"], backup.payload)
-        menu = self.client.get(reverse("maintenance_menu", args=[self.tournament.code]))
+        from django.contrib.auth import get_user_model
+        menu_client = self.client_class()
+        menu_client.force_login(get_user_model().objects.create_superuser("backup-menu-root", password="test"))
+        menu = menu_client.get(reverse("maintenance_menu", args=[self.tournament.code]))
         self.assertContains(menu, f'href="{url}"')
         delete_url = self.backup_url("delete", backup)
         self.assertEqual(self.client.get(delete_url).status_code, 405)
@@ -36156,7 +36067,10 @@ class TournamentBackupStageTwoTests(TestCase):
             "round_robin_match_count": 1, "tournament_match_count": 1,
             "result_match_count": 0, "snapshot_count": 1, "backup_count": 1,
         })
-        self.assertContains(self.client.get(reverse("maintenance_menu", args=[self.tournament.code])), self.delete_url())
+        from django.contrib.auth import get_user_model
+        menu_client = self.client_class()
+        menu_client.force_login(get_user_model().objects.create_superuser("delete-menu-root", password="test"))
+        self.assertContains(menu_client.get(reverse("maintenance_menu", args=[self.tournament.code])), self.delete_url())
         response = self.client.post(self.delete_url(), {"confirm_code": "wrong"})
         self.assertContains(response, "大会コードが一致しません。削除していません。")
         self.assertEqual(self.serialized_state(), state)
@@ -38229,12 +38143,8 @@ class LoginRequiredTests(TestCase):
                 self.assertContains(response, 'name="csrfmiddlewaretoken"')
                 self.assertContains(response, "ログアウト")
                 if url != reverse("tournament_list"):
-                    panel = re.search(
-                        r'<div class="site-menu-panel">(.*?)</div>',
-                        response.content.decode(), re.S,
-                    )
-                    self.assertIsNotNone(panel)
-                    self.assertIn('action="/logout/"', panel.group(1))
+                    self.assertNotContains(response, 'class="site-menu-panel"')
+                    self.assertContains(response, 'action="/logout/"')
         cache.clear()
         for url in self.public_urls():
             with self.subTest(public_url=url):

@@ -404,6 +404,12 @@
         white-space: nowrap;
     }
 
+    .site-nav a.admin-management-button {
+        background: #dcecff;
+        border-color: #7aa4ce;
+        color: #123f73;
+    }
+
     .site-nav a:hover {
         background: #eef5fc;
         border-color: #8fb0d9;
@@ -2311,7 +2317,7 @@
 
 <link rel="stylesheet" href="{% static 'core/day_change_session.css' %}">
 </head>
-<body>{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}
+<body>{% owner_admin_navigation as admin_navigation %}{% if environment_label %}{% include "core/_environment_badge.html" %}{% endif %}
 
 <div class="site-chrome">
     <h1 class="site-brand">
@@ -2339,7 +2345,6 @@
 
 <div class="site-chrome-sticky">
     {% admin_menu_code as shortcut_code %}
-    {% admin_menu_public_token as public_token %}
     {% if hq_worker %}
         <nav class="site-nav" aria-label="大会メニュー">
             <details class="site-menu"><summary aria-label="その他メニュー">☰</summary>
@@ -2352,34 +2357,6 @@
         </nav>
     {% elif shortcut_code %}
         <nav class="site-nav" aria-label="大会メニュー">
-            <details class="site-menu">
-                <summary aria-label="その他メニュー">
-                    <span class="site-menu-icon" aria-hidden="true">
-                        <span></span>
-                        <span></span>
-                        <span></span>
-                    </span>
-                </summary>
-                <div class="site-menu-panel">
-                    {% if show_session %}
-                        <form method="post" action="{% url 'logout' %}">
-                            {% csrf_token %}
-                            <button type="submit" class="button-link">ログアウト</button>
-                        </form>
-                    {% endif %}
-                    {% if public_token %}
-                        <a href="{% url 'public_tournament_detail' public_token %}">
-                            公開表示
-                        </a>
-                    {% endif %}
-                    <a href="{% url 'tournament_snapshot_list' shortcut_code %}">
-                        大会スナップショット
-                    </a>
-                    <a href="{% url 'maintenance_menu' shortcut_code %}">
-                        管理メニュー
-                    </a>
-                </div>
-            </details>
             <div class="site-nav-main">
                 <a href="{% url 'result_input_select' shortcut_code %}">
                     試合選択
@@ -2393,6 +2370,7 @@
                 <a href="{% url 'tournament_detail' shortcut_code %}">
                     カテゴリ
                 </a>
+                {% if admin_navigation.code %}<a class="admin-management-button" href="{% url 'maintenance_menu' admin_navigation.code %}">大会管理</a>{% endif %}
             </div>
         </nav>
     {% endif %}
@@ -2419,6 +2397,13 @@
 })();
 </script>
 
+{% if admin_navigation.sections %}
+<link rel="stylesheet" href="{% static 'core/admin_menu.css' %}">
+<div class="admin-layout">
+{% include "core/_admin_menu.html" %}
+<div class="admin-content">
+{% endif %}
+
 {% if messages %}
     <div class="messages">
         {% for message in messages %}
@@ -2431,6 +2416,7 @@
 
 {% block content %}
 {% endblock %}
+{% if admin_navigation.sections %}</div></div>{% endif %}
 
 <script>
 document.addEventListener("DOMContentLoaded", function () {
