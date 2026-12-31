@@ -2352,6 +2352,7 @@ def move_schedule_range(
     """
     コート内の指定した試合順範囲(両端含む)を、対戦順を保ったまま
     まとめて移動先コート・位置へ移す(同じコート内での並べ替えも含む)。
+    同じコートで下の試合へ移す場合だけ、その試合の直後へ差し込む。
 
     戻り値は移動したSchedule idのリスト(元の対戦順を保った順序)。
     """
@@ -2382,18 +2383,38 @@ def move_schedule_range(
         order=target_order,
     ).first()
 
+    insert_after_target = (
+        source_court == target_court
+        and target_order > hi
+        and target_schedule is not None
+    )
+    before_schedule = target_schedule
+    if insert_after_target:
+        before_schedule = Schedule.objects.filter(
+            schedule_block=schedule_block,
+            court=target_court,
+            order__gt=target_order,
+        ).order_by("order").first()
+
     if (
-        target_schedule
-        and target_schedule.id not in range_schedule_ids
-        and target_schedule.is_locked_for_move
+        before_schedule
+        and before_schedule.id not in range_schedule_ids
+        and before_schedule.is_locked_for_move
     ):
+        if insert_after_target:
+            raise ValidationError(
+                "落とした試合の次が呼出済・試合中・完了・結果入力済のため、"
+                "その間には移動できません。"
+            )
         raise ValidationError(
             "呼出済・試合中・完了・結果入力済の試合の前には移動できません。"
         )
 
     with transaction.atomic():
         if source_court == target_court:
-            if lo <= target_order <= hi + 1:
+            if lo <= target_order <= hi or (
+                target_order == hi + 1 and not insert_after_target
+            ):
                 return range_schedule_ids
 
             all_schedules = list(
@@ -2415,7 +2436,13 @@ def move_schedule_range(
                 if item.id not in moving_ids
             ]
 
-            if target_order <= lo:
+            if insert_after_target:
+                insert_index = next(
+                    index + 1
+                    for index, item in enumerate(remaining)
+                    if item.id == target_schedule.id
+                )
+            elif target_order <= lo:
                 insert_index = target_order - 1
             else:
                 insert_index = target_order - len(moving) - 1

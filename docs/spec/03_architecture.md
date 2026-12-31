@@ -149,6 +149,12 @@ sequenceDiagram
 - CSSのレイアウト幅820px以下ではツリーを隠し、本文上の「メニュー」ボタンで開閉する。`aria-expanded` と現在項目の `aria-current="page"` を付ける。既存のviewport指定は追加しないため、viewport未指定の実機では約980 CSS pxのレイアウト幅になることがあり、端末の物理幅が820px以下でもPC配置になる。幅判定はCSS viewportが基準。
 - 「続けて開く」の枠は今回の対象外。モデル・マイグレーションの変更なし。
 
+### 日程区分の配置画面の範囲移動（2026-12-31）
+
+- 【実装済】配置画面（`core/templates/core/schedule_block_detail.html`）の「移動」は `move_schedule_range_api` → `core/services/operations.py` の `move_schedule_range` を使います。同じコートで上へ動かすときは落とした試合の直前、下へ動かすときは直後に範囲を差し込みます。直下の試合に落とすと入れ替わり、範囲内に落とすと何もしません。試合のない位置（空きマス・末尾）や別コートへは、従来どおり指定位置へ差し込みます。
+- 【実装済】同じコートで下の試合の直後に入れるときは、落とした試合の次の試合が呼出済・試合中・完了・結果入力済なら拒否します。次の試合がなければ確認しません。落とした試合自体のロックは拒否の理由にしません。移す範囲自体のロック確認は従来どおりです。それ以外の移動では、従来どおり差し込み先の試合のロックを確認します。
+- 【実装済】ドラッグと「移動先を選ぶ」でのタップは同じ差し込み規則です。直後に入れる移動先はマスの下側の太線、それ以外は従来の枠で示します。進行表（`schedule.html` / `schedule_headquarters_map.js`、`move_schedule_with_ghost`）の当日の移動と、単独の `move_schedule` はこの変更の対象外です。
+
 ### ミドルウェア
 
 - 【実装済】順番は Security、Session、Common、Csrf、Authentication、`HqWorkerMiddleware`、`InitialPasswordChangeMiddleware`、`IsconyLoginRequiredMiddleware`、`TournamentAccessMiddleware`、Messages、`DayChangeSessionMiddleware`、XFrameOptions（`config/settings.py` の `MIDDLEWARE`）。

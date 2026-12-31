@@ -11881,6 +11881,42 @@ class ScheduleSlotApiTests(TestCase):
             [1, 2, 3],
         )
 
+    def test_move_schedule_range_api_down_one_swaps_matches(self):
+        schedules = self._create_schedules(3)
+        response = self.client.post(self._move_range_url(), {
+            "start_order": "1", "end_order": "1",
+            "target_court_id": str(self.court1.id), "target_order": "2",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["moved_ids"], [schedules[0].id])
+        self.assertEqual(self._ordered_schedule_ids(),
+                         [schedules[i].id for i in (1, 0, 2)])
+
+    def test_move_schedule_range_api_down_checks_next_match_lock(self):
+        schedules = self._create_schedules(3)
+        schedules[2].called = True
+        schedules[2].save(update_fields=["called"])
+        response = self.client.post(self._move_range_url(), {
+            "start_order": "1", "end_order": "1",
+            "target_court_id": str(self.court1.id), "target_order": "2",
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()["success"])
+        self.assertIn("落とした試合の次が", response.json()["error"])
+        self.assertEqual(self._ordered_schedule_ids(), [s.id for s in schedules])
+
+    def test_move_schedule_range_api_down_allows_locked_drop_match(self):
+        schedules = self._create_schedules(3)
+        schedules[1].called = True
+        schedules[1].save(update_fields=["called"])
+        response = self.client.post(self._move_range_url(), {
+            "start_order": "1", "end_order": "1",
+            "target_court_id": str(self.court1.id), "target_order": "2",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self._ordered_schedule_ids(),
+                         [schedules[i].id for i in (1, 0, 2)])
+
     def test_move_schedule_range_api_reorders_same_court_to_front(self):
         schedules = self._create_schedules(5)
 

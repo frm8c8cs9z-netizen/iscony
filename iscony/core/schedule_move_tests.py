@@ -313,6 +313,127 @@ class ScheduleMoveTests(TestCase):
         h.ghost.refresh_from_db()
         self.assertEqual(h.ghost.order, 1)
 
+    def prepare_range_move(self):
+        """同じコートの6試合を、他の移動の履歴なしで用意する。"""
+        for order, row in enumerate(self.rows[3:], start=4):
+            row.court = self.a
+            row.order = order
+            row.save(update_fields=["court", "order"])
+
+    def assert_range_move(self, start, end, target, expected):
+        moved = ops.move_schedule_range(self.block, self.a, start, end, self.a, target)
+        lo, hi = sorted((start, end))
+        self.assertEqual(moved, [row.pk for row in self.rows[lo - 1:hi]])
+        actual = list(Schedule.all_objects.filter(
+            schedule_block=self.block, court=self.a,
+        ).order_by("order").values_list("pk", "order"))
+        self.assertEqual(actual, [(self.rows[i - 1].pk, n)
+                                 for n, i in enumerate(expected, start=1)])
+
+    def test_range_move_down_one_swaps_adjacent_matches(self):
+        self.prepare_range_move()
+        self.assert_range_move(2, 2, 3, [1, 3, 2, 4, 5, 6])
+
+    def test_range_move_down_far_inserts_after_target(self):
+        self.prepare_range_move()
+        self.assert_range_move(2, 2, 5, [1, 3, 4, 5, 2, 6])
+
+    def test_range_move_down_inserts_whole_range_after_target(self):
+        self.prepare_range_move()
+        self.assert_range_move(2, 3, 5, [1, 4, 5, 2, 3, 6])
+
+    def test_range_move_down_to_adjacent_match_inserts_whole_range(self):
+        self.prepare_range_move()
+        self.assert_range_move(3, 2, 4, [1, 4, 2, 3, 5, 6])
+
+    def test_range_move_up_inserts_before_target(self):
+        self.prepare_range_move()
+        self.assert_range_move(4, 5, 2, [1, 4, 5, 2, 3, 6])
+
+    def test_range_move_within_selection_does_nothing(self):
+        self.prepare_range_move()
+        for target in (2, 3, 4):
+            with self.subTest(target=target):
+                before = self.state()
+                self.assert_range_move(2, 4, target, [1, 2, 3, 4, 5, 6])
+                self.assertEqual(self.state(), before)
+
+    def test_range_move_to_empty_slot_keeps_before_position_rule(self):
+        self.prepare_range_move()
+        # 第5試合が空きマス。第6試合の前に入る従来動作を維持する。
+        self.rows[4].delete()
+        self.assert_range_move(2, 2, 5, [1, 3, 4, 2, 6])
+
+    def test_range_move_to_empty_slot_just_after_range_does_nothing(self):
+        self.prepare_range_move()
+        self.rows[2].delete()
+        before = self.state()
+        ops.move_schedule_range(self.block, self.a, 2, 2, self.a, 3)
+        self.assertEqual(self.state(), before)
+
+    def test_range_move_down_with_gap_still_inserts_after_drop_match(self):
+        self.prepare_range_move()
+        self.rows[2].delete()
+        self.assert_range_move(1, 1, 5, [2, 4, 5, 1, 6])
+
+    def test_range_move_down_keeps_interleaved_ghost_in_remaining_rows(self):
+        self.prepare_range_move()
+        history = self.move(row=self.rows[1], block=self.other_block)
+        moved = ops.move_schedule_range(self.block, self.a, 1, 3, self.a, 5)
+        self.assertEqual(moved, [self.rows[0].pk, self.rows[2].pk])
+        self.assertEqual(list(Schedule.all_objects.filter(court=self.a).order_by("order")
+                              .values_list("pk", flat=True)),
+                         [history.ghost_id, self.rows[3].pk, self.rows[4].pk,
+                          self.rows[0].pk, self.rows[2].pk, self.rows[5].pk])
+
+    def test_range_move_to_empty_tail_keeps_existing_rule(self):
+        self.prepare_range_move()
+        self.assert_range_move(2, 3, 7, [1, 4, 5, 6, 2, 3])
+
+    def test_range_move_to_last_match_has_no_following_lock_target(self):
+        self.prepare_range_move()
+        self.rows[5].called = True
+        self.rows[5].save(update_fields=["called"])
+        self.assert_range_move(2, 3, 6, [1, 4, 5, 6, 2, 3])
+
+    def test_range_move_other_court_still_inserts_before_match(self):
+        moved = ops.move_schedule_range(self.block, self.a, 1, 2, self.b, 3)
+        self.assertEqual(moved, [self.rows[0].pk, self.rows[1].pk])
+        self.assertEqual(list(Schedule.objects.filter(court=self.b).order_by("order")
+                              .values_list("pk", flat=True)),
+                         [self.rows[i].pk for i in (3, 4, 0, 1, 5)])
+
+    def test_range_move_down_rejects_locked_following_match_without_changes(self):
+        self.prepare_range_move()
+        following = self.rows[4]
+        for field in ("called", "started", "finished", "score"):
+            with self.subTest(lock=field):
+                obj = following.round_robin_match if field == "score" else following
+                attr = "pair1_games" if field == "score" else field
+                setattr(obj, attr, 1 if field == "score" else True)
+                obj.save(update_fields=[attr])
+                before = self.state()
+                with self.assertRaisesMessage(ValidationError, "落とした試合の次が"):
+                    ops.move_schedule_range(self.block, self.a, 1, 2, self.a, 4)
+                self.assertEqual(self.state(), before)
+                setattr(obj, attr, None if field == "score" else False)
+                obj.save(update_fields=[attr])
+
+    def test_range_move_down_allows_locked_drop_match_with_unlocked_next(self):
+        self.prepare_range_move()
+        self.rows[3].called = True
+        self.rows[3].save(update_fields=["called"])
+        self.assert_range_move(1, 2, 4, [3, 4, 1, 2, 5, 6])
+
+    def test_range_move_up_still_rejects_locked_drop_match(self):
+        self.prepare_range_move()
+        self.rows[0].called = True
+        self.rows[0].save(update_fields=["called"])
+        before = self.state()
+        with self.assertRaisesMessage(ValidationError, "試合の前には移動できません"):
+            ops.move_schedule_range(self.block, self.a, 4, 5, self.a, 1)
+        self.assertEqual(self.state(), before)
+
     def test_range_move_keeps_interleaved_ghost(self):
         h = self.move(row=self.rows[1])
         moved = ops.move_schedule_range(self.block, self.a, 1, 3, self.b, 2)

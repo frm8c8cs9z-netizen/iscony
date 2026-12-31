@@ -3,6 +3,12 @@
 
 {% block content %}
 {% include "core/_schedule_move_styles.html" %}
+<style>
+    .schedule-slot-row.drag-hover-target--after {
+        outline: none;
+        box-shadow: inset 0 -5px 0 #1565c0;
+    }
+</style>
 
 <h2>{{ tournament.name }} {{ schedule_block.name }}</h2>
 
@@ -495,9 +501,11 @@
             move: (
                 "移動したい範囲の開始セルをタップし、続けて同じコート内の" +
                 "終了セルをタップしてください。別のコートのセルをタップすると" +
-                "そこへ移動します。同じコート内の既存の試合の直前に差し込みたい" +
-                "場合は「移動先を選ぶ」を押してから好きなセルをタップするか、" +
-                "選択範囲を直接ドラッグしてください。"
+                "そこへ移動します。同じコート内では「移動先を選ぶ」を押してから" +
+                "移動先をタップするか、選択範囲を直接ドラッグしてください。" +
+                "同じコートの中で、上へ動かすときは落とした試合の直前、" +
+                "下へ動かすときは直後に入ります。下側の太い線が目印です。" +
+                "空きマスや別のコートへは、選んだ位置に入ります。"
             ),
             delete: (
                 "削除したい範囲の開始セルをタップし、続けて同じコート内の" +
@@ -559,18 +567,24 @@
         }
 
         function setDropHighlight(target) {
-            if (highlightedDropTarget === target) {
-                return;
-            }
-
             if (highlightedDropTarget) {
                 highlightedDropTarget.classList.remove(
-                    "drag-hover-target"
+                    "drag-hover-target", "drag-hover-target--after"
                 );
             }
 
             if (target) {
                 target.classList.add("drag-hover-target");
+                const column = getTargetCourtColumn(target);
+                const bounds = rangeLowHigh();
+                target.classList.toggle("drag-hover-target--after", Boolean(
+                    currentMode === "move"
+                    && bounds
+                    && column
+                    && column.dataset.courtId === rangeCourtId
+                    && parseInt(target.dataset.order, 10) > bounds[1]
+                    && target.classList.contains("schedule-slot-row--assigned")
+                ));
             }
 
             highlightedDropTarget = target;
@@ -611,6 +625,7 @@
         }
 
         function clearRangeSelection() {
+            setDropHighlight(null);
             rangeCourtId = null;
             rangeStart = null;
             rangeEnd = null;
@@ -749,6 +764,7 @@
                 return;
             }
 
+            setDropHighlight(targetCell);
             const body = new URLSearchParams();
             body.append("start_order", bounds[0]);
             body.append("end_order", bounds[1]);
@@ -944,6 +960,17 @@
         });
 
         if (assignmentArea) {
+            assignmentArea.addEventListener("pointerover", function(event) {
+                if (currentMode === "move" && pickingDestination) {
+                    setDropHighlight(event.target.closest(".schedule-slot-row"));
+                }
+            });
+            assignmentArea.addEventListener("pointerleave", function() {
+                setDropHighlight(null);
+            });
+            document.addEventListener("dragend", function() {
+                setDropHighlight(null);
+            });
             assignmentArea.addEventListener("dragover", function(event) {
                 const target = event.target.closest(".schedule-slot-row");
                 if (!target || !assignmentArea.contains(target)) {
