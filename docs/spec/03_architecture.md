@@ -230,6 +230,19 @@ sequenceDiagram
 - 【実装済】キャッシュされた公開画面に、ログイン中の人の名前やログアウトのボタンが残らないように、共通レイアウトは `@login_not_required` の画面でセッション操作の表示を消します（`core/templatetags/core_extras.py:512-519`）。
 - 本部の画面と結果入力の画面はキャッシュしません。結果をすぐに見せる必要があるためです（`core/helpers/cache.py:9-11`, `docs/settings.md`）。
 
+### 公開画面のアクセス統計（2027-01-02）
+
+- `core/access_stats_middleware.py` の `PublicAccessStatsMiddleware` は認証・本部作業者の判定後に置く。公開画面のキャッシュより外側で、指定の公開4 URL名のGET・200・text/htmlだけを `core/services/access_stats.py` で数える。HEAD、API、404やリダイレクトは数えない。キャッシュに当たった閲覧も1回ずつ数える。
+- ログイン中と本部作業者は除外する。`SHARED_PREVIEW_AGENTS` のUser-Agent部分一致（大文字小文字を無視）を先に判定し、共有プレビューとして別に数える。残りのbot/spider/crawl等は除外する。識別リストはサービスの定数にまとめる。
+- 日本時間の `timezone.localtime()` で日付・時を求める。回数は PostgreSQL の `INSERT ... ON CONFLICT ... DO UPDATE SET count = count + 1` で加算し、端末は `ON CONFLICT DO NOTHING` で記録する。どちらも同じ独立した `transaction.atomic()` 内で処理し、例外はatomicを抜けてからlogger.exceptionに記録する。外側のトランザクションがある場合はsavepointで隔離し、公開画面の表示を止めない。
+- 人として数えたときだけ、未発行なら `secrets.token_urlsafe(32)` によるCookie `iscony_vid` を付ける。有効期間365日、HttpOnly、SameSite=Lax、request.is_secure()ならSecure。Cookieは画面キャッシュの外で付ける。HMAC-SHA256の入力には用途・大会ID・Cookieを含める。共有プレビューは端末に含めずCookieを発行しない。
+- 公開4画面の下に「アクセス数を数えるために Cookie を使っています(個人は特定しません)」と表示する。
+- 集計画面は `tournament_access_stats`、`/tournament/<code>/maintenance/access-stats/`。GET専用。所有者・superuserのみをビューでも確認し、本部作業者はOWNER_ONLY_URLSで拒否する。大会管理ツリーの「大会の準備」と管理者ポータルの大会一覧に入口を置く。
+- 表示用サービスは最大5 SELECT（回数の時間・ページ別集計、日別端末、全期間の端末の種類数、現存カテゴリ、8日前以前・11日後以降の端末の種類数を同時集計）。日数・カテゴリ数にかかわらず固定数。CookieやHMAC値を集計画面へ取り出さない。
+- 合計3枠は全期間。ページごとの回数・割合は人の分。回数・台数はすべて3桁カンマ区切りにし、合計3枠には数字より小さく「回」「台」「回」を付ける（日別・ページ別のセルは単位なし、時間帯は「回」付き）。`core/templatetags/access_stats_extras.py` の専用フィルタを使い、設定は変更しない。日別表は8日前以前の記録がある場合だけ先頭に「8日前以前」（小文字で「まとめ」）を出し、7日前〜前日・当日〜10日後は1日ずつ、11日後以降は合算する。8日前以前の記録がなければ最初の記録の日と開始日の早い方から1日ずつ出す。端末は全期間・各まとめ列内で重複を除く。8日前以前と11日後以降の端末の数え方は表の下にも注記する。当日より前の割合は空欄、当日0回なら「—」、正の割合が0.1%未満なら「0.1%未満」。表だけ横スクロールする。時間帯は開始日の人の回数を0〜23時で表示し、棒と色の濃さで比較する。最初の1回以上の時間より前と最後の1回以上の時間より後の0時間はそれぞれ1行にまとめ、棒を描かず `.access-note` の薄い文字にする。間の0時間は1時間ずつ残す。当日の人の記録がなければ「0時〜24時 0回」の1行。23時台に記録があれば後ろのまとめ行はない。`hour_rows` の各要素に `collapsed`（まとめ行はTrue、通常行はFalse）を持つ。
+- start_date未設定なら当日を決めず、記録のある日の回数だけを出し、当日比・当日の時間帯を出さない。記録なしはその旨を表示する。最初の記録日を数え始めとして表示し、導入前のログは取り込まない。
+- 検証は `core/test_access_stats.py`。計数、Cookie、HMAC、権限、集計、クエリ数、キャッシュ、DBエラー時のsavepoint、同時加算、バックアップ/スナップショット復元・複製・削除の独立性をテストDBで確認する。
+
 ### 共通メニューの大会の決め方
 
 - 【実装済】`base.html` の共通メニュー（ロゴの下の大会メニュー）は、表示中の画面の大会を、テンプレートの変数（`tournament` / `category` / `group` / `pair` / `match` / `bracket` / `schedule_block` / `court` / `stage`）から順に探します。見つからなければ URL の引数（`code`、`category_id`、`group_id`、`pair_id` など）から DB を引いて探します（`core/templatetags/core_extras.py:97`（`_tournament_code_from_request`）, `:408-437`）。公開トークンも同じやり方で探します（`:276`, `:440-469`）。

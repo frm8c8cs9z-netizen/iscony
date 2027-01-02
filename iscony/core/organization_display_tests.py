@@ -215,8 +215,9 @@ class OrganizationDisplayTests(TestCase):
     def test_queries_unchanged_between_modes_and_data_sizes(self):
         self.client.logout()
         # public_scheduleは移動表示の2本に加え、マップのパレットとカテゴリ色で定数2本。
+        # アクセス計数で固定5命令（savepoint/release・大会取得・回数/端末のINSERT）を加える。
         # 横断表示は、大会全体の足番号表示判定と当日の変更中の判定を各1回取得する。
-        for screen, expected in (("public_schedule", 16), ("overview", 49)):
+        for screen, expected in (("public_schedule", 21), ("overview", 49)):
             counts = {}
             for mode in ("formal", "abbreviation"):
                 self.mode(mode)
@@ -227,7 +228,7 @@ class OrganizationDisplayTests(TestCase):
             self.assertEqual(counts, {"formal": expected, "abbreviation": expected})
             print(f"ORGANIZATION_QUERIES {screen}: {counts}")
         self._add_pairs_and_matches(2)
-        for screen, expected in (("public_schedule", 16), ("overview", 49)):
+        for screen, expected in (("public_schedule", 21), ("overview", 49)):
             with CaptureQueriesContext(connection) as queries:
                 response = self.client.get(self.urls[screen])
             self.assertEqual(response.status_code, 200)

@@ -592,7 +592,12 @@ class PublicScheduleMapTests(TestCase):
         for forbidden in ('data-move-', 'data-score-', 'data-pdf-', 'data-referee-', 'data-map-cell=',
                           'map-match-confirmation', '/score/', '/pdf/', '/score-sheet/', '/referee/', '/move/', '審判:'):
             self.assertNotIn(forbidden, markup)
-        self.assertTrue(all(q['sql'].lstrip().upper().startswith('SELECT') for q in captured))
+        # 公開表示は構成・進行データを書き換えない。アクセス統計の2表だけは記録する。
+        allowed = (
+            "SELECT", "SAVEPOINT ", "RELEASE SAVEPOINT ",
+            'INSERT INTO "CORE_PUBLICACCESSCOUNT"', 'INSERT INTO "CORE_PUBLICACCESSDEVICE"',
+        )
+        self.assertTrue(all(q["sql"].lstrip().upper().startswith(allowed) for q in captured))
         self.assertFalse(TournamentColor.objects.filter(tournament=self.tournament).exists())
         self.assertEqual(response.content.count(b'id="public-schedule-search-data"'), 1)
 

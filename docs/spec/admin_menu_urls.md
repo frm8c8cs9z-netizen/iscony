@@ -9,6 +9,7 @@
 | url_name | 印を付ける項目 |
 |---|---|
 | `maintenance_menu` | 大会管理（入口） |
+| `tournament_access_stats` | 大会の準備 › 公開画面のアクセス |
 | `day_player_change_category_select` | 試合前の調整 › 選手変更 |
 | `day_player_change_list` | 試合前の調整 › 選手変更 |
 | `edit_day_player_change` | 試合前の調整 › 選手変更 |

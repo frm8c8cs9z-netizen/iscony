@@ -49,6 +49,7 @@ MIDDLEWARE = [
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'core.middleware.HqWorkerMiddleware',
+    'core.access_stats_middleware.PublicAccessStatsMiddleware',
     'core.middleware.InitialPasswordChangeMiddleware',
     'core.middleware.IsconyLoginRequiredMiddleware',
     'core.middleware.TournamentAccessMiddleware',

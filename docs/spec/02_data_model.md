@@ -5,13 +5,13 @@
 
 - 調査の基準: commit `2f7d8d9`。モデルはすべて `iscony/core/models.py` にあります。この章で行番号だけを書いたもの（例: `:593`）は、このファイルの行番号です。
 - 項目の一覧は、Django のモデル定義（`_meta`）から取り出して確認しました（DB には接続していません）。
-- マイグレーションは `0001`〜`0085` の85本（2026-12-16。0085 は本部作業者と移動履歴の作業者名。`iscony/core/migrations/`）。
+- マイグレーションは `0001`〜`0087` の87本（2027-01-02。0086はカテゴリ印刷設定、0087は公開アクセス統計。`iscony/core/migrations/`。0087の開発用DBへの適用は本作業の対象外）。
 
 ## 2.1 全体像
 
-【実装済】モデルは32個（2026-12-16 に `HqWorker` を追加）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
+【実装済】モデルは34個（2027-01-02 に公開アクセス統計の2モデルを追加）。すべて `core` アプリにあり、ユーザーは Django 標準の `User` を使っています（独自のユーザーモデルは無い）。
 
-大きく次の7つの領域に分かれます。
+大きく次の領域に分かれます。
 
 | 領域 | モデル | 節 |
 |---|---|---|
@@ -22,6 +22,7 @@
 | 日程 | Court, ScheduleBlock, Schedule, ScheduleMoveHistory, ScheduleReplacementHistory | 2.6 |
 | 利用者の状態 | UserAccountState, HqWorker | 2.7 |
 | 運用（復元） | OperationSnapshot, TournamentBackup | 2.7 |
+| 公開アクセス統計 | PublicAccessCount, PublicAccessDevice | 2.7 |
 | 当日の変更の記録 | DayChangeSession, DayChangeRecord, DayChangeEntry, DayChangeDiscardedMatch, DayChangeNewMatch | 2.7 |
 
 主なモデルの親子関係（項目は省略）:
@@ -39,6 +40,8 @@ erDiagram
     Tournament ||--o{ OperationSnapshot : "スナップショット"
     Tournament |o--o{ TournamentBackup : "バックアップ"
     Tournament ||--o{ DayChangeSession : "当日の変更中"
+    Tournament ||--o{ PublicAccessCount : "公開アクセス回数"
+    Tournament ||--o{ PublicAccessDevice : "日別の端末の目安"
     Category ||--o{ Participant : "参加者"
     Category ||--o{ Stage : "Stage"
     Stage ||--o{ DayChangeRecord : "当日の変更の記録"
@@ -802,6 +805,19 @@ erDiagram
 - 【実装済】追加・取り消し・移動・入れ替えの記録が1件でもある Stage は、組み合わせ確定を解除できない。確定・解除の記録は数えない（`stage_has_day_changes`、`iscony/core/services/day_addition.py:186-187`。05_league.md 5.9、8章）。
 - 【実装済】確定・解除の記録は、中身の行を持たない（`summary` だけ）。
 - 【実装済】大会のバックアップに含まれる（`iscony/core/services/backups.py:42-45`, `:275`）。
+
+### 公開画面のアクセス統計（0087、2027-01-02）
+
+`PublicAccessCount` と `PublicAccessDevice` は `Tournament` への CASCADE 外部キーを持つ。大会を削除すると統計も消える。Categoryへの外部キーは持たない。
+
+| モデル | 主な項目 | 一意制約 |
+|---|---|---|
+| PublicAccessCount | page_type（top/category/schedule）、category_number（正の整数。カテゴリなしは0）、category_name（その時の名前、100文字）、date、hour（0〜23）、kind（human/preview）、count（回数） | tournament・page_type・category_number・category_name・date・hour・kind |
+| PublicAccessDevice | date、device_hash（64文字。SECRET_KEYと大会IDを使うHMAC-SHA256） | tournament・date・device_hash |
+
+カテゴリ名も回数の一意キーに含め、改名の前後は別の時間別記録として保持する。ページ表示ではカテゴリ番号で合算し、現存するカテゴリは現在名、消えたカテゴリは最後の記録の名前に「(削除したカテゴリ)」を付ける。同じ日・時に複数の名前が残る場合は名前順で最後を使う。カテゴリなしを0とするため、NULLの一意性に依存しない。hourにはDB上の上限チェック制約も付ける。Cookie原文、IPアドレス、User-Agentは保存しない。
+
+バックアップの収集とpayloadの許可モデルから両モデルを明示的に除外する。復元・復活では統計を巻き戻さない。スナップショット・複製は対象モデルを列挙する既存方式で、統計は含めない。
 
 ## 2.8 削除の連鎖（on_delete）
 

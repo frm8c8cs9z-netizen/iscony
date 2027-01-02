@@ -3427,3 +3427,38 @@ class DayChangeNewMatch(models.Model):
 class UserAccountState(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     must_change_password = models.BooleanField("パスワードの変更が必要", default=False)
+
+
+class PublicAccessCount(models.Model):
+    """公開HTMLの時間別回数。category_number=0 はカテゴリなし。"""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
+    page_type = models.CharField(max_length=8, choices=[
+        ("top", "トップ"), ("category", "カテゴリの結果"), ("schedule", "進行表"),
+    ])
+    category_number = models.PositiveBigIntegerField(default=0)
+    category_name = models.CharField(max_length=100, blank=True, default="")
+    date = models.DateField()
+    hour = models.PositiveSmallIntegerField(validators=[MaxValueValidator(23)])
+    kind = models.CharField(max_length=7, choices=[("human", "人"), ("preview", "共有プレビュー")])
+    count = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["tournament", "page_type", "category_number",
+                                            "category_name", "date", "hour", "kind"],
+                                    name="public_access_count_bucket"),
+            models.CheckConstraint(condition=models.Q(hour__lte=23), name="public_access_hour_0_23"),
+        ]
+
+
+class PublicAccessDevice(models.Model):
+    """Cookieそのものは保持せず、大会ごとのHMACだけを保存する。"""
+
+    tournament = models.ForeignKey(Tournament, on_delete=models.CASCADE)
+    date = models.DateField()
+    device_hash = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["tournament", "date", "device_hash"],
+                                               name="public_access_device_day")]

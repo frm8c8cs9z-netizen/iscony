@@ -21,6 +21,7 @@
 | 当日の試合の移動 | 【実装済】 | `day_schedule_move_api`（`urls.py:827`） | 9章 |
 | 結果入力 | 【実装済】 | `input_match_score`（`urls.py:297`）、`input_tournament_match_score`（`urls.py:704`） | 10章 |
 | 順位・勝ち上がり・次の Stage への進出 | 【実装済】 | `_calculate_group_ranks`（`iscony/core/services/operations.py:2810`）、`advance_tournament_winner`（`:3764`）、`auto_apply_stage_advancements_if_ready`（`:1040`） | 5〜7章 |
+| 公開画面のアクセス | 【実装済】 | 所有者・superuser向け `tournament_access_stats`（回数・端末の目安・共有プレビュー） | 2・3章 |
 | 公開（大会トップ・進行表・カテゴリ別結果） | 【実装済】 | `public_tournament_detail`（`urls.py:156`）、`public_schedule_view_token`（`urls.py:291`）、`public_category_results_token`（`urls.py:168`） | 12章 |
 | カテゴリ・Stage印刷・スコアシートPDF | 【実装済】 | `category_print`（`core/views/stage.py`）、 `schedule_print`（`urls.py:279`）、`league_stage_print`（`urls.py:101`）、`score_sheet_pdf`（`urls.py:333`） | 13章 |
 | バックアップとスナップショット | 【実装済】 | `tournament_backup_list`（`urls.py:175`）、`tournament_snapshot_list`（`urls.py:199`） | 15章 |
@@ -127,6 +128,7 @@ flowchart TD
 | 順位計算・勝ち上がり・進出 | 【実装済】 | 順位はスコアの保存などのたびに自動で計算する（`update_group_ranking`、`iscony/core/services/operations.py:2861`。05_league.md 5.6）。手で直すのは `edit_group_ranking`（`urls.py:303`）。進出の反映は `apply_stage_results`（`urls.py:450`）、1.1節の表。カテゴリ単位の一括の「順位計算」の入り口は 2026-12-14 `9f75f2b` で削除した |
 | 当日の変更 | 【実装済】 | 選手変更 `day_player_change_list`（`urls.py:402`）、追加・リーグの組み替え `day_addition_category_select`（`urls.py:30`。大会管理ツリーの「試合前の調整 › 当日の追加・組み替え」。「当日の変更を始める」で大会の書き込みを止めてから行う。終える・取りやめるは `day_change_session_detail`、`urls.py:23`）、棄権 `retire_pair`（`urls.py:315`）、試合の移動 `day_schedule_move_api`（`urls.py:827`） |
 | 公開 | 【実装済】 | 1.1節の表 |
+| 公開画面のアクセス | 【実装済】 | `tournament_access_stats`（`/tournament/<code>/maintenance/access-stats/`）。大会管理ツリーの「大会の準備」および管理者ポータルの大会一覧から開く。所有者・superuser専用。本部作業者は不可。人が見た回数、Cookieによる端末の目安、共有プレビューを表示 |
 
 【実装済】大会設定の「スコアシートにQRと検索キーを印字する」（`score_sheet_print_match_key`、既定オン）で、スコアシート右上のQRコードと検索キーをまとめて切り替えます。外すと、1枚出力・日程区分ごとの出力・まとめ刷り・相手未定の事前印刷で両方を印字しません。欄外の「○コート第○試合」の位置、結果入力画面などの検索キー表示は変わりません（`iscony/core/form_defs/setup.py` の `TournamentSettingsForm`、`iscony/core/views/pdf.py` の `_score_sheet_match_key`）。
 

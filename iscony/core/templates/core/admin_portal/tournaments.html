@@ -15,7 +15,7 @@
 <td>{{ tournament.start_date|date:"Y-m-d"|default:"未設定" }}</td>
 <td>{% if tournament.owner_id %}<a href="{% url 'admin_portal_account_detail' tournament.owner_id %}">{{ tournament.owner.get_username }}</a>{% else %}なし{% endif %}</td>
 <td>{{ tournament.is_public|yesno:"公開,非公開" }}</td><td>{{ tournament.day_change_active|yesno:"当日変更中,いいえ" }}</td>
-<td><a href="{% url 'admin_portal_tournament_owner' tournament.pk %}">所有者の付け替え</a></td>
+<td><a href="{% url 'tournament_access_stats' tournament.code %}">公開画面のアクセス</a> · <a href="{% url 'admin_portal_tournament_owner' tournament.pk %}">所有者の付け替え</a></td>
 </tr>{% empty %}<tr><td colspan="7">該当する大会はありません</td></tr>{% endfor %}</tbody></table>
 </div>
 {% endblock %}

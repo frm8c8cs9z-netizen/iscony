@@ -1,0 +1,69 @@
+{% extends "core/base.html" %}
+{% load access_stats_extras %}
+{% block viewport_meta %}<meta name="viewport" content="width=device-width, initial-scale=1">{% endblock %}
+{% block title %}公開画面のアクセス — {{ tournament.name }}{% endblock %}
+{% block content %}
+<style>
+.access-stats { max-width: 1100px; min-width: 0; }
+.access-totals { display: flex; flex-wrap: wrap; gap: 1rem; }
+.access-card { flex: 1 1 210px; border: 1px solid #d4dee6; border-radius: 8px; padding: 1rem; }
+.access-number { display: block; font-size: 2rem; font-weight: bold; margin: .5rem 0; }
+.access-unit { font-size: 1rem; margin-left: .25rem; }
+.access-note { color: #56616a; font-size: .85rem; }
+.access-scroll { max-width: 100%; overflow-x: auto; }
+.access-days { width: max-content; border-collapse: collapse; }
+.access-days th, .access-days td { min-width: 92px; padding: .7rem; border: 1px solid #dce3e9; text-align: center; white-space: nowrap; }
+.access-days th:first-child { position: sticky; left: 0; background: #f5f7fa; z-index: 1; min-width: 130px; }
+.access-days .event { background: #e1f0ff; font-weight: bold; }
+.access-days small { display: block; }
+.access-hour { display: grid; grid-template-columns: 105px minmax(40px, 1fr) 75px; gap: 1rem; align-items: center; margin: .3rem 0; }
+.access-track { background: #f3f6f8; height: 18px; }
+.access-bar { display: block; height: 100%; background: #2477b7; }
+.access-explanation { background: #f5f7fa; padding: 1rem; border-radius: 8px; margin-top: 2rem; }
+.access-pages { min-width: 0; width: 100%; border-collapse: collapse; }
+.access-pages th, .access-pages td { text-align: left; border-bottom: 1px solid #dce3e9; padding: .6rem; overflow-wrap: anywhere; }
+</style>
+<div class="access-stats">
+<h1>公開画面のアクセス</h1>
+<p>{{ tournament.name }} · 全期間の集計</p>
+<div class="access-totals">
+<section class="access-card"><h2>人が見た回数</h2><span class="access-number">{{ human_total|access_count }}<small class="access-unit">回</small></span><p class="access-note">画面を開いた回数です。再読み込みも含み、人数とは異なります。</p></section>
+<section class="access-card"><h2>端末の台数(目安)</h2><span class="access-number">{{ device_total|access_count }}<small class="access-unit">台</small></span><p class="access-note">日をまたいでも同じ端末は1台。別のブラウザやCookieの削除・拒否で多めに出ます。</p></section>
+<section class="access-card"><h2>共有プレビュー</h2><span class="access-number">{{ preview_total|access_count }}<small class="access-unit">回</small></span><p class="access-note">SNSなどがリンクのプレビューを作るために読んだ回数。人や端末には含めません。</p></section>
+</div>
+<h2>日ごと</h2>
+{% if not first_date %}<p>まだアクセスの記録がありません。</p>{% endif %}
+{% if not tournament.start_date %}<p>大会の開始日が未設定のため、大会当日・大会当日比・大会当日の時間帯は表示しません。記録のある日を表示します。</p>{% endif %}
+{% if columns %}
+<div class="access-scroll" role="region" aria-label="日ごとのアクセス（横にスクロールできます）" tabindex="0">
+<table class="access-days">
+<caption>日ごとの回数・大会当日比・端末の目安</caption>
+<thead><tr><th scope="col">日付</th>{% for day in columns %}<th scope="col"{% if day.is_event %} class="event"{% endif %}>{{ day.label }}<small>{{ day.detail }}</small></th>{% endfor %}</tr></thead>
+<tbody>
+<tr><th scope="row">人が見た回数</th>{% for day in columns %}<td{% if day.is_event %} class="event"{% endif %}>{{ day.human|access_count }}</td>{% endfor %}</tr>
+{% if tournament.start_date %}<tr><th scope="row">大会当日比</th>{% for day in columns %}<td{% if day.is_event %} class="event"{% endif %}>{{ day.ratio }}</td>{% endfor %}</tr>{% endif %}
+<tr><th scope="row">端末(目安)</th>{% for day in columns %}<td{% if day.is_event %} class="event"{% endif %}>{{ day.devices|access_count }}</td>{% endfor %}</tr>
+<tr><th scope="row">共有プレビュー</th>{% for day in columns %}<td{% if day.is_event %} class="event"{% endif %}>{{ day.preview|access_count }}</td>{% endfor %}</tr>
+</tbody></table>
+</div>
+{% if tournament.start_date %}<p class="access-note">大会当日＝開始日。大会当日の回数が0のとき、当日比は「—」です。8日前以前の端末も、期間内の同じ端末は1台と数えます。11日後以降も同様です。</p>{% endif %}
+{% endif %}
+{% if tournament.start_date %}
+<h2>時間帯ごと（大会当日 {{ tournament.start_date|date:"n/j" }}）</h2>
+<p class="access-note">人が見た回数。日本時間で表示しています。</p>
+{% for hour in hour_rows %}
+<div class="access-hour{% if hour.collapsed %} access-note{% endif %}"><span>{{ hour.label }}</span>{% if hour.collapsed %}<span></span>{% else %}<span class="access-track"><span class="access-bar" style="width: {{ hour.width }}%; opacity: {{ hour.opacity }};"></span></span>{% endif %}<span>{{ hour.count|access_count }}回</span></div>
+{% endfor %}
+{% endif %}
+<h2>ページごと</h2>
+<p class="access-note">全期間の、人が見た回数とその割合です。</p>
+<table class="access-pages"><thead><tr><th>ページ</th><th>回数</th><th>割合</th></tr></thead><tbody>
+{% for page in pages %}<tr><td>{{ page.label }}</td><td>{{ page.count|access_count }}</td><td>{{ page.share }}</td></tr>{% empty %}<tr><td colspan="3">まだアクセスの記録がありません。</td></tr>{% endfor %}
+</tbody></table>
+<section class="access-explanation"><h2>数えないもの</h2>
+<p>ログイン中のアカウント、本部作業者、検索エンジンなどの機械による読み取り、API、エラー画面やリダイレクトは数えません。共有プレビューは別に数えます。User-Agentによる判別のため、完全に見分けられるものではありません。</p>
+<p>Cookieの番号を大会ごとの値に変換して端末の目安を数えています。名前やメールアドレス、Cookieの値そのものは保存しません。</p>
+<p>数え始め：{% if first_date %}{{ first_date|date:"Y年n月j日" }}（最初の記録の日）{% else %}まだ記録がありません{% endif %}。機能を入れる前のアクセスは含みません。</p>
+</section>
+</div>
+{% endblock %}

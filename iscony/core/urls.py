@@ -1,7 +1,7 @@
 from django.contrib.auth.views import LogoutView, PasswordChangeDoneView
 from django.urls import path
 
-from .views import admin_portal, hq_worker
+from .views import access_stats, admin_portal, hq_worker
 from .views.account_delete import account_delete, account_delete_backup_zip
 from .views.account import AccountLoginView, InitialPasswordChangeView
 from .helpers.cache import public_view_cache
@@ -23,6 +23,8 @@ from .views import (
 
 
 urlpatterns = [
+    path("tournament/<str:code>/maintenance/access-stats/", access_stats.tournament_access_stats,
+         name="tournament_access_stats"),
     path("category/<int:category_id>/print/", stage.category_print, name="category_print"),
     path("category/<int:category_id>/print/settings/", stage.category_print_settings_api, name="category_print_settings_api"),
     path("tournaments/new/", dashboard.tournament_create, name="tournament_create"),

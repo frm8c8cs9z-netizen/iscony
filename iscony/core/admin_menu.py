@@ -6,6 +6,7 @@ from .middleware import PUBLIC_URLS, TOURNAMENT_UNRELATED_URLS, resolve_request_
 
 # url_name -> current item. stage/category/block are resolved within the tournament.
 MENU_TARGETS = {
+    "tournament_access_stats": "access_stats",
     "maintenance_menu": "home",
     "day_player_change_category_select": "players",
     "day_player_change_list": "players",
@@ -241,6 +242,7 @@ def owner_navigation(context):
             link("採点票の印刷", "bulk_score_sheet_select", None),
         ]),
         node("大会の準備", children=[
+            link("公開画面のアクセス", "tournament_access_stats", "access_stats"),
             link("大会設定", "tournament_settings", "settings"),
             link("本部作業者", "hq_worker_list", "workers"),
             node("CSV取込", children=[

@@ -15,7 +15,8 @@ from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
 
 from ..helpers.tournament_codes import validate_tournament_code
-from ..models import HqWorker, DayChangeSession, OperationSnapshot, Tournament, TournamentBackup
+from ..models import (DayChangeSession, HqWorker, OperationSnapshot, PublicAccessCount,
+                      PublicAccessDevice, Tournament, TournamentBackup)
 
 
 MODEL_DISPLAY_NAMES = {
@@ -136,7 +137,8 @@ def collect_tournament_objects(tournament):
         (
             obj
             for model, objects in collector.data.items()
-            if model not in (OperationSnapshot, TournamentBackup, DayChangeSession, HqWorker)
+            if model not in (OperationSnapshot, TournamentBackup, DayChangeSession, HqWorker,
+                             PublicAccessCount, PublicAccessDevice)
             for obj in objects
         ),
         key=lambda obj: (
@@ -248,7 +250,8 @@ def _deserialize_backup(backup, using, *, tournament_pk=None):
         key = (obj._meta.label_lower, obj.pk)
         if (
             obj.pk is None or key in keys
-            or isinstance(obj, (OperationSnapshot, TournamentBackup, DayChangeSession))
+            or isinstance(obj, (OperationSnapshot, TournamentBackup, DayChangeSession,
+                                  PublicAccessCount, PublicAccessDevice))
         ):
             raise ValidationError("バックアップのデータが壊れています。")
         keys.add(key)
@@ -416,6 +419,7 @@ def _compatible_schema_version(saved, current):
         "0084_tournament_ownership",
         "0085_hq_worker",
         "0086_category_print_settings",
+        "0087_public_access_stats",
     ]
     return saved == current or (
         saved in compatible and current in compatible
@@ -479,7 +483,8 @@ def _validate_schema_version(version):
 def _validate_payload_models(payload):
     allowed = {
         model._meta.label_lower for model in apps.get_app_config("core").get_models()
-    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession", "core.useraccountstate", "core.hqworker"}
+    } - {"core.operationsnapshot", "core.tournamentbackup", "core.scoresheettemplate", "core.daychangesession", "core.useraccountstate", "core.hqworker",
+         "core.publicaccesscount", "core.publicaccessdevice"}
     if not isinstance(payload, list) or any(
         not isinstance(item, dict) or not isinstance(item.get("model"), str)
         or item["model"] not in allowed

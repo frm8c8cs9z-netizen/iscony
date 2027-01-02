@@ -2417,6 +2417,9 @@
 
 {% block content %}
 {% endblock %}
+{% if request.resolver_match.url_name == 'public_tournament_detail' or request.resolver_match.url_name == 'public_category_results_id_token' or request.resolver_match.url_name == 'public_category_results_token' or request.resolver_match.url_name == 'public_schedule_view_token' %}
+<p style="font-size: .8rem; color: #666; margin: 2rem 0;">アクセス数を数えるために Cookie を使っています(個人は特定しません)</p>
+{% endif %}
 {% if admin_navigation.sections %}</div></div>{% endif %}
 
 <script>
